@@ -23,9 +23,11 @@ Requests with a body accept:
 - `application/json`;
 - `multipart/form-data` and `application/x-www-form-urlencoded`. Plain values are converted: `"true"` and `"false"` become booleans, and a numeric string becomes a number only when nothing is lost (`"12"` becomes `12`, but `"007"`, `"1.50"` and `"1e5"` stay strings). A repeated key becomes a list. Any part named `@jsonPayload` is parsed as a JSON object and merged over the other fields, so it can carry objects, arrays and `null`.
 
-File parts are rejected with `400 File uploads are not supported yet.`
+Files are sent as multipart parts; see [Files](Files.md).
 
-The body size limit is 32 MiB.
+JSON that can't be represented safely is refused with 400: `NaN`, `Infinity`, broken Unicode, or extreme nesting.
+
+The body size limit is 32 MiB, and larger bodies get 413. For the record routes, the limit grows by what the collection's file fields allow. [Batch](Batch.md) requests have their own limit.
 
 ## Responses
 
@@ -51,6 +53,7 @@ Every error has the same shape. `data` is always an object. For validation error
 | 401 | A valid auth token is required. |
 | 403 | The caller isn't allowed to do this (for example, a `null` API rule and a non-superuser). |
 | 404 | The resource doesn't exist, or the caller's API rule hides it. |
+| 413 | The request body is too large. |
 | 500 | An internal error the server couldn't recover from. |
 
 ## API rules

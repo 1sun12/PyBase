@@ -17,6 +17,7 @@ PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and h
 - **REST API.** List, view, create, update and delete records. Filtering, sorting, pagination, `expand` and `fields` are included.
 - **API rules.** Each collection has list, view, create, update and delete rules, written in the same filter language as queries.
 - **Auth.** Password login, token refresh and superusers. Tokens are JWTs that expire when the password changes.
+- **Files and batches.** Upload files to records, with thumbnails and protected files. Save several changes in one transaction.
 - **Realtime.** Server-Sent Events push record changes to subscribers, filtered by the same rules.
 - **Python hooks.** Hook into every step of a record's life, and add your own routes.
 
@@ -83,6 +84,10 @@ if __name__ == "__main__":
 
 Hooks run in priority order. Code before `e.next()` runs before the action, and code after it runs once the action is done. `app.records("posts")` gives you the same create, update and delete pipeline from Python, hooks and validation included.
 
+## Documentation
+
+The [API documentation](docs/README.md) covers every endpoint, with examples.
+
 ## How it works
 
 ```mermaid
@@ -102,7 +107,7 @@ PyBase runs as a single process. SQLite has one writer and a reader per thread, 
 
 ## Not supported yet
 
-File uploads, batch requests, email flows (verification, password reset), OTP, MFA and OAuth2, view collections, settings, logs, backups, and an admin dashboard. These are planned for later versions.
+Email flows (verification, password reset), OTP, MFA and OAuth2, view collections, logs, backups, and an admin dashboard. These are planned for later versions.
 
 ## Development
 

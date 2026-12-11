@@ -58,7 +58,7 @@ Every field has `name`, `type`, and the common options `id`, `system`, `hidden`,
 | `select` | string, or list when `maxSelect > 1` | `values` (allowed values), `maxSelect` |
 | `json` | any JSON | `maxSize` (bytes) |
 | `relation` | record id, or list of ids when `maxSelect > 1` | `collectionId`, `minSelect`, `maxSelect`, `cascadeDelete` |
-| `file` | file name, or list | `maxSelect`, `maxSize`, `mimeTypes`, `thumbs`, `protected`. Uploads are not supported yet. |
+| `file` | file name, or list | `maxSelect`, `maxSize`, `mimeTypes`, `thumbs`, `protected`. See [Files](Files.md). |
 | `password` | write-only, stored as a bcrypt hash | `min`, `max`, `pattern`, `cost` |
 | `geoPoint` | `{"lon": 0, "lat": 0}` | none |
 
@@ -70,9 +70,12 @@ Every field has `name`, `type`, and the common options `id`, `system`, `hidden`,
 |---|---|
 | `authRule` | A filter the record must match to log in. `""` allows every record; `null` blocks everyone but superusers. Changing it logs out all records of the collection. |
 | `manageRule` | A filter that lets other records manage this one (change its email, password or `verified` without the old password). `null` disables it. |
-| `passwordAuth` | `{"enabled": true, "identityFields": ["email"]}`. Each identity field needs a unique index. |
-| `authToken` | `{"duration": 432000, "secret": "..."}` (seconds; 432000 is 5 days). Changing `secret` logs out every record of the collection. |
-| `mfa`, `otp`, `oauth2`, `authAlert`, other `*Token` and `*Template` keys | Stored for compatibility. The features are not supported yet. |
+| `passwordAuth` | `{"enabled": true, "identityFields": ["email"]}`. Each identity field needs a unique index, and at least one is required while password login is on. |
+| `fileToken` | The same two keys, for the tokens of [protected files](Files.md#protected-files) (180 seconds by default). |
+| `authToken` | `{"duration": 432000, "secret": "..."}` (seconds; 432000 is 5 days). The duration must be 10 to 94670856 seconds, and the secret 30 to 255 characters. Changing `secret` logs out every record of the collection. |
+| `mfa`, `otp`, `oauth2`, `authAlert`, the other `*Token` and `*Template` keys | Stored for compatibility. The features are not supported yet. **Turning on `mfa` has no effect: a password is still enough to log in.** |
+
+The `_superusers` collection is protected so that its records can always log in: its rules can't be changed, password login stays on, and OAuth2 stays off.
 
 ## List collections
 
@@ -135,7 +138,7 @@ Returns the created collection. Validation errors return 400 `Failed to create c
 PATCH /api/collections/{collection}
 ```
 
-Send only the keys to change. `fields`, when sent, is the **complete** new list: fields left out are dropped together with their data. Changing a field's type isn't allowed, and system fields can't be removed or renamed.
+Send only the keys to change. `fields`, when sent, is the **complete** new list: fields left out are dropped together with their data. Changing a field's type isn't allowed, and system fields can't be removed or renamed. A collection's `id` can't change, and `created` and `updated` are set by the server.
 
 Returns the updated collection. Validation errors return 400 `Failed to update collection.`
 

@@ -49,7 +49,7 @@ Returns the record. Query parameters: `expand`, `fields`. 404 if it doesn't exis
 POST /api/collections/{collection}/records
 ```
 
-The body holds the field values (JSON, multipart or urlencoded; see [Request bodies](Overview.md#request-bodies)). An `id` may be supplied (15 characters, `a-z0-9`); otherwise one is generated. Query parameters: `expand`, `fields`.
+The body holds the field values (JSON, multipart or urlencoded; see [Request bodies](Overview.md#request-bodies)). To upload files, see [Files](Files.md#upload). An `id` may be supplied (15 characters, `a-z0-9`); otherwise one is generated. Query parameters: `expand`, `fields`.
 
 ```sh
 curl -X POST http://127.0.0.1:8090/api/collections/posts/records \
