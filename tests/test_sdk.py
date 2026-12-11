@@ -18,10 +18,22 @@ from pybase.core.app import App
 
 SDK_DIR = Path(__file__).parent / "sdk"
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("node") is None or not (SDK_DIR / "node_modules" / "pocketbase").exists(),
-    reason="needs node and `npm ci --prefix tests/sdk`",
-)
+# Skipped locally without Node or the SDK. CI sets PYBASE_REQUIRE_SDK=1 so a broken Node setup fails loudly.
+_MISSING = shutil.which("node") is None or not (SDK_DIR / "node_modules" / "pocketbase").exists()
+if _MISSING and os.environ.get("PYBASE_REQUIRE_SDK"):
+    raise RuntimeError("PYBASE_REQUIRE_SDK is set but node or tests/sdk/node_modules is missing")
+pytestmark = pytest.mark.skipif(_MISSING, reason="needs node and `npm ci --prefix tests/sdk`")
+
+
+def test_node_supports_realtime():
+    """The SDK's realtime needs a global EventSource: Node 22.3+ with --experimental-eventsource."""
+    out = subprocess.run(
+        ["node", "--experimental-eventsource", "-p", "[process.versions.node, typeof EventSource].join(' ')"],
+        capture_output=True, text=True, timeout=30,
+    )  # fmt: skip
+    version, kind = out.stdout.split()
+    assert tuple(map(int, version.split(".")[:2])) >= (22, 3), version
+    assert kind == "function"
 
 
 def free_port() -> int:

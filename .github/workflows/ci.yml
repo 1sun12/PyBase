@@ -20,8 +20,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24  # global EventSource (behind --experimental-eventsource) for the realtime smoke test
+      - name: Node must be 24 with EventSource
+        run: |
+          node --version | grep -q '^v24\.'
+          node --experimental-eventsource -e "process.exit(typeof EventSource === 'function' ? 0 : 1)"
       - run: npm ci --ignore-scripts --prefix tests/sdk  # the JS SDK for tests/test_sdk.py
-      - run: uv run --frozen pytest -q
+      - run: uv run --frozen pytest -q -rs
+        env:
+          PYBASE_REQUIRE_SDK: "1"  # the SDK tests must run in CI, never skip
 
   package:
     runs-on: ubuntu-latest
