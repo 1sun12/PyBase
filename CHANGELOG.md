@@ -2,6 +2,19 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.2.1
+
+Security and data loss fixes. Upgrade if you run 0.2.0 or earlier.
+
+- **Security:** a forged token could give anyone superuser access. Token ids must now be strings, so nothing in an unverified token is used as a collection.
+- **Data loss:** the `id` and `created` values in a collection request can no longer overwrite a different collection. A stored collection keeps its id, and its dates are set by the server.
+- The `_superusers` collection can't be changed in a way that locks every superuser out: its rules are fixed, and password login stays on.
+- Auth options are checked by type. Token secrets must be 30 to 255 characters, and token durations 10 to 94670856 seconds.
+- JSON with `NaN`, `Infinity`, broken Unicode or extreme nesting is refused. One such record could break the list for everyone.
+- Database connections of finished threads are closed, so open files no longer grow without limit.
+- A failed commit is rolled back and runs the error hooks, and later writes keep working. An error in an after-success hook no longer also fires the error hook.
+- After-success hooks and realtime broadcasts run after the write lock is released. Realtime checks access on exactly the version of the record it sends, and a login revoked by an update no longer receives that update.
+
 ## 0.2.0
 
 - The first complete draft: collections, records, filters and API rules, auth, realtime, expand, multipart bodies, `pybase serve` and Python hooks.
