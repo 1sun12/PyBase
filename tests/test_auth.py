@@ -52,6 +52,19 @@ def test_invalid_tokens_are_guests(app, account, mangle):
     assert find_auth_record_by_token(app, token) is None
 
 
+@pytest.mark.parametrize("table", ["_superusers", "_superusers` WHERE 1=1 AND ?1=?1 --"])
+def test_token_cannot_supply_its_own_collection(client, app, su, table):
+    """The claims are read before the signature is checked, so only plain string ids may be looked up."""
+    key = secrets.token_hex(32)
+    forged = {
+        "id": "x", "name": table, "type": "auth", "fields": [{"id": "x", "name": "id", "type": "text"}],
+        "indexes": [], "options": {"authToken": {"secret": key, "duration": 60}},
+    }  # fmt: skip
+    rec_id = app.records("_superusers").all()[0].id
+    token = new_jwt({"id": rec_id, "type": "auth", "collectionId": forged}, key, 60)
+    assert client.get("/api/collections", headers={"Authorization": token}).status_code == 401
+
+
 def test_bearer_prefix_and_guest_fallback(client, app):
     su = app.records("_superusers").create({"email": f"{secrets.token_hex(6)}@example.com", "password": secrets.token_hex(8)})
     token = new_auth_token(su)
