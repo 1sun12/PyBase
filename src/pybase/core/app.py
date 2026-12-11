@@ -12,6 +12,7 @@ from pybase.core.db import DB
 from pybase.core.events import RECORD_HOOKS, HookBinder, Hooks
 from pybase.core.record import Record
 from pybase.migrations import run_system
+from pybase.tools.subscriptions import Broker
 
 __all__ = ["App", "RecordService"]
 
@@ -31,6 +32,7 @@ class App:
         self.data_dir = Path(data_dir)
         self.db: DB | None = None  # type: ignore[assignment]
         self.hooks = Hooks()
+        self.subscriptions = Broker()  # realtime clients, in memory (one process only)
         records.register_system_hooks(self)
 
     def bootstrap(self) -> None:

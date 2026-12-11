@@ -51,7 +51,7 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
 
     def respond(ev: RecordAuthRequestEvent) -> None:
         own = dataclasses.replace(info, auth=auth_export(ev.record))  # enrich as the record itself
-        enrich(e, [ev.record], own)
+        enrich(e.app, [ev.record], own)
         ev.record.ignore_email_visibility = True
         ev.response = e.json(200, {"record": ev.record.public_export(), "token": ev.token})
 
