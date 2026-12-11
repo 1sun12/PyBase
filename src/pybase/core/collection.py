@@ -16,7 +16,7 @@ from pybase.core.fields import column_type, crc32, is_multiple, new_field, norma
 from pybase.tools.dbutils import find_single_column_unique_index, parse_index
 from pybase.tools.security import random_string
 from pybase.tools.types import datetime_now
-from pybase.tools.validation import ValidationError, ValidationErrors, collect, length, required
+from pybase.tools.validation import REQUIRED, ValidationError, ValidationErrors, collect, length, max_value, min_value, required
 
 __all__ = [
     "BindError",
@@ -101,7 +101,8 @@ def _auth_options() -> dict[str, Any]:
     }
 
 
-_AUTH_OPTION_KEYS = tuple(_auth_options())
+_AUTH_DEFAULTS = _auth_options()
+_AUTH_OPTION_KEYS = tuple(_AUTH_DEFAULTS)
 
 
 def new_collection(type: str, name: str, id: str | None = None) -> dict[str, Any]:
@@ -209,25 +210,44 @@ def _check_type(key: str, value: Any, types: tuple[type, ...]) -> None:
         raise BindError(f"invalid type for {key!r}")
 
 
-def _merge(target: dict[str, Any], patch: dict[str, Any], path: str) -> None:
-    """Unmarshal ``patch`` into ``target`` like Go: nested objects merge, other values replace."""
+def _merge(target: dict[str, Any], patch: dict[str, Any], defaults: dict[str, Any], path: str = "") -> None:
+    """Unmarshal ``patch`` into ``target`` like Go: nested objects merge, other values replace.
+
+    ``defaults`` gives the known keys and their types. ``null`` clears a list or a rule and leaves anything else as it is.
+    """
     for k, v in patch.items():
-        if k not in target:
+        if k not in defaults:
             continue  # unknown keys are ignored
-        if isinstance(target[k], dict):
-            _check_type(f"{path}.{k}", v, (dict,))
-            _merge(target[k], v, f"{path}.{k}")
-        else:
+        name, default = f"{path}{k}", defaults[k]
+        if k in ("authRule", "manageRule"):
+            _check_type(name, v, (str, type(None)))
             target[k] = v
+        elif isinstance(default, list):
+            _check_type(name, v or [], (list,))
+            for item in v or []:
+                _check_type(name, item, (dict if k == "providers" else str,))
+            target[k] = v or []
+        elif v is not None:
+            _check_type(name, v, (type(default),))
+            if isinstance(default, dict):
+                _merge(target.setdefault(k, {}), v, default, f"{name}.")
+            else:
+                target[k] = v
 
 
 def bind(col: dict[str, Any], body: dict[str, Any]) -> None:
-    """Apply a JSON body to a collection, like ``json.Unmarshal`` over the model."""
+    """Apply a JSON body to a collection, like ``json.Unmarshal`` over the model.
+
+    ``created`` and ``updated`` are the server's, and a stored collection keeps its id: ``save``
+    relies on both to find the row to update.
+    """
     if not isinstance(body, dict):
         raise BindError("the body must be an object")
-    for key in ("id", "name", "type", "created", "updated"):
+    for key in ("id", "name", "type"):
         if key in body:
             _check_type(key, body[key], (str,))
+            if key == "id" and col["created"] and body[key] != col["id"]:
+                raise ValidationErrors({"id": ValidationError("validation_values_mismatch", "Values don't match.")})
             col[key] = body[key]
     if "system" in body:
         _check_type("system", body["system"], (bool,))
@@ -256,7 +276,7 @@ def bind(col: dict[str, Any], body: dict[str, Any]) -> None:
     # Options are flattened into the top level of the JSON.
     if col["type"] == "auth" or any(k in body for k in _AUTH_OPTION_KEYS):
         options = col["options"] if col["type"] == "auth" else _auth_options()
-        _merge(options, {k: body[k] for k in _AUTH_OPTION_KEYS if k in body}, "")
+        _merge(options, {k: body[k] for k in _AUTH_OPTION_KEYS if k in body}, _AUTH_DEFAULTS)
         if col["type"] == "auth":
             col["options"] = options
     if col["type"] == "view" and "viewQuery" in body:
@@ -336,6 +356,9 @@ def _prepare(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
     col["updated"] = now
     init_default_fields(col)
     if col["type"] == "auth":
+        if col["name"] == "_superusers":
+            col["options"]["passwordAuth"]["enabled"] = True  # their only way in
+            col["options"]["oauth2"] |= {"enabled": False, "providers": []}  # a sign-in must never create a superuser
         mapped = col["options"]["oauth2"]["mappedFields"]
         names = {f["name"] for f in col["fields"]}
         for key, value in mapped.items():
@@ -468,13 +491,16 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
         if errs:
             raise ValidationErrors(errs)
 
+    def no_system_rule_change(new: Any, before: Any) -> None:
+        if not is_new and old["system"] and new != before:
+            raise ValidationError("validation_collection_system_rule_change", "System collection API rule cannot be changed.")
+
     def check_rule(key: str) -> Any:
         def check() -> None:
             if col["type"] == "view" and key in ("createRule", "updateRule", "deleteRule") and col[key] is not None:
                 raise ValidationError("validation_nil", "must be blank")
             _check_rule(conn, col, col[key])
-            if not is_new and old["system"] and col[key] != old[key]:
-                raise ValidationError("validation_collection_system_rule_change", "System collection API rule cannot be changed.")
+            no_system_rule_change(col[key], old[key])
 
         return check
 
@@ -525,8 +551,30 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             if opts.get("manageRule") == "":
                 raise ValidationError("validation_nil_or_not_empty_required", "cannot be blank")
             _check_rule(conn, col, opts.get("manageRule"))
+            no_system_rule_change(opts.get("manageRule"), old["options"].get("manageRule"))
+
+        def auth_rule() -> None:
+            _check_rule(conn, col, opts.get("authRule"))
+            no_system_rule_change(opts.get("authRule"), old["options"].get("authRule"))
+
+        def token(key: str) -> Any:
+            def check() -> None:
+                t = opts.get(key) or {}
+                secret, duration = t.get("secret"), t.get("duration")
+                errs = collect({
+                    "secret": lambda: (required(secret), length(secret, 30, 255)),
+                    "duration": lambda: (required(duration), min_value(duration, 10), max_value(duration, 94670856)),  # about 3 years
+                })  # fmt: skip
+                if errs:
+                    raise errs
+
+            return check
 
         def password_auth() -> None:
+            if not opts["passwordAuth"].get("enabled"):
+                return
+            if not opts["passwordAuth"].get("identityFields"):
+                raise ValidationErrors({"identityFields": ValidationError(*REQUIRED)})
             for name in opts["passwordAuth"].get("identityFields") or []:
                 if not any(f["name"] == name for f in col["fields"]):
                     err = ValidationError("validation_missing_field", f"Invalid or missing field {name}.")
@@ -545,11 +593,12 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
 
             return check
 
-        # shortcut: nested option configs (token durations, mfa, otp, oauth2) aren't validated yet
+        # shortcut: the mfa, otp and oauth2 configs aren't validated yet, add it with those features
         rules |= {
-            "authRule": lambda: _check_rule(conn, col, opts.get("authRule")),
+            "authRule": auth_rule,
             "manageRule": manage_rule,
             "passwordAuth": password_auth,
+            **{k: token(k) for k in _TOKENS},
             **{k: template(k) for k in ("verificationTemplate", "resetPasswordTemplate", "confirmEmailChangeTemplate")},
         }
     return collect(rules)

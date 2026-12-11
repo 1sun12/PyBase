@@ -24,6 +24,7 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pybase.apis.errors import ApiError, bad_request, to_api_error
+from pybase.tools.types import json_loads
 
 __all__ = ["RequestEvent", "Router", "build_asgi", "dumps"]
 
@@ -73,7 +74,7 @@ class RequestEvent:
         content_type = self.request.headers.get("content-type", "")
         if content_type and "json" not in content_type:
             raise ValueError(f"unsupported content type {content_type!r}")
-        return json.loads(self.raw_body)
+        return json_loads(self.raw_body)
 
     def json(self, status: int, data: Any) -> Response:
         """A JSON response. On success, the ``fields`` query param picks which keys are sent."""
@@ -246,7 +247,7 @@ def bind_body(e: RequestEvent, message: str) -> Any:
         data[key] = infer_value(values[0]) if len(values) == 1 else [infer_value(v) for v in values]
     for payload in e.form.getlist(JSON_PAYLOAD_KEY):
         try:
-            extra = json.loads(payload)
+            extra = json_loads(payload)
         except ValueError:
             raise bad_request(message) from None
         if not isinstance(extra, dict):

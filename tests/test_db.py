@@ -106,3 +106,62 @@ def test_conn_is_writer_only_inside_write(db):
     assert db.conn() is db.reader()
     with db.write() as tx:
         assert db.conn() is tx
+
+
+def test_readers_of_finished_threads_are_closed(db):
+    for _ in range(20):
+        t = threading.Thread(target=db.reader)
+        t.start()
+        t.join()
+    assert len(db._readers) <= 2
+
+
+def test_failed_commit_rolls_back(db):
+    with db.write() as tx:
+        tx.execute("CREATE TABLE p (id INTEGER PRIMARY KEY)")
+        tx.execute("CREATE TABLE c (p INTEGER REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED)")
+    seen = []
+    with pytest.raises(sqlite3.IntegrityError):
+        with db.write() as tx:
+            tx.execute("INSERT INTO c VALUES (1)")  # only COMMIT notices the missing parent
+            db.after_commit(lambda: seen.append("ok"), lambda e: seen.append(type(e).__name__))
+    assert seen == ["IntegrityError"]
+    with db.write() as tx:  # the writer is usable again
+        assert tx.execute("SELECT count(*) FROM c").fetchone()[0] == 0
+
+
+def test_callbacks_run_without_the_lock_and_all_of_them(db):
+    seen = []
+
+    def other_thread_writes():
+        def work():
+            with db.write() as tx:
+                tx.execute("INSERT INTO t VALUES (1)")
+            seen.append("other")
+
+        t = threading.Thread(target=work, daemon=True)
+        t.start()
+        t.join(5)
+
+    def boom():
+        raise ValueError("boom")
+
+    with pytest.raises(ValueError, match="boom"):
+        with db.write():
+            db.after_commit(boom)
+            db.after_commit(other_thread_writes)
+            db.after_commit(lambda: seen.append("last"))
+    assert seen == ["other", "last"]
+
+
+def test_snapshot_ignores_later_writes(db):
+    count = lambda: db.conn().execute("SELECT count(*) FROM t").fetchone()[0]  # noqa: E731
+    with db.snapshot():
+        assert count() == 0
+        with db.write() as tx:
+            tx.execute("INSERT INTO t VALUES (1)")
+        assert count() == 0
+        with db.snapshot():  # a nested one starts from the current state
+            assert count() == 1
+        assert count() == 0
+    assert count() == 1

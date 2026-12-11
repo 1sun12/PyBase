@@ -14,6 +14,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from pybase.tools.types import json_loads
 from pybase.tools.validation import (
     UNSUPPORTED,
     ValidationError,
@@ -194,7 +195,7 @@ def _json_raw(raw: Any) -> str | None:
             return raw
         if raw[0] in '0123456789-"[{':
             try:
-                json.loads(raw)
+                json_loads(raw)
                 return raw
             except ValueError:
                 pass
@@ -360,7 +361,7 @@ def validate_value(field: dict[str, Any], value: Any) -> None:
             raise ValidationError("validation_json_size_limit", "The maximum allowed JSON size is {{.maxSize}} bytes", {"maxSize": limit})
         if raw:
             try:
-                json.loads(raw)
+                json_loads(raw)
             except ValueError:
                 raise ValidationError("validation_invalid_json", "Must be a valid json value") from None
         if req and raw.strip() in ("null", '""', "[]", "{}", ""):

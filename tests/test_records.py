@@ -1,6 +1,7 @@
 """The Record model and the save/delete pipeline: hooks, validation, autodate, auth and cascades."""
 
 import secrets
+import sqlite3
 
 import pytest
 
@@ -206,3 +207,36 @@ def test_record_copies():
     rec = Record(col)
     rec.set("id", "abc")
     assert rec.clone().id == "abc" and rec.is_new
+
+
+def test_error_hooks_fire_once_and_never_after_a_commit(app):
+    with app.db.write() as tx:
+        tx.execute("CREATE TABLE p (id INTEGER PRIMARY KEY)")
+        tx.execute("CREATE TABLE c (p INTEGER REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED)")
+    seen = []
+    fail_commit = True
+
+    @app.on_record_create("users")
+    def orphan(e):
+        if fail_commit:
+            app.db.conn().execute("INSERT INTO c VALUES (1)")
+        e.next()
+
+    @app.on_record_after_create_success("users")
+    def success(e):
+        seen.append("success")
+        raise ValueError("after commit")
+
+    @app.on_record_after_create_error("users")
+    def error(e):
+        seen.append("error")
+        e.next()
+
+    data = {"email": "u@example.com", "password": secrets.token_hex(8)}
+    with pytest.raises(sqlite3.IntegrityError):
+        app.records("users").create(data)
+    assert seen == ["error"] and app.records("users").all() == []
+    fail_commit, seen[:] = False, []
+    with pytest.raises(ValueError, match="after commit"):
+        app.records("users").create(data)
+    assert seen == ["success"] and len(app.records("users").all()) == 1
