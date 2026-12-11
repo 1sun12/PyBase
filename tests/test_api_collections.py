@@ -134,3 +134,49 @@ def test_list_filter(client, su):
     assert [c["name"] for c in body["items"]] == ["users"]
     assert client.get("/api/collections", headers=su, params={"filter": "fields ~ 'x'"}).status_code == 400  # not filterable
     assert client.get("/api/collections", headers=su, params={"filter": "name ="}).status_code == 400
+
+
+def test_body_cannot_pick_another_collection(client, su):
+    """`id` and `created` in the body must never decide which stored collection is written."""
+    fields = [{"type": "text", "name": "title"}]
+    a, b = (client.post("/api/collections", headers=su, json={"name": n, "fields": fields}).json() for n in ("aaa", "bbb"))
+    r = client.post("/api/collections", headers=su, json={"id": b["id"], "name": "new", "created": b["created"]})
+    assert (r.status_code, r.json()["data"]["id"]["code"]) == (400, "validation_invalid_or_existing_id")
+    r = client.patch("/api/collections/aaa", headers=su, json={"id": b["id"], "name": "bbb", "fields": []})
+    assert (r.status_code, r.json()["message"]) == (400, "Failed to update collection.")
+    assert r.json()["data"]["id"]["code"] == "validation_values_mismatch"
+    assert client.get("/api/collections/bbb", headers=su).json() == b
+    assert client.get("/api/collections/aaa", headers=su).json() == a
+    # an exported collection can be sent back as it is, and recreated elsewhere with its id and dates
+    assert client.patch("/api/collections/aaa", headers=su, json=a).status_code == 200
+    r = client.post("/api/collections", headers=su, json=a | {"id": "other", "name": "other"})
+    assert (r.status_code, r.json()["id"]) == (200, "other")
+
+
+@pytest.mark.parametrize("body, key", [
+    ({"authRule": None}, "authRule"),
+    ({"manageRule": "id != ''"}, "manageRule"),
+    ({"passwordAuth": {"identityFields": []}}, "passwordAuth"),
+    ({"authToken": {"duration": 0}}, "authToken"),
+    ({"authToken": {"duration": 10**12}}, "authToken"),
+    ({"authToken": {"secret": ""}}, "authToken"),
+])  # fmt: skip
+def test_superusers_cannot_be_locked_out(client, su, body, key):
+    r = client.patch("/api/collections/_superusers", headers=su, json=body)
+    assert (r.status_code, list(r.json()["data"])) == (400, [key])
+    assert client.get("/api/collections", headers=su).status_code == 200
+
+
+def test_superusers_keep_password_login(client, su):
+    r = client.patch("/api/collections/_superusers", headers=su, json={"passwordAuth": {"enabled": False}, "oauth2": {"enabled": True}})
+    assert (r.status_code, r.json()["passwordAuth"]["enabled"], r.json()["oauth2"]["enabled"]) == (200, True, False)
+
+
+@pytest.mark.parametrize("body", [
+    {"authToken": {"duration": "abc"}}, {"authToken": 5}, {"passwordAuth": {"enabled": "no"}},
+    {"passwordAuth": {"identityFields": [1]}}, {"oauth2": {"providers": ["x"]}}, {"authRule": 5},
+])  # fmt: skip
+def test_auth_options_are_type_checked(client, su, body):
+    r = client.patch("/api/collections/users", headers=su, json=body)
+    assert (r.status_code, r.json()["message"]) == (400, "Failed to load the submitted data due to invalid formatting.")
+    assert client.get("/api/collections", headers=su).status_code == 200

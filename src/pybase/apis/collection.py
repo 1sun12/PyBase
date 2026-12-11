@@ -93,6 +93,8 @@ def bind_collection_api(router: Router) -> None:
             C.bind(col, body)
         except C.BindError:
             raise bad_request("Failed to load the submitted data due to invalid formatting.") from None
+        except ValidationErrors as err:
+            raise bad_request("Failed to update collection.", err) from None
         response = _save(e, col, "update")
         if old_secret is not None and _secret(col) != old_secret:
             unset_clients_auth(e.app, old_name)  # rotated secret: realtime clients must re-authenticate
