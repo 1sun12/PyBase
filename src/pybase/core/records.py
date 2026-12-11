@@ -181,12 +181,15 @@ def save(app: Any, rec: Record, *, validate_fields: bool = True) -> None:
             rec.mark_as_new()
         hooks[f"record_after_{kind}_error"].trigger(RecordErrorEvent(app, rec, kind, err))
 
+    deferred = False  # once set, after_commit decides between the success and error hooks
     try:
         with app.db.write():
             hooks[f"record_{kind}"].trigger(RecordEvent(app, rec, kind), run)
             app.db.after_commit(lambda: hooks[f"record_after_{kind}_success"].trigger(RecordEvent(app, rec, kind)), on_error)
+            deferred = True
     except BaseException as err:
-        on_error(err)
+        if not deferred:
+            on_error(err)
         raise
 
 
@@ -205,12 +208,15 @@ def delete(app: Any, rec: Record) -> None:
     def on_error(err: BaseException) -> None:
         hooks.record_after_delete_error.trigger(RecordErrorEvent(app, rec, "delete", err))
 
+    deferred = False  # once set, after_commit decides between the success and error hooks
     try:
         with app.db.write():
             hooks.record_delete.trigger(RecordEvent(app, rec, "delete"), run)
             app.db.after_commit(lambda: hooks.record_after_delete_success.trigger(RecordEvent(app, rec, "delete")), on_error)
+            deferred = True
     except BaseException as err:
-        on_error(err)
+        if not deferred:
+            on_error(err)
         raise
 
 

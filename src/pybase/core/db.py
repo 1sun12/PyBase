@@ -53,7 +53,7 @@ class DB:
         self._owner: int | None = None
         self._after: list[tuple[Callable[[], None], Callable[[BaseException], None] | None]] = []
         self._local = threading.local()
-        self._readers: list[sqlite3.Connection] = []
+        self._readers: list[tuple[threading.Thread, sqlite3.Connection]] = []
         self._readers_lock = threading.Lock()
 
     def reader(self) -> sqlite3.Connection:
@@ -62,7 +62,12 @@ class DB:
         if conn is None:
             conn = self._local.conn = connect(self.path)
             with self._readers_lock:
-                self._readers.append(conn)
+                # the server's thread pool replaces idle threads, so close what finished ones left open
+                for thread, old in self._readers:
+                    if not thread.is_alive():
+                        old.close()
+                self._readers = [r for r in self._readers if r[0].is_alive()]
+                self._readers.append((threading.current_thread(), conn))
         return conn
 
     def conn(self) -> sqlite3.Connection:
@@ -71,9 +76,26 @@ class DB:
             return self._writer
         return self.reader()
 
+    @contextmanager
+    def snapshot(self) -> Iterator[None]:
+        """Make this thread's reads see one fixed state of the database, whatever other threads commit."""
+        outer = self.reader()
+        nested = outer.in_transaction  # e.g. a hook that saves while a broadcast is being built
+        conn = self._local.conn = connect(self.path) if nested else outer
+        try:
+            conn.execute("BEGIN")
+            yield
+        finally:
+            self._local.conn = outer
+            if nested:
+                conn.close()
+            elif conn.in_transaction:
+                conn.execute("ROLLBACK")
+
     def after_commit(self, on_success: Callable[[], None], on_error: Callable[[BaseException], None] | None = None) -> None:
         """Run ``on_success`` once the outermost transaction commits (``on_error`` if it rolls back).
 
+        Callbacks run after the write lock is released, so other threads may have written since.
         Outside a transaction, ``on_success`` runs right away.
         """
         if self._depth and self._owner == threading.get_ident():
@@ -98,24 +120,30 @@ class DB:
             error: BaseException | None = None
             try:
                 yield self._writer
-            except BaseException as e:
-                error = e
-                self._writer.execute("ROLLBACK")
-                raise
-            else:
                 self._writer.execute("COMMIT")
+            except BaseException as e:  # noqa: BLE001 - raised again below, once the lock is free
+                error = e
+                if self._writer.in_transaction:  # SQLite may have rolled back already
+                    self._writer.execute("ROLLBACK")
             finally:
                 self._depth, self._owner = 0, None
                 callbacks, self._after = self._after, []
-                for on_success, on_error in callbacks:
-                    if error is None:
-                        on_success()
-                    elif on_error is not None:
-                        on_error(error)
+        failed = error
+        for on_success, on_error in callbacks:
+            try:
+                if error is None:
+                    on_success()
+                elif on_error is not None:
+                    on_error(error)
+            except Exception as e:  # noqa: BLE001 - one failing callback must not skip the others
+                if failed is None:
+                    failed = e
+        if failed is not None:
+            raise failed
 
     def close(self) -> None:
         with self._readers_lock:
-            for conn in self._readers:
+            for _, conn in self._readers:
                 conn.close()
             self._readers.clear()
         self._writer.close()
