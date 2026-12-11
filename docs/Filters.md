@@ -63,7 +63,7 @@ The plain operators require **every** item to match, and the `?` operators requi
 | Identifier | Value |
 |---|---|
 | `@request.auth.*` | The logged-in record, e.g. `@request.auth.id`, `@request.auth.collectionName`, `@request.auth.verified`. Empty for guests: `@request.auth.id != ""` means "logged in". |
-| `@request.body.*` | A value from the submitted body (create and update). An uploaded file has `name`, `originalName` and `size`, e.g. `@request.body.avatar.size < 100000`. |
+| `@request.body.*` | A value from the submitted body (create, update and login). An uploaded file has `name`, `originalName` and `size`, e.g. `@request.body.avatar.size < 100000`. |
 | `@request.query.*` | A query parameter. |
 | `@request.headers.*` | A request header, name lowercased with `-` replaced by `_`, e.g. `@request.headers.x_token`. |
 | `@request.method` | `GET`, `POST`, ... |

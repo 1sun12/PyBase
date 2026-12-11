@@ -72,7 +72,7 @@ app = PyBase()
 @app.on_record_create("posts")
 def slugify(e):
     e.record.set("slug", e.record.get("title").lower().replace(" ", "-"))
-    e.next()  # continue the save; skip it to stop the save, or raise to fail it
+    e.next()  # continue the save; raise an error before it to refuse
 
 
 @app.router.get("/api/hello/{name}")
@@ -88,7 +88,10 @@ Hooks run in priority order. Code before `e.next()` runs before the action, and 
 
 ## Documentation
 
-The [API documentation](docs/README.md) covers every endpoint, with examples.
+- [Getting started](docs/GettingStarted.md): from nothing to a small app
+- [Python](docs/Python.md): hooks, your own routes, and using the data from Python
+- [Running PyBase](docs/Running.md): servers, proxies, backups and a checklist
+- [API reference](docs/README.md): every endpoint, with examples
 
 ## How it works
 
