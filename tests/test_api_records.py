@@ -1,5 +1,6 @@
 """HTTP tests for /api/collections/{c}/records with the API rule semantics."""
 
+import json
 import secrets
 
 import pytest
@@ -128,3 +129,19 @@ def test_modifiers_over_http(client, su):
     client.post("/api/collections", headers=su, json={"name": "c", "fields": [{"type": "number", "name": "n"}]})
     rid = client.post("/api/collections/c/records", headers=su, json={"n": 1}).json()["id"]
     assert client.patch(f"/api/collections/c/records/{rid}", headers=su, json={"n+": 5}).json()["n"] == 6
+
+
+@pytest.mark.parametrize("body", [
+    b'{"j": NaN}', b'{"j": {"a": Infinity}}', b'{"j": 1e999}', b'{"j": "\\ud800"}', b'{"j": "\xed\xa0\x80"}',
+    b'{"j": ' + b"[" * 5000 + b"]" * 5000 + b"}",
+    b'{"j": "[NaN]"}', b'{"j": "[1e999]"}', b'{"j": "[\\"\\\\ud800\\"]"}',
+])  # fmt: skip
+def test_json_that_cannot_be_sent_back_never_breaks_the_list(client, su, body):
+    rules = dict.fromkeys(("listRule", "viewRule", "createRule"), "")
+    client.post("/api/collections", headers=su, json={"name": "open", **rules, "fields": [{"type": "json", "name": "j"}]})
+    url = "/api/collections/open/records"
+    created = client.post(url, content=body, headers={"Content-Type": "application/json"})
+    listed = client.get(url)
+    assert listed.status_code == 200
+    items = json.loads(listed.content, parse_constant=lambda c: pytest.fail(f"{c} is not JSON"))["items"]
+    assert len(items) == (1 if created.status_code == 200 else 0)  # refused means not stored
