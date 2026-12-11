@@ -8,7 +8,7 @@ A collection is a table: a name, a list of fields, indexes and [API rules](Overv
 |---|---|
 | `base` | Plain records. |
 | `auth` | Records that can log in. Adds `email`, `emailVisibility`, `verified`, `password` and `tokenKey` fields, and the [auth options](#auth-options). |
-| `view` | Read-only collections from a SQL query. **Not supported yet**: creating one returns 400. |
+| `view` | Read-only records from an SQL query. See [Views](Views.md). |
 
 Two collections exist from the start: `_superusers` (id `pbc_3142635823`) and `users` (id `_pb_users_auth_`).
 
@@ -153,7 +153,7 @@ Returns the updated collection. Validation errors return 400 `Failed to update c
 DELETE /api/collections/{collection}
 ```
 
-Deletes the collection and all its records. Returns 204. System collections, and collections that other collections reference through a relation field, can't be deleted (400).
+Deletes the collection and all its records. Returns 204. System collections, collections that others reference through a relation field, and collections that a [view](Views.md) uses, can't be deleted (400).
 
 ## Truncate a collection
 
@@ -162,3 +162,24 @@ DELETE /api/collections/{collection}/truncate
 ```
 
 Deletes every record but keeps the collection. Deletes run one by one, so relation cascades apply. Returns 204.
+
+## Import collections
+
+```http
+PUT /api/collections/import
+```
+
+```json
+{ "collections": [ { "name": "posts", "fields": [ { "name": "title", "type": "text" } ] } ], "deleteMissing": false }
+```
+
+Creates and updates many collections in one step, for example to copy the structure of one server to another. The items are collection objects, as `GET /api/collections` returns them. Records aren't copied.
+
+- A collection is matched by `id`, or by `name` if it has no `id`. Keys that you don't send stay as they are.
+- Collections can refer to each other, in any order.
+- Either everything is imported, or nothing is. A problem returns 400 `Failed to import collections.`, with the reason in `data.collections`.
+- A field with the same name and type as a stored one keeps its data, even if its id differs.
+
+**With `"deleteMissing": true`, everything that isn't in the list is deleted:** other collections with all their records and files, and the missing fields of the listed collections with their data. Only system collections and system fields are kept. There is no undo, so back up `pb_data` first.
+
+Returns 204.

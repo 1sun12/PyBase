@@ -21,6 +21,7 @@ from pybase.tools.validation import REQUIRED, ValidationError, ValidationErrors,
 
 __all__ = [
     "BindError",
+    "ImportFailed",
     "add_field",
     "add_index",
     "bind",
@@ -29,6 +30,7 @@ __all__ = [
     "find_all",
     "from_row",
     "has_table",
+    "import_all",
     "merge",
     "new_collection",
     "references",
@@ -381,6 +383,13 @@ def _prepare(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             if old_id and old_id != col["id"]:
                 col["indexes"] = [sql.replace(old_id, col["id"]) for sql in col["indexes"]]
     col["updated"] = now
+    if col["type"] == "view":
+        from pybase.core import view  # circular: views read collections
+
+        try:
+            col["fields"] = view.fields_of(conn, col["options"].get("viewQuery") or "")
+        except view.ViewError:
+            col["fields"] = []  # reported by the viewQuery validation
     init_default_fields(col)
     if col["type"] == "auth":
         if col["name"] == "_superusers":
@@ -418,8 +427,12 @@ def _check_rule(conn: sqlite3.Connection, col: dict[str, Any], rule: Any) -> Non
         raise ValidationError("validation_invalid_rule", f"Invalid rule. Raw error: {err}") from None
 
 
-def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, Any] | None) -> ValidationErrors:
-    """``collectionValidator``: every rule, keyed like its JSON (first failure per key)."""
+def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, Any] | None, *, saved: bool = False) -> ValidationErrors:
+    """``collectionValidator``: every rule, keyed like its JSON (first failure per key).
+
+    ``saved`` means ``col`` is already written (an import), so its own table isn't a conflict.
+    """
+    is_view = col["type"] == "view"
     is_new = original is None
     old = original or new_collection(col["type"], "")
 
@@ -444,8 +457,6 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             raise ValidationError("validation_in_invalid", "must be a valid value")
         if not is_new and col["type"] != old["type"]:
             raise ValidationError("validation_collection_type_change", "Collection type cannot be changed.")
-        if col["type"] == "view":  # shortcut: view collections are a v3 feature
-            raise ValidationError("validation_view_not_supported", "View collections are not supported yet.")
 
     def check_name() -> None:
         name = col["name"]
@@ -461,7 +472,7 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             raise ValidationError("validation_collection_name_exists", "Collection name must be unique (case insensitive).")
         if conn.execute("SELECT 1 FROM `_collections` WHERE `id` = ? AND `id` != ?", (name, old["id"])).fetchone():
             raise ValidationError("validation_collection_name_id_duplicate", "The name must not match an existing collection id.")
-        if (is_new or name.lower() != old["name"].lower()) and has_table(conn, name):
+        if not saved and (is_new or name.lower() != old["name"].lower()) and has_table(conn, name):
             raise ValidationError("validation_collection_name_invalid", "The name shouldn't match with an existing internal table.")
 
     def check_fields() -> None:
@@ -498,11 +509,11 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
                     )
                     raise ValidationErrors({name: ValidationError(code, msg)})
         by_id = {f["id"]: f for f in fields}
-        if not is_new:
+        if not is_new and not is_view:
             for o in old["fields"]:
                 if o.get("system") and (o["id"] not in by_id or by_id[o["id"]]["name"] != o["name"]):
                     raise ValidationError("validation_system_field_change", "System fields cannot be deleted or renamed.")
-        old_by_id = {o["id"]: o for o in old["fields"]}
+        old_by_id = {} if is_view else {o["id"]: o for o in old["fields"]}  # a view's fields follow its query
         for i, f in enumerate(fields):
             if f["id"] in old_by_id and old_by_id[f["id"]]["type"] != f["type"]:
                 raise ValidationErrors({str(i): ValidationError("validation_field_type_change", "Field type cannot be changed.")})
@@ -514,7 +525,7 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
                     )})})  # fmt: skip
         errs = {}
         for i, f in enumerate(fields):
-            e = validate_settings(f, col, original, lambda x: find(conn, x))
+            e = validate_settings(f, col, None if is_view else original, lambda x: find(conn, x))
             if e:
                 errs[str(i)] = e
         if errs:
@@ -534,6 +545,8 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
         return check
 
     def check_indexes() -> None:
+        if is_view and col["indexes"]:
+            raise ValidationError("validation_indexes_not_supported", "View collections don't support indexes.")
         names, definitions = set(), set()
         for i, sql in enumerate(col["indexes"]):
             idx = parse_index(sql)
@@ -573,6 +586,18 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
         **{key: check_rule(key) for key in _RULES},
         "indexes": check_indexes,
     }
+    if is_view:
+
+        def view_query() -> None:
+            from pybase.core import view  # circular: views read collections
+
+            required(col["options"].get("viewQuery"))
+            try:
+                view.dry_run(conn, col["options"]["viewQuery"])
+            except view.ViewError as err:
+                raise ValidationError("validation_invalid_view_query", f"Invalid query - {str(err)[:500]}") from None
+
+        rules["viewQuery"] = view_query
     if col["type"] == "auth":
         opts = col["options"]
 
@@ -711,18 +736,46 @@ def save(conn: sqlite3.Connection, col: dict[str, Any], *, auto_id: bool = False
     row with the same id is updated. ``auto_id`` means the id came from the scaffold, so it's
     recomputed from the final type and name. Raises ``ValidationErrors`` when it's invalid.
     """
-    original = None
-    if col["created"]:
-        row = conn.execute("SELECT * FROM `_collections` WHERE `id` = ?", (col["id"],)).fetchone()
-        if row is None:
-            raise LookupError(f"collection {col['id']!r} doesn't exist")
-        original = from_row(row)
+    original = _stored(conn, col)
     _prepare(conn, col, original, auto_id)
     errors = validate(conn, col, original)
     if errors:
         raise errors
+    working = {v["id"] for v in find_all(conn) if v["type"] == "view" and v["id"] != col["id"] and not _view_error(conn, v)}
+    _write(conn, col, original)
+    _refresh_views(conn, working)
+
+
+def _view_error(conn: sqlite3.Connection, col: dict[str, Any]) -> str:
+    """Why the view's query doesn't work at the moment, or an empty string."""
+    from pybase.core import view  # circular: views read collections
+
+    try:
+        view.fields_of(conn, col["options"]["viewQuery"])
+    except view.ViewError as err:
+        return str(err)
+    return ""
+
+
+def _stored(conn: sqlite3.Connection, col: dict[str, Any]) -> dict[str, Any] | None:
+    if not col["created"]:
+        return None
+    row = conn.execute("SELECT * FROM `_collections` WHERE `id` = ?", (col["id"],)).fetchone()
+    if row is None:
+        raise LookupError(f"collection {col['id']!r} doesn't exist")
+    return from_row(row)
+
+
+def _write(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, Any] | None) -> None:
+    """Store the row, and create or change the table or SQL view behind it."""
     if original and col["type"] == "auth" and col["options"].get("authRule") != original["options"].get("authRule"):
         col["options"]["authToken"]["secret"] = random_string(50)
+    if col["type"] == "view":
+        from pybase.core import view  # circular: views read collections
+
+        if original:
+            conn.execute(f"DROP VIEW IF EXISTS `{original['name']}`")
+        view.create(conn, col["name"], col["options"]["viewQuery"])
     row = col | {k: json.dumps(col[k], separators=(",", ":")) for k in ("fields", "indexes", "options")}
     names = list(row)
     if original is None:
@@ -734,6 +787,114 @@ def save(conn: sqlite3.Connection, col: dict[str, Any], *, auto_id: bool = False
         sets = ", ".join(f"`{k}` = ?" for k in names)
         conn.execute(f"UPDATE `_collections` SET {sets} WHERE `id` = ?", [row[k] for k in names] + [original["id"]])
     sync_table(conn, col, original)
+
+
+def _refresh_views(conn: sqlite3.Connection, working: set[str]) -> None:
+    """Update the views after a collection they may use has changed (``resaveViewsWithChangedFields``).
+
+    A change that breaks a view that worked is refused: SQLite would leave it running, with empty fields.
+    """
+    from pybase.core import view  # circular: views read collections
+
+    def shape(fields: list[dict[str, Any]]) -> str:
+        return json.dumps([f | {"id": ""} for f in fields], sort_keys=True)
+
+    for col in find_all(conn):
+        if col["id"] in working:
+            error = _view_error(conn, col)
+            if error:
+                raise ValueError(f"the view {col['name']!r} uses it ({error}). Change or delete the view first, or import both changes together")
+            if shape(view.fields_of(conn, col["options"]["viewQuery"])) != shape(col["fields"]):
+                save(conn, col)
+
+
+# --- import ----------------------------------------------------------------------------------
+
+
+class ImportFailed(ValueError):
+    """The import was refused. Nothing of it is kept, because the caller's transaction rolls back."""
+
+
+def _merged(conn: sqlite3.Connection, data: dict[str, Any], delete_missing: bool) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """One imported collection on top of the stored one, and the stored one."""
+    key = data.get("id") or data.get("name") or ""
+    existing = find(conn, key) if isinstance(key, str) and key else None
+    if existing is None:
+        kind, name = data.get("type") or "base", data.get("name") or ""
+        if not isinstance(kind, str) or not isinstance(name, str):
+            raise BindError("the type and name must be text")
+        col = new_collection(kind, name)
+        bind(col, data)
+        return col, None
+    col = copy.deepcopy(existing)
+    bind(col, data | ({"fields": []} if delete_missing and data.get("fields") is None else {}))
+    stored_ids = {f["id"] for f in existing["fields"]}
+    for f in col["fields"]:
+        if f["id"] not in stored_ids:  # the same field under another id: keep its column and data
+            same = next((x for x in existing["fields"] if (x["name"], x["type"]) == (f["name"], f["type"])), None)
+            if same is not None and all(x["id"] != same["id"] for x in col["fields"]):
+                f["id"] = same["id"]
+    for f in existing["fields"]:
+        if (f.get("system") or not delete_missing) and all(x["id"] != f["id"] for x in col["fields"]):
+            add_field(col, f)
+    return col, existing
+
+
+def import_all(conn: sqlite3.Connection, items: list[dict[str, Any]], delete_missing: bool = False) -> list[dict[str, Any]]:
+    """Create or update many collections at once (``ImportCollections``). Runs in the caller's transaction.
+
+    With ``delete_missing``, every other collection that isn't a system one is deleted with its records,
+    and so are the fields that aren't in ``items``. Returns the deleted collections.
+    """
+    from pybase.core import view  # circular: views read collections
+
+    if not items:
+        raise ImportFailed("no collections to import")  # would delete everything
+    merged = [_merged(conn, data, delete_missing) for data in items]
+    for col, _ in merged:  # these end up in SQL before the full validation
+        for name in (col["name"], *(f["name"] for f in col["fields"])):
+            if not isinstance(name, str) or not _NAME_CHARS.match(name):
+                raise ImportFailed(f"invalid name {name!r}")
+    ids = {col["id"] for col, _ in merged}
+    if len(ids) != len(merged):
+        raise ImportFailed("the same collection is listed twice")
+
+    stored = find_all(conn)
+    # SQLite refuses to change a table while a view is broken, so the views come back at the end
+    for row in conn.execute("SELECT `name` FROM `sqlite_master` WHERE `type` = 'view'").fetchall():
+        conn.execute(f"DROP VIEW `{row[0]}`")
+    deleted = [c for c in stored if delete_missing and c["id"] not in ids and not c["system"]]
+    for col in deleted:
+        delete(conn, col, check=False)
+
+    def put(col: dict[str, Any], original: dict[str, Any] | None) -> None:
+        _prepare(conn, col, original, False)
+        _write(conn, col, original)
+
+    views = [m for m in merged if m[0]["type"] == "view"]
+    views += [(c, copy.deepcopy(c)) for c in stored if c["type"] == "view" and c["id"] not in ids and c not in deleted]
+    for col, original in merged:
+        if col["type"] != "view":
+            put(col, original)
+    while views:  # a view can use another one, in any order
+        waiting, errors = [], []
+        for col, original in views:
+            try:
+                with view.savepoint(conn):
+                    put(col, original)
+            except (ValueError, sqlite3.Error) as err:
+                waiting.append((col, original))
+                errors.append(f"failed to save collection {col['name']!r}: {err}")
+        if len(waiting) == len(views):
+            raise ImportFailed(errors[0])
+        views = waiting
+
+    for col, original in merged:  # last, so that collections can refer to each other
+        errs = validate(conn, col, original or col, saved=True)
+        if errs:
+            details = json.dumps(errs.to_data(), indent=2)
+            raise ImportFailed(f"Data validations failed for collection {col['name']!r} ({col['id']}):\n{details}")
+    return deleted
 
 
 # --- record table sync ---------------------------------------------------------------------
@@ -798,11 +959,11 @@ def sync_table(conn: sqlite3.Connection, new: dict[str, Any], old: dict[str, Any
     for tmp, name in pending:
         conn.execute(f"ALTER TABLE `{table}` RENAME COLUMN `{tmp}` TO `{name}`")
 
-    for f in new["fields"]:
-        o = old_by_id.get(f["id"])
-        if is_multiple(f) == (is_multiple(o) if o else False):
-            continue
-        # shortcut: views should be dropped and recreated around this; there are no views until v3
+    converted = [f for f in new["fields"] if is_multiple(f) != is_multiple(old_by_id.get(f["id"]) or {"type": ""})]
+    views = conn.execute("SELECT `name`, `sql` FROM `sqlite_master` WHERE `type` = 'view'").fetchall() if converted else []
+    for v in views:  # SQLite would follow the temporary name into them
+        conn.execute(f"DROP VIEW `{v['name']}`")
+    for f in converted:
         tmp = "_" + f["name"] + random_string(5)
         conn.execute(f"ALTER TABLE `{table}` RENAME COLUMN `{f['name']}` TO `{tmp}`")
         conn.execute(f"ALTER TABLE `{table}` ADD `{f['name']}` {column_type(f)}")
@@ -818,6 +979,8 @@ def sync_table(conn: sqlite3.Connection, new: dict[str, Any], old: dict[str, Any
             )
         conn.execute(f"UPDATE `{table}` SET `{f['name']}` = ({expr})")
         conn.execute(f"ALTER TABLE `{table}` DROP COLUMN `{tmp}`")
+    for v in views:
+        conn.execute(v["sql"])
 
     if indexes_changed:
         _create_indexes(conn, new)
@@ -827,13 +990,17 @@ def sync_table(conn: sqlite3.Connection, new: dict[str, Any], old: dict[str, Any
 # --- delete ----------------------------------------------------------------------------------
 
 
-def delete(conn: sqlite3.Connection, col: dict[str, Any]) -> None:
-    """Delete a collection and drop its table. Refuses system and referenced collections."""
+def delete(conn: sqlite3.Connection, col: dict[str, Any], *, check: bool = True) -> None:
+    """Delete a collection and drop its table. Refuses system collections, and ones that others depend on."""
     if col["system"]:
         raise ValueError(f"[{col['name']}] system collections cannot be deleted")
-    refs = references(conn, col)
+    refs = references(conn, col) if check else []
     if refs:
         raise ValueError(f"[{col['name']}] failed to delete due to existing relation references: {', '.join(refs)}")
     conn.execute(f"DROP {'VIEW' if col['type'] == 'view' else 'TABLE'} IF EXISTS `{col['name']}`")
     conn.execute("DELETE FROM `_collections` WHERE `id` = ?", (col["id"],))
-
+    if check:
+        for other in find_all(conn):
+            error = _view_error(conn, other) if other["type"] == "view" else ""
+            if error:
+                raise ValueError(f"[{col['name']}] failed to delete due to the existing view {other['name']}: {error}")

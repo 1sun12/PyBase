@@ -8,6 +8,7 @@ A record keeps the values it was loaded with (``original``) and the values set s
 from __future__ import annotations
 
 import json
+import math
 import re
 import secrets
 from typing import Any
@@ -105,6 +106,10 @@ class Record:
         keys = row.keys()
         for f in collection["fields"]:
             raw = row[f["name"]] if f["name"] in keys else None
+            if isinstance(raw, bytes):  # a view can select anything, but a response can't hold it
+                raw = raw.decode(errors="replace")
+            elif isinstance(raw, float) and not math.isfinite(raw):
+                raw = None
             if f["type"] in ("select", "relation", "file") and isinstance(raw, str) and is_multiple(f):
                 try:
                     raw = json.loads(raw)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from starlette.responses import Response
@@ -12,10 +13,11 @@ from pybase.apis.realtime import unset_clients_auth
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import collection as C
 from pybase.core import records
+from pybase.core import view as view_queries
 from pybase.tools.dbx import SelectQuery
 from pybase.tools.search.provider import Provider, SimpleFieldResolver
 from pybase.tools.security import random_string
-from pybase.tools.validation import ValidationErrors
+from pybase.tools.validation import ValidationError, ValidationErrors, collect, length, required
 
 __all__ = ["bind_collection_api"]
 
@@ -35,9 +37,17 @@ def _save(e: RequestEvent, col: dict[str, Any], action: str, *, auto_id: bool = 
             C.save(tx, col, auto_id=auto_id)
     except ValidationErrors as err:
         raise bad_request(f"Failed to {action} collection.", err) from None
-    except (ValueError, LookupError) as err:
+    except (ValueError, LookupError, sqlite3.Error) as err:
         raise bad_request(f"Failed to {action} collection. Raw error: \n{err}") from None
     return e.json(200, C.to_json(col))
+
+
+def _follow_rename(e: RequestEvent, old: str, new: str) -> None:
+    """Rate limit rules for a collection keep working when it's renamed."""
+    rules = e.app.settings["rateLimits"]["rules"]
+    moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
+    if old != new and moved != rules:
+        e.app.save_settings({"rateLimits": {"rules": moved}})
 
 
 def _secret(col: dict) -> str | None:
@@ -64,6 +74,53 @@ def bind_collection_api(router: Router) -> None:
             col["id"] = ""
             out[type] = C.to_json(col)
         return e.json(200, out)
+
+    @router.post("/api/collections/meta/dry-run-view")
+    def dry_run_view(e: RequestEvent) -> Response:
+        require_superuser(e)
+        message = "An error occurred while loading the submitted data."
+        body = bind_body(e, message)
+        query = body.get("query") or "" if isinstance(body, dict) else None
+        if not isinstance(query, str):
+            raise bad_request(message)
+        errs = collect({"query": lambda: (required(query), length(query, 0, 5000))})
+        if errs:
+            raise bad_request("An error occurred while validating the submitted data.", errs)
+        try:
+            with e.app.db.write() as tx:
+                fields, sample = view_queries.dry_run(tx, query)
+        except view_queries.ViewError as err:
+            raise bad_request(f"Invalid view query. Raw error: \n{err}") from None
+        return e.json(200, {"fields": fields, "sample": [r.public_export() for r in sample]})
+
+    @router.put("/api/collections/import")
+    def import_collections(e: RequestEvent) -> Response:
+        require_superuser(e)
+        message = "An error occurred while loading the submitted data."
+        body = bind_body(e, message)
+        items = body.get("collections") or [] if isinstance(body, dict) else None
+        delete_missing = body.get("deleteMissing") or False if isinstance(body, dict) else None
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items) or not isinstance(delete_missing, bool):
+            raise bad_request(message)
+        errs = collect({"collections": lambda: required(items)})
+        if errs:
+            raise bad_request("An error occurred while validating the submitted data.", errs)
+        before = C.find_all(e.app.db.reader())
+        try:
+            with e.app.db.write() as tx:
+                for col in C.import_all(tx, items, delete_missing):
+                    e.app.db.after_commit(lambda col=col: e.app.storage.delete_dir(col["id"]))
+        except (ValidationErrors, ValueError, LookupError, sqlite3.Error) as err:
+            failed = ValidationError("validation_collections_import_failure", f"Failed to import the collections configuration. Raw error:\n{err}")
+            raise bad_request("Failed to import collections.", ValidationErrors({"collections": failed})) from None
+        after = {c["id"]: c for c in C.find_all(e.app.db.reader())}
+        for old in before:
+            new = after.get(old["id"])
+            if new is not None:
+                _follow_rename(e, old["name"], new["name"])
+            if old["type"] == "auth" and (new is None or _secret(new) != _secret(old)):
+                unset_clients_auth(e.app, old["name"])
+        return e.no_content()
 
     @router.get("/api/collections/{collection}")
     def view(e: RequestEvent) -> Response:
@@ -96,11 +153,7 @@ def bind_collection_api(router: Router) -> None:
         except ValidationErrors as err:
             raise bad_request("Failed to update collection.", err) from None
         response = _save(e, col, "update")
-        if col["name"] != old_name:  # rate limits follow a renamed collection
-            rules = e.app.settings["rateLimits"]["rules"]
-            moved = [r | {"label": col["name"] + r["label"][len(old_name) :]} if r["label"].startswith(old_name + ":") else r for r in rules]
-            if moved != rules:
-                e.app.save_settings({"rateLimits": {"rules": moved}})
+        _follow_rename(e, old_name, col["name"])
         if old_secret is not None and _secret(col) != old_secret:
             unset_clients_auth(e.app, old_name)  # rotated secret: realtime clients must re-authenticate
         return response
@@ -115,9 +168,11 @@ def bind_collection_api(router: Router) -> None:
                 e.app.db.after_commit(lambda: e.app.storage.delete_dir(col["id"]))
             if col["type"] == "auth":
                 unset_clients_auth(e.app, col["name"])
-        except ValueError:
+        except ValueError as err:
             refs = C.references(e.app.db.reader(), col)
             suffix = f" probably due to existing reference in {', '.join(refs)}" if refs else ""
+            if "existing view" in str(err):
+                suffix = f". Raw error: \n{err}"
             raise bad_request("Failed to delete collection" + suffix) from None
         return e.no_content()
 

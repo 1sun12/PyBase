@@ -160,6 +160,19 @@ assert.equal((await fetch(setup.files.getURL(doc, doc.secret))).status, 404);
 const token = await setup.files.getToken();
 assert.equal(await (await fetch(setup.files.getURL(doc, doc.secret, { token }))).text(), "hidden");
 
+// --- views and collections import
+const sample = await setup.send("/api/collections/meta/dry-run-view", { method: "POST", body: { query: "select id, title from docs" } });
+assert.deepEqual(sample.fields.map((f) => [f.name, f.type]), [["id", "text"], ["title", "text"]]);
+assert.equal(sample.sample[0].title, "d");
+await setup.collections.create({ name: "titles", type: "view", listRule: "", viewRule: "", viewQuery: "select id, id as doc, title, files from docs" });
+const [row] = await pb.collection("titles").getFullList();
+assert.deepEqual([row.id, row.doc, row.title, row.files], [doc.id, doc.id, "d", changed.files]);
+assert.equal(await (await fetch(setup.files.getURL(row, row.files[0]))).text(), "two");
+const everything = await setup.collections.getFullList();
+await setup.collections.import([...everything, { name: "imported", fields: [{ name: "a", type: "text" }] }]);
+assert.ok((await setup.collections.getOne("imported")).id);
+assert.equal((await setup.collection("docs").getOne(doc.id)).title, "d");
+
 // --- batch: off by default, then all or nothing
 const send = (...titles) => {
   const batch = setup.createBatch();
