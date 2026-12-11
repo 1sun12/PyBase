@@ -31,9 +31,11 @@ def find_auth_record_by_token(app: Any, token: str) -> Record | None:
         return None
     try:
         claims = parse_unverified_jwt(token)
-        if not (claims.get("id") and claims.get("collectionId") and claims.get("type") == "auth"):
+        rec_id, col_id = claims.get("id"), claims.get("collectionId")
+        # still unverified: a non-string collectionId would be used as the collection itself, secret included
+        if not (isinstance(rec_id, str) and isinstance(col_id, str) and rec_id and col_id and claims.get("type") == "auth"):
             return None
-        rec = records.find_by_id(app, claims["collectionId"], claims["id"])
+        rec = records.find_by_id(app, col_id, rec_id)
         if rec.collection["type"] != "auth":
             return None
         parse_jwt(token, _key(rec))
