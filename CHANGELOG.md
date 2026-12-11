@@ -2,6 +2,17 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.2.5 (M11)
+
+- **One-time codes:** `request-otp` emails a code and `auth-with-otp` logs in with it. Each code works once and allows 5 guesses in total, from any address.
+- **MFA (two-step login):** with `mfa.enabled`, a login must be completed with a second method. `mfa.rule` limits it to some records. **Before this version the setting was accepted but ignored**, so a password alone was enough.
+- **OAuth2:** log in with Google, GitHub or any OpenID Connect provider (`oidc`, `oidc2`, `oidc3`), with sign-up, account linking, field mapping and the JS SDK's popup flow. Only email addresses the provider has verified are used.
+- An unverified account is cleaned when its real owner first proves the address: the old password, sessions and OAuth2 links stop working.
+- **Impersonation:** superusers get a token for any auth record with `impersonate/{id}`. It can't be refreshed.
+- Turning on one-time codes for `_superusers` also turns on MFA for them. `pybase superuser otp EMAIL` makes a code on the server, for when email doesn't work.
+- OAuth2 client secrets are kept when a collection is saved without them.
+- New hooks: `on_record_request_otp_request`, `on_record_auth_with_otp_request`, `on_record_auth_with_oauth2_request` and `on_mailer_record_otp_send`.
+
 ## 0.2.4
 
 - **Rate limits**, set in `rateLimits` in the settings: rules per action (`*:auth`, `posts:create`), path or path prefix, for everyone, guests or logged-in users. Too many requests get 429. Superusers and `excludedIPs` aren't limited. The items of a batch count one by one, and an IPv6 /64 counts as one client.

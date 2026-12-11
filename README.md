@@ -9,14 +9,14 @@
 
 PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and hooks written in Python, from a single command. It implements an existing, widely used backend API (see [Credits](#credits)), so clients written for that API, including its official JavaScript SDK, work against PyBase unchanged.
 
-> PyBase is pre-alpha (0.2.4). Expect breaking changes before 1.0.
+> PyBase is pre-alpha (0.2.5). Expect breaking changes before 1.0.
 
 ## Features
 
 - **Collections at runtime.** Define collections and their fields through the API. 14 field types, with validation.
 - **REST API.** List, view, create, update and delete records. Filtering, sorting, pagination, `expand` and `fields` are included.
 - **API rules.** Each collection has list, view, create, update and delete rules, written in the same filter language as queries.
-- **Auth.** Password login, token refresh and superusers. Email verification, password reset, email change and login alerts, over your SMTP server. Tokens are JWTs that expire when the password changes.
+- **Auth.** Password login, one-time codes by email, OAuth2 (Google, GitHub, OpenID Connect), two-step login, token refresh and superusers. Email verification, password reset, email change and login alerts, over your SMTP server. Tokens are JWTs that expire when the password changes.
 - **Rate limits.** On by default for new installations, with rules per action, per path and per audience.
 - **Files and batches.** Upload files to records, with thumbnails and protected files. Save several changes in one transaction.
 - **Realtime.** Server-Sent Events push record changes to subscribers, filtered by the same rules.
@@ -108,7 +108,7 @@ PyBase runs as a single process. SQLite has one writer and a reader per thread, 
 
 ## Not supported yet
 
-OTP, MFA and OAuth2, view collections, logs, backups, and an admin dashboard. These are planned for later versions.
+View collections, logs, backups, and an admin dashboard. These are planned for later versions.
 
 ## Development
 
