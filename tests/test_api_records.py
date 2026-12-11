@@ -56,6 +56,7 @@ def test_view_rule_miss_is_404(client, posts):
     r = client.get(f"/api/collections/posts/records/{posts['c']}")
     assert (r.status_code, r.json()["message"]) == (404, "The requested resource wasn't found.")
     assert client.get("/api/collections/nope/records").json()["message"] == "Missing collection context."
+    assert client.post("/api/collections/nope/records", json={}).json()["message"] == "Missing or invalid collection context."
 
 
 def test_record_json_shape(client, posts):

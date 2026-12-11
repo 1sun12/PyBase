@@ -25,3 +25,68 @@ def test_superuser_upsert_errors(tmp_path, capsys):
     assert "missing or invalid email address" in capsys.readouterr().err
     assert main([*args, f"{secrets.token_hex(6)}@example.com", "short"]) == 1  # passwords need 8+ characters
     assert "failed to upsert superuser account" in capsys.readouterr().err
+
+
+HOOKS_FILE = '''
+from pybase import PyBase
+
+app = PyBase()
+calls = []
+
+@app.on_bootstrap()
+def booted(e):
+    e.next()
+    calls.append("bootstrap")
+
+@app.on_serve()
+def serving(e):
+    calls.append("serve")
+    e.router.get("/api/late")(lambda e: e.json(200, {"late": True}))
+    e.next()
+
+@app.router.get("/api/hello/{name}")
+def hello(e):
+    return e.json(200, {"hello": e.request.path_params["name"], "auth": e.auth is not None})
+'''
+
+
+def test_serve_loads_hooks_file(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from starlette.testclient import TestClient
+
+    import pybase.apis.serve as serve_mod
+
+    ran = {}
+
+    def fake_run(asgi, host, port, log_level):
+        ran.update(host=host, port=port)
+        with TestClient(asgi) as c:
+            ran["hello"] = c.get("/api/hello/ann").json()
+            ran["late"] = c.get("/api/late").json()
+            ran["health"] = c.get("/api/health").status_code
+
+    monkeypatch.setattr(serve_mod.uvicorn, "run", fake_run)
+    hooks = tmp_path / "hooks.py"
+    hooks.write_text(HOOKS_FILE)
+    data = tmp_path / "data"
+    assert main(["serve", "--dir", str(data), "--app", str(hooks), "--http", "127.0.0.1:9999"]) == 0
+    assert ran == {"host": "127.0.0.1", "port": 9999, "hello": {"hello": "ann", "auth": False}, "late": {"late": True}, "health": 200}
+    assert sys.modules["main"].calls == ["bootstrap", "serve"]
+    assert (data / "data.db").exists()  # --dir overrides the hooks file's default
+    out = capsys.readouterr().out
+    assert "Server started at http://127.0.0.1:9999" in out
+    assert "pybase superuser upsert EMAIL PASS" in out  # no superuser yet
+
+
+def test_serve_without_hooks_file(tmp_path, monkeypatch, capsys):
+    import pybase.apis.serve as serve_mod
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(serve_mod.uvicorn, "run", lambda *a, **k: None)
+    email = f"{secrets.token_hex(6)}@example.com"
+    assert main(["superuser", "upsert", email, secrets.token_hex(8)]) == 0
+    capsys.readouterr()
+    assert main(["serve"]) == 0
+    assert (tmp_path / "pb_data" / "data.db").exists()
+    assert "superuser upsert" not in capsys.readouterr().out  # a superuser exists: no hint

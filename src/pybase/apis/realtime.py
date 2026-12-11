@@ -16,7 +16,7 @@ from starlette.responses import Response, StreamingResponse
 
 from pybase.apis.errors import bad_request, forbidden, not_found
 from pybase.apis.record_helpers import auth_export, enrich
-from pybase.apis.router import RequestEvent, Router, dumps, parse_json_body
+from pybase.apis.router import RequestEvent, Router, dumps, bind_body
 from pybase.core.events import RecordEvent
 from pybase.core.record import Record
 from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, can_access_record
@@ -69,7 +69,7 @@ def bind_realtime_api(router: Router) -> None:
 
     @router.post("/api/realtime")
     def set_subscriptions(e: RequestEvent) -> Response:
-        body = parse_json_body(e, "")
+        body = bind_body(e, "")
         body = body if isinstance(body, dict) else {}
         client_id = body.get("clientId") if isinstance(body.get("clientId"), str) else ""
         subs = body.get("subscriptions") or []

@@ -1,0 +1,91 @@
+"""``?expand=``: single, multiple, nested and back relations, under the related view rules."""
+
+import json
+from urllib.parse import quote
+
+import pytest
+
+from pybase.core.expand import normalize_expands
+from pybase.tools.subscriptions import Client
+
+
+@pytest.fixture
+def data(client, su, app):
+    def make(body):
+        r = client.post("/api/collections", headers=su, json=body)
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    authors = make({"name": "authors", "viewRule": "public = true", "fields": [
+        {"type": "text", "name": "name"}, {"type": "bool", "name": "public"}]})
+    vault = make({"name": "vault", "fields": [{"type": "text", "name": "name"}]})  # viewRule nil: superusers only
+    make({"name": "posts", "listRule": "", "viewRule": "", "fields": [
+        {"type": "text", "name": "title"},
+        {"type": "relation", "name": "author", "collectionId": authors},
+        {"type": "relation", "name": "coauthors", "collectionId": authors, "maxSelect": 5},
+        {"type": "relation", "name": "secret", "collectionId": vault}]})
+    posts = app.find_collection("posts")["id"]
+    make({"name": "comments", "listRule": "", "viewRule": "", "fields": [
+        {"type": "text", "name": "body"}, {"type": "relation", "name": "post", "collectionId": posts}]})
+    ann = app.records("authors").create({"name": "ann", "public": True})
+    bob = app.records("authors").create({"name": "bob", "public": False})
+    cy = app.records("authors").create({"name": "cy", "public": True})
+    v = app.records("vault").create({"name": "gold"})
+    p = app.records("posts").create({"title": "p1", "author": ann.id, "coauthors": [cy.id, bob.id, ann.id], "secret": v.id})
+    bare = app.records("posts").create({"title": "p2"})
+    c1 = app.records("comments").create({"body": "c1", "post": p.id})
+    c2 = app.records("comments").create({"body": "c2", "post": p.id})
+    return {"post": p.id, "bare": bare.id, "c1": c1.id, "c2": c2.id, "ann": ann.id, "bob": bob.id, "cy": cy.id}  # fmt: skip
+
+
+def get(client, path, expand, headers=None, **params):
+    r = client.get(path, params={"expand": expand, **params}, headers=headers or {})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_normalize():
+    assert normalize_expands([" a.b ", "a", "a.b.", "c", "", "c"]) == ["a.b", "c"]
+
+
+def test_single_and_multiple(client, data):
+    post = get(client, f"/api/collections/posts/records/{data['post']}", "author,coauthors")
+    assert post["expand"]["author"]["name"] == "ann"
+    assert post["expand"]["author"]["collectionName"] == "authors"
+    assert [a["name"] for a in post["expand"]["coauthors"]] == ["cy", "ann"]  # bob fails the view rule, order kept
+    bare = get(client, f"/api/collections/posts/records/{data['bare']}", "author")
+    assert bare["expand"] == {}
+    assert "expand" not in client.get(f"/api/collections/posts/records/{data['bare']}").json()
+
+
+def test_view_rule_nil_and_superuser(client, data, su):
+    path = f"/api/collections/posts/records/{data['post']}"
+    assert "secret" not in get(client, path, "secret").get("expand", {})  # failed paths are dropped, not errors
+    full = get(client, path, "secret,coauthors", headers=su)
+    assert full["expand"]["secret"]["name"] == "gold"
+    assert len(full["expand"]["coauthors"]) == 3
+
+
+def test_nested_back_relation_and_merge(client, data):
+    comments = get(client, "/api/collections/comments/records", "post.author,post.coauthors", sort="body")["items"]
+    post = comments[0]["expand"]["post"]
+    assert post["expand"]["author"]["name"] == "ann" and len(post["expand"]["coauthors"]) == 2
+    post = get(client, f"/api/collections/posts/records/{data['post']}", "comments_via_post.post")
+    via = post["expand"]["comments_via_post"]
+    assert sorted(c["body"] for c in via) == ["c1", "c2"]  # no unique index on comments.post: a list
+    assert via[0]["expand"]["post"]["id"] == data["post"]
+
+
+def test_expand_with_fields(client, data):
+    post = get(client, f"/api/collections/posts/records/{data['post']}", "author", fields="id,expand.author.name")
+    assert post == {"id": data["post"], "expand": {"author": {"name": "ann"}}}
+
+
+def test_realtime_expand(app, data):
+    sent = []
+    c = Client()
+    c.send = lambda name, payload: sent.append(json.loads(payload))
+    c.subscribe("comments/*?options=" + quote(json.dumps({"query": {"expand": "post"}})))
+    app.subscriptions.register(c)
+    app.records("comments").create({"body": "c3", "post": data["post"]})
+    assert sent[0]["record"]["expand"]["post"]["title"] == "p1"

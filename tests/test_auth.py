@@ -92,9 +92,10 @@ def test_auth_with_password_validation(client):
 
 def test_auth_collection_context(client, su):
     client.post("/api/collections", headers=su, json={"name": "posts"})
-    for path in ("/api/collections/posts/auth-methods", "/api/collections/missing/auth-methods"):
-        r = client.get(path)
-        assert (r.status_code, r.json()["message"]) == (404, "Missing or invalid auth collection context.")
+    r = client.get("/api/collections/posts/auth-methods")
+    assert (r.status_code, r.json()["message"]) == (404, "Missing or invalid auth collection context.")
+    r = client.get("/api/collections/missing/auth-methods")
+    assert (r.status_code, r.json()["message"]) == (404, "Missing or invalid collection context.")
 
 
 def test_auth_rule_and_disabled_password(client, su, account):

@@ -9,7 +9,7 @@ from typing import Any
 from pybase.core import collection as C
 from pybase.core import records
 from pybase.core.db import DB
-from pybase.core.events import RECORD_HOOKS, HookBinder, Hooks
+from pybase.core.events import RECORD_HOOKS, AppEvent, HookBinder, Hooks
 from pybase.core.record import Record
 from pybase.migrations import run_system
 from pybase.tools.subscriptions import Broker
@@ -36,12 +36,20 @@ class App:
         records.register_system_hooks(self)
 
     def bootstrap(self) -> None:
-        """Create the data dir, open ``data.db`` and run the system migrations (``BaseApp.Bootstrap``)."""
-        self.data_dir.mkdir(parents=True, exist_ok=True)
-        if self.db is not None:
-            self.db.close()
-        self.db = DB(self.data_dir / "data.db")
-        run_system(self.db)
+        """Create the data dir, open ``data.db`` and run the system migrations (``BaseApp.Bootstrap``).
+
+        The work is the final handler of the ``bootstrap`` hook, so ``@app.on_bootstrap()``
+        handlers can run code before or after it (around ``e.next()``).
+        """
+
+        def run(e: AppEvent) -> None:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            if self.db is not None:
+                self.db.close()
+            self.db = DB(self.data_dir / "data.db")
+            run_system(self.db)
+
+        self.hooks.bootstrap.trigger(AppEvent(self), run)
 
     def close(self) -> None:
         if self.db is not None:
@@ -50,7 +58,7 @@ class App:
 
     def __getattr__(self, name: str) -> Callable[..., HookBinder]:
         # on_record_create(*tags, priority=0) and friends, one per record hook
-        if name.startswith("on_") and name[3:] in RECORD_HOOKS:
+        if name.startswith("on_") and name[3:] in (*RECORD_HOOKS, "bootstrap", "serve"):
             hook = self.hooks[name[3:]]
             return lambda *tags, priority=0: HookBinder(hook, tags, priority)
         raise AttributeError(name)

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+from decimal import Decimal
 from collections.abc import Callable
 from typing import Any
 
@@ -17,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
+from starlette.datastructures import UploadFile
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -47,6 +50,11 @@ def json_response(status: int, data: Any) -> Response:
     return Response(dumps(data), status_code=status, media_type="application/json")
 
 
+JSON_PAYLOAD_KEY = "@jsonPayload"
+_FORM_TYPES = ("multipart/form-data", "application/x-www-form-urlencoded")
+_NUMBER_CHARS = re.compile(r"^[\-\.\d]+$")
+
+
 class RequestEvent:
     """What a handler gets: the app, the request, its body and the authenticated record."""
 
@@ -55,6 +63,8 @@ class RequestEvent:
         self.request = request
         self.raw_body = body
         self.auth: Any = None  # the authenticated Record, or None for guests
+        self.form: Any = None  # the parsed multipart/urlencoded form, if the body is one
+        self.form_error: Exception | None = None
 
     def json_body(self) -> Any:
         """The parsed JSON body. An empty body is ``{}``; malformed JSON raises ``ValueError``."""
@@ -122,15 +132,24 @@ def build_asgi(app: Any, router: Router, load_auth: Callable[[RequestEvent], Non
 
     def endpoint(handler: Handler) -> Callable[[Request], Any]:
         async def run(request: Request) -> Response:
+            e = None
             try:
                 body = await request.body()
                 e = RequestEvent(app, request, body)
+                if body and request.headers.get("content-type", "").startswith(_FORM_TYPES):
+                    try:
+                        e.form = await request.form()
+                    except Exception as err:  # noqa: BLE001 - reported by bind_body as a bad request
+                        e.form_error = err
                 if load_auth is not None:
                     await run_in_threadpool(load_auth, e)
                 response = await run_in_threadpool(handler, e)
                 return response if response is not None else Response(status_code=204)
             except Exception as exc:  # noqa: BLE001 - every error becomes an API-shaped response
                 return error_response(exc)
+            finally:
+                if e is not None and e.form is not None:
+                    await e.form.close()
 
         return run
 
@@ -203,9 +222,54 @@ class Middleware:
         await self.app(scope, limited_receive, send_with_headers)
 
 
-def parse_json_body(e: RequestEvent, message: str) -> Any:
-    """``BindBody`` for JSON: a malformed body becomes 400 with ``message``."""
-    try:
-        return e.json_body()
-    except ValueError:
-        raise bad_request(message) from None
+def bind_body(e: RequestEvent, message: str) -> Any:
+    """``BindBody``: a JSON body, or a multipart/urlencoded form turned into the same shape.
+
+    Form values are inferred like the reference server does ("true" is a bool, "12" a number
+    when it prints back the same, repeated keys become lists), then every ``@jsonPayload``
+    part is merged over them. A malformed body becomes 400 with ``message``.
+    """
+    if e.form_error is not None:
+        raise bad_request(message)
+    if e.form is None:
+        try:
+            return e.json_body()
+        except ValueError:
+            raise bad_request(message) from None
+    data: dict[str, Any] = {}
+    for key in dict.fromkeys(e.form.keys()):
+        values = e.form.getlist(key)
+        if any(isinstance(v, UploadFile) for v in values):
+            raise bad_request("File uploads are not supported yet.")  # shortcut: no file storage until v3
+        if key == JSON_PAYLOAD_KEY:
+            continue
+        data[key] = infer_value(values[0]) if len(values) == 1 else [infer_value(v) for v in values]
+    for payload in e.form.getlist(JSON_PAYLOAD_KEY):
+        try:
+            extra = json.loads(payload)
+        except ValueError:
+            raise bad_request(message) from None
+        if not isinstance(extra, dict):
+            raise bad_request(message)
+        data.update(extra)
+    return data
+
+
+def infer_value(raw: str) -> Any:
+    """``inferValue``: plain form strings to bools and numbers, only when that loses nothing."""
+    if raw in ("true", "false"):
+        return raw == "true"
+    if raw and (raw[0] == "-" or raw[0].isdigit()) and _NUMBER_CHARS.match(raw):
+        try:
+            v = float(raw)
+        except ValueError:
+            return raw
+        if _format_float(v) == raw:
+            return int(v) if v.is_integer() and "." not in raw else v
+    return raw
+
+
+def _format_float(v: float) -> str:
+    """Go's ``FormatFloat(v, 'f', -1, 64)``: the shortest round-trip digits, never an exponent."""
+    text = format(Decimal(repr(v)), "f")
+    return text.removesuffix(".0") if text.endswith(".0") else text

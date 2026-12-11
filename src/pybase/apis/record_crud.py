@@ -31,7 +31,9 @@ _SUPERUSERS_ONLY = "Only superusers can perform this action."
 def _collection(e: RequestEvent) -> dict[str, Any]:
     col = C.find(e.app.db.reader(), e.request.path_params["collection"])
     if col is None:
-        raise not_found("Missing collection context.")
+        # create and update look the collection up earlier, in the body limit middleware, with other wording
+        writes = e.request.method in ("POST", "PATCH")
+        raise not_found("Missing or invalid collection context." if writes else "Missing collection context.")
     return col
 
 

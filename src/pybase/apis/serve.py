@@ -1,0 +1,36 @@
+"""Running the HTTP server (``apis/serve.go``)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import uvicorn
+
+from pybase.apis import new_asgi, new_router
+from pybase.apis.router import Router
+from pybase.core.events import AppEvent
+
+__all__ = ["serve"]
+
+
+def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") -> None:
+    """Bootstrap ``app`` and serve it on ``http`` (host:port) until interrupted.
+
+    One process only: realtime clients live in this process's memory.
+    """
+    host, _, port = http.rpartition(":")
+    app.bootstrap()
+    router = router or new_router()
+
+    def run(e: AppEvent) -> None:
+        asgi = new_asgi(app, e.router)  # built last, so on_serve handlers can still add routes
+        base = f"http://{host}:{port}"
+        print(f"Server started at {base}\n└─ REST API:  {base}/api/", flush=True)
+        if not app.db.reader().execute("SELECT 1 FROM `_superusers` LIMIT 1").fetchone():
+            print("You can create your first superuser by running: pybase superuser upsert EMAIL PASS", flush=True)
+        uvicorn.run(asgi, host=host or "127.0.0.1", port=int(port), log_level="warning")
+
+    try:
+        app.hooks.serve.trigger(AppEvent(app, router), run)
+    finally:
+        app.close()

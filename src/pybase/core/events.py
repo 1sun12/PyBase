@@ -12,6 +12,7 @@ from typing import Any
 from pybase.tools.hook import Event, Handler, Hook, TaggedHook
 
 __all__ = [
+    "AppEvent",
     "HookBinder",
     "Hooks",
     "RecordAuthRequestEvent",
@@ -22,6 +23,16 @@ __all__ = [
     "RecordRequestEvent",
     "RecordsListRequestEvent",
 ]
+
+
+class AppEvent(Event):
+    """``on_bootstrap`` / ``on_serve``. ``router`` is set for serve: add custom routes there."""
+
+    def __init__(self, app: Any, router: Any = None) -> None:
+        self.app, self.router = app, router
+
+    def tags(self) -> list[str]:
+        return []
 
 
 class RecordEvent(Event):

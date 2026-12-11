@@ -9,7 +9,7 @@ from starlette.responses import Response
 from pybase.apis.errors import bad_request, not_found
 from pybase.apis.middlewares import require_superuser
 from pybase.apis.realtime import unset_clients_auth
-from pybase.apis.router import RequestEvent, Router, parse_json_body
+from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import collection as C
 from pybase.core import records
 from pybase.tools.dbx import SelectQuery
@@ -73,7 +73,7 @@ def bind_collection_api(router: Router) -> None:
     @router.post("/api/collections")
     def create(e: RequestEvent) -> Response:
         require_superuser(e)
-        body = parse_json_body(e, "Failed to load the collection type data due to invalid formatting.")
+        body = bind_body(e, "Failed to load the collection type data due to invalid formatting.")
         if not isinstance(body, dict) or not isinstance(body.get("type", ""), str) or not isinstance(body.get("name", ""), str):
             raise bad_request("Failed to load the collection type data due to invalid formatting.")
         col = C.new_collection(body.get("type", ""), body.get("name", ""))
@@ -88,7 +88,7 @@ def bind_collection_api(router: Router) -> None:
         require_superuser(e)
         col = _find(e, e.request.path_params["collection"])
         old_name, old_secret = col["name"], _secret(col)
-        body = parse_json_body(e, "Failed to load the submitted data due to invalid formatting.")
+        body = bind_body(e, "Failed to load the submitted data due to invalid formatting.")
         try:
             C.bind(col, body)
         except C.BindError:
