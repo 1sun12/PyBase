@@ -1,0 +1,132 @@
+# Running PyBase
+
+PyBase is **pre-alpha**. It hasn't had a security review yet, so don't use it for data that matters.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `pybase serve` | Starts the server |
+| `pybase superuser upsert EMAIL PASSWORD` | Creates a superuser, or changes its password |
+| `pybase superuser otp EMAIL` | Makes a one-time code for a superuser, for when [two-step login](Auth.md#superusers) is on and email doesn't work |
+| `pybase --version` | Shows the version |
+
+| Option | Default | |
+|---|---|---|
+| `--dir` | `pb_data` | The data folder. For every command |
+| `--http` | `127.0.0.1:8090` | The address to listen on. For `serve`. Use `0.0.0.0:8090` to accept other machines |
+| `--app` | `main.py`, if it exists | Your [app file](Python.md#the-app-file). For `serve` |
+
+A password on the command line can end up in your shell's history. Most shells skip a command that starts with a space.
+
+## On a server
+
+Run **one process** per data folder. Realtime connections and rate limits are kept in its memory, so there are no workers to add.
+
+PyBase has no HTTPS of its own. Put a reverse proxy in front of it, let PyBase listen on `127.0.0.1`, and tell it about the proxy.
+
+With [Caddy](https://caddyserver.com), HTTPS included:
+
+```
+example.com {
+    reverse_proxy 127.0.0.1:8090
+}
+```
+
+With nginx, turn buffering off, or realtime events arrive late:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8090;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 360s;
+    client_max_body_size 64m;
+}
+```
+
+Then change the [settings](Settings.md):
+
+```json
+{
+  "meta": { "appURL": "https://example.com" },
+  "trustedProxy": { "headers": ["X-Forwarded-For"] }
+}
+```
+
+Without `trustedProxy`, [all visitors share one rate limit](Settings.md#behind-a-proxy). Without `appURL`, the links in emails lead to `localhost`.
+
+To start it with the machine, for example with systemd:
+
+```ini
+[Unit]
+Description=PyBase
+After=network.target
+
+[Service]
+User=pybase
+WorkingDirectory=/srv/myapp
+ExecStart=/srv/myapp/.venv/bin/pybase serve
+Restart=always
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+While realtime clients are connected, PyBase can take minutes to stop on its own. `TimeoutStopSec` limits that.
+
+## Before you open it to others
+
+- [ ] HTTPS works, and port 8090 can't be reached from outside.
+- [ ] `trustedProxy` and `appURL` are set.
+- [ ] [Rate limits](Settings.md#rate-limits) are on. They are off in installations from before 0.2.4.
+- [ ] You have read every rule of every collection. `""` means **everyone**. For rules on lists, see [Filters](Filters.md#lists-each-all-versus-any).
+- [ ] The `createRule` of `users` is what you want. By default, anyone can sign up.
+- [ ] Fields that nobody should see are `hidden`, and files that aren't public are `protected`.
+- [ ] [Views](Views.md) select only what their readers may see.
+- [ ] Superusers have long passwords, and two-step login if you can.
+- [ ] You have a backup, and have tried to restore it.
+
+## Backups
+
+Everything is in the data folder: `data.db` with all records and settings, and `storage` with the files. It contains the password hashes and the secrets of your settings, so store backups safely.
+
+The safe way is to stop the server and copy the folder:
+
+```sh
+cp -a pb_data backup-2026-01-31
+```
+
+**Don't copy `data.db` while the server runs.** The copy can be broken, because recent changes are in a second file. To back up a running server, let SQLite make the copy, and copy the files after it:
+
+```sh
+mkdir backup
+sqlite3 pb_data/data.db ".backup backup/data.db"
+[ -d pb_data/storage ] && cp -a pb_data/storage backup/
+```
+
+To restore, stop the server and put the folder back in its place.
+
+## Upgrades
+
+1. Read the [changelog](https://github.com/1sun12/PyBase/blob/main/CHANGELOG.md).
+2. Make a backup.
+3. `pip install --upgrade --force-reinstall git+https://github.com/1sun12/PyBase`
+4. Restart the server.
+
+## When something doesn't work
+
+| What you see | What it usually is |
+|---|---|
+| 403 `Only superusers can perform this action.` | The collection's rule for this is `null`. |
+| 404 for a record that exists | The rule doesn't match for this caller. |
+| 400 `Failed to create record` with empty `data` | The `createRule` doesn't match, or a hook raised an error. |
+| An empty list | The `listRule` filters everything out. Try it as a superuser. |
+| 401 for a token that worked before | It expired, or the password or email changed. |
+| 429 | A rate limit. Behind a proxy, check `trustedProxy`. |
+| Realtime events arrive late, in bursts | The proxy buffers them. |
+| `expand` is empty | The `viewRule` of the other collection doesn't match. |

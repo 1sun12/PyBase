@@ -10,7 +10,7 @@ A collection is a table: a name, a list of fields, indexes and [API rules](Overv
 | `auth` | Records that can log in. Adds `email`, `emailVisibility`, `verified`, `password` and `tokenKey` fields, and the [auth options](#auth-options). |
 | `view` | Read-only records from an SQL query. See [Views](Views.md). |
 
-Two collections exist from the start: `_superusers` (id `pbc_3142635823`) and `users` (id `_pb_users_auth_`).
+Two collections exist from the start: `_superusers` (id `pbc_3142635823`) and `users` (id `_pb_users_auth_`). Four more belong to the login features: `_authOrigins`, `_externalAuths`, `_mfas` and `_otps`.
 
 ## The collection object
 
@@ -47,7 +47,7 @@ Every field has `name`, `type`, and the common options `id`, `system`, `hidden`,
 
 | Type | Stored value | Options |
 |---|---|---|
-| `text` | string | `min`, `max` (characters, default max 5000), `pattern` (regex), `autogeneratePattern`, `primaryKey` |
+| `text` | string | `min`, `max` (characters, default max 5000), `pattern` (regex), `autogeneratePattern` (only character classes with a count, such as `[a-z0-9]{8}`, and plain characters), `primaryKey` |
 | `number` | number | `min`, `max`, `onlyInt` |
 | `bool` | boolean | none (`required` means it must be `true`) |
 | `email` | string | `onlyDomains`, `exceptDomains` |
@@ -71,8 +71,8 @@ Every field has `name`, `type`, and the common options `id`, `system`, `hidden`,
 | `authRule` | A filter the record must match to log in. `""` allows every record; `null` blocks everyone but superusers. Changing it logs out all records of the collection. |
 | `manageRule` | A filter that lets other records manage this one (change its email, password or `verified` without the old password). `null` disables it. |
 | `passwordAuth` | `{"enabled": true, "identityFields": ["email"]}`. Each identity field needs a unique index, and at least one is required while password login is on. |
-| `fileToken` | The same two keys, for the tokens of [protected files](Files.md#protected-files) (180 seconds by default). |
 | `authToken` | `{"duration": 432000, "secret": "..."}` (seconds; 432000 is 5 days). The duration must be 10 to 94670856 seconds, and the secret 30 to 255 characters. Changing `secret` logs out every record of the collection. |
+| `fileToken` | The same two keys, for the tokens of [protected files](Files.md#protected-files) (180 seconds by default). |
 | `verificationToken`, `passwordResetToken`, `emailChangeToken` | The same two keys, for the links in [emails](Email.md) (1 day, 30 minutes and 30 minutes by default). |
 | `verificationTemplate`, `resetPasswordTemplate`, `confirmEmailChangeTemplate` | `{"subject": "...", "body": "..."}`. See [email templates](Email.md#templates). |
 | `authAlert` | `{"enabled": true, "emailTemplate": {...}}`. Emails the owner about [logins from new devices](Email.md#login-alerts). |
@@ -91,7 +91,7 @@ GET /api/collections
 Query parameters: `page`, `perPage`, `sort`, `filter` and `skipTotal`, as for [records](Records.md#list-records). Filters and sorting can use `id`, `name`, `type`, `system`, `created` and `updated`.
 
 ```json
-{ "page": 1, "perPage": 30, "totalItems": 3, "totalPages": 1, "items": [ { "id": "...", "name": "posts", "...": "..." } ] }
+{ "page": 1, "perPage": 30, "totalItems": 7, "totalPages": 1, "items": [ { "id": "...", "name": "posts", "...": "..." } ] }
 ```
 
 ## Scaffolds

@@ -1,8 +1,18 @@
-# PyBase API documentation
+# PyBase documentation
 
-This is the reference for the PyBase HTTP API: every endpoint a client can call, what it expects, and what it returns. It applies to PyBase 0.2.6.
+Everything you need to use PyBase 0.2.6. New here? Start with [Getting started](GettingStarted.md).
 
-## Pages
+## Guides
+
+| Page | What it covers |
+|---|---|
+| [Getting started](GettingStarted.md) | From nothing to a small app |
+| [Python](Python.md) | Hooks, your own routes, and using the data from Python |
+| [Running PyBase](Running.md) | Commands, servers and proxies, backups, upgrades, and a checklist |
+
+## API reference
+
+Every endpoint a client can call, what it expects, and what it returns.
 
 | Page | What it covers |
 |---|---|
@@ -70,4 +80,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-Logs, backups and crons. These routes return 404 until they are added.
+Logs, backups through the API, scheduled jobs, S3 storage and a dashboard. Their routes return 404. For backups, see [Running PyBase](Running.md#backups).
