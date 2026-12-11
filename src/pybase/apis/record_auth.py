@@ -19,8 +19,6 @@ from pybase.core.fields import _EMAIL
 from pybase.core.record import Record
 from pybase.core.record_field_resolver import can_access_record
 from pybase.core.tokens import new_auth_token
-from pybase.tools.dbutils import find_single_column_unique_index
-from pybase.tools.dbx import Expr
 from pybase.tools.security import parse_unverified_jwt
 from pybase.tools.validation import ValidationError, collect, length, required
 
@@ -63,15 +61,7 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
 def _find_by_identity(app: Any, col: dict[str, Any], field: str, value: str) -> Record | None:
     if field not in col["options"]["passwordAuth"].get("identityFields", []):
         return None
-    index = find_single_column_unique_index(col["indexes"], field)
-    if index is None:
-        return None
-    nocase = index.columns[0].collate.lower() == "nocase"
-    q = records.record_query(col)
-    q.and_where(Expr(f"[[{field}]] = {{:identity}}" + (" COLLATE NOCASE" if nocase else ""), {"identity": value}))
-    q.limit = 1
-    found = records.find_many(app, col, q)
-    return found[0] if found else None
+    return records.find_by_unique_field(app, col, field, value)
 
 
 def _dummy_password_check(app: Any, col: dict[str, Any]) -> None:

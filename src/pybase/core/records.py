@@ -18,7 +18,8 @@ from pybase.core import collection as C
 from pybase.core.events import RecordErrorEvent, RecordEvent
 from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, to_unique_strings, validate_value
 from pybase.core.record import PasswordValue, Record, random_from_pattern
-from pybase.tools.dbx import SelectQuery
+from pybase.tools.dbutils import find_single_column_unique_index
+from pybase.tools.dbx import Expr, SelectQuery
 from pybase.tools.hook import Handler
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, ValidationErrors, required
@@ -47,6 +48,19 @@ def find_by_id(app: Any, collection: dict[str, Any] | str, record_id: str, conn:
     if row is None:
         raise LookupError(f"record {record_id!r} not found")
     return Record.from_row(col, row)
+
+
+def find_by_unique_field(app: Any, collection: dict[str, Any], field: str, value: Any) -> Record | None:
+    """``findRecordByIdentityField``: needs a single-column unique index; honours its ``COLLATE NOCASE``."""
+    index = find_single_column_unique_index(collection["indexes"], field)
+    if index is None:
+        return None
+    nocase = index.columns[0].collate.lower() == "nocase"
+    q = record_query(collection)
+    q.and_where(Expr(f"[[{field}]] = {{:value}}" + (" COLLATE NOCASE" if nocase else ""), {"value": value}))
+    q.limit = 1
+    found = find_many(app, collection, q)
+    return found[0] if found else None
 
 
 def find_many(app: Any, collection: dict[str, Any], q: SelectQuery, conn: sqlite3.Connection | None = None) -> list[Record]:
