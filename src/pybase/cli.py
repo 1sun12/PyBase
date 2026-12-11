@@ -11,6 +11,7 @@ from pybase import __version__
 from pybase.core import records
 from pybase.core.app import App
 from pybase.core.fields import _EMAIL
+from pybase.core.otps import create_otp, new_code
 from pybase.core.record import Record
 
 SUPERUSERS = "_superusers"
@@ -29,6 +30,18 @@ def superuser_upsert(app: App, email: str, password: str) -> Record:
     except Exception as err:
         raise ValueError(f"failed to upsert superuser account: {err}") from err
     return rec
+
+
+def superuser_otp(app: App, email: str) -> tuple[str, str, int]:
+    """A one-time code for a superuser, for when the mail server doesn't work (``cmd/superuser.go``)."""
+    rec = records.find_by_unique_field(app, app.find_collection(SUPERUSERS), "email", email)
+    if rec is None:
+        raise ValueError(f'superuser with email "{email}" doesn\'t exist')
+    config = rec.collection["options"]["otp"]
+    if not config["enabled"]:
+        raise ValueError("OTP auth is not enabled for the _superusers collection")
+    code = new_code(rec.collection)
+    return create_otp(app, rec, code).id, code, config["duration"]
 
 
 def load_app(path: str | None, data_dir: str | None) -> App:
@@ -67,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
     upsert = superuser.add_parser("upsert", help="create, or update if the email exists, a single superuser", parents=[data])
     upsert.add_argument("email")
     upsert.add_argument("password")
+    otp = superuser.add_parser("otp", help="create a one-time code for a superuser", parents=[data])
+    otp.add_argument("email")
     args = parser.parse_args(argv)
 
     if args.command == "serve":
@@ -75,10 +90,14 @@ def main(argv: list[str] | None = None) -> int:
         app = load_app(args.app, args.dir)
         run_server(app, getattr(app, "router", None), args.http)
         return 0
-    if args.command == "superuser" and args.action == "upsert":
+    if args.command == "superuser" and args.action:
         app = App(args.dir or "pb_data")
         app.bootstrap()
         try:
+            if args.action == "otp":
+                otp_id, code, seconds = superuser_otp(app, args.email)
+                print(f'Successfully created OTP for superuser "{args.email}":\n├─ Id:    {otp_id}\n├─ Pass:  {code}\n└─ Valid: {seconds}s')
+                return 0
             rec = superuser_upsert(app, args.email, args.password)
         except ValueError as err:
             print(f"Error: {err}", file=sys.stderr)

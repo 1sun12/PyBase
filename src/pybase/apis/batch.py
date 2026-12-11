@@ -18,7 +18,7 @@ from pybase.core import records
 from pybase.core.events import BatchRequestEvent
 from pybase.tools.validation import collect, length, required
 
-__all__ = ["bind_batch_api"]
+__all__ = ["bind_batch_api", "run_record_request"]
 
 _BASE = "/api/collections/{collection}/records"
 _ACTION = re.compile(r"(?P<method>[A-Z]+) /api/collections/(?P<collection>[^/?]+)/records(?:/(?P<id>[^/?]+))?(?:\?(?P<query>.*))?", re.S)
@@ -51,6 +51,36 @@ def _files(e: RequestEvent, index: int) -> dict[str, list[Any]]:
     return out
 
 
+def run_record_request(
+    e: RequestEvent,
+    router: Router,
+    method: str,
+    collection: str,
+    record_id: str | None = None,
+    body: dict[str, Any] | None = None,
+    context: str = "default",
+    query: str = "",
+    headers: dict[str, str] | None = None,
+    files: dict[str, list[Any]] | None = None,
+) -> Response:
+    """Run a record route from inside another request, with the same login, rules, hooks and rate limits."""
+    route = _BASE + ("" if record_id is None else "/{id}")
+    handler = next(h for verb, path, h in router.routes if (verb, path) == (method, route))
+    merged = {k: v for k, v in e.request.headers.items() if k not in ("content-type", "content-length")} | (headers or {})
+    scope = {
+        **e.request.scope,
+        "method": method,
+        "path": route.format(collection=collection, id=record_id),
+        "path_params": {"collection": collection, "id": record_id},
+        "query_string": query.encode(),
+        "headers": [(k.encode("latin-1", "replace"), v.encode("latin-1", "replace")) for k, v in merged.items()],
+    }
+    sub = RequestEvent(e.app, Request(scope), b"")
+    sub.auth, sub.info_context, sub.body_data, sub._files = e.auth, context, body or {}, files or {}
+    check_rate_limit(sub, route)  # no way around the limits
+    return handler(sub)  # type: ignore[return-value]
+
+
 def _run_one(e: RequestEvent, router: Router, item: dict[str, Any], files: dict[str, list[Any]]) -> dict[str, Any]:
     """Run one request through the same handler its own route uses."""
     m = _ACTION.fullmatch(f"{item['method'].upper()} {item['url']}")
@@ -67,24 +97,9 @@ def _run_one(e: RequestEvent, router: Router, item: dict[str, Any], files: dict[
                 pass
     if (method, record_id is None) not in (("POST", True), ("PATCH", False), ("DELETE", False)):
         raise bad_request()
-    route = _BASE + ("" if record_id is None else "/{id}")
-    handler = next(h for verb, path, h in router.routes if (verb, path) == (method, route))
-
     # the login always comes from the batch request itself
     own = {str(k).lower(): str(v) for k, v in item["headers"].items() if str(k).lower() != "authorization"}
-    headers = {k: v for k, v in e.request.headers.items() if k not in ("content-type", "content-length")} | own
-    scope = {
-        **e.request.scope,
-        "method": method,
-        "path": route.format(collection=collection, id=record_id),
-        "path_params": {"collection": collection, "id": record_id},
-        "query_string": (m["query"] or "").encode(),
-        "headers": [(k.encode("latin-1", "replace"), v.encode("latin-1", "replace")) for k, v in headers.items()],
-    }
-    sub = RequestEvent(e.app, Request(scope), b"")
-    sub.auth, sub.info_context, sub.body_data, sub._files = e.auth, "batch", item["body"], files
-    check_rate_limit(sub, route)  # a batch must not be a way around the limits
-    response = handler(sub)
+    response = run_record_request(e, router, method, collection, record_id, item["body"], "batch", m["query"] or "", own, files)
     return {"body": json.loads(response.body) if response.body else None, "status": response.status_code}
 
 

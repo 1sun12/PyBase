@@ -14,6 +14,7 @@ from typing import Any
 
 from pybase.core.fields import column_type, crc32, is_multiple, new_field, normalize, validate_settings
 from pybase.tools.dbutils import find_single_column_unique_index, parse_index
+from pybase.tools.oauth2 import PROVIDERS
 from pybase.tools.security import random_string
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import REQUIRED, ValidationError, ValidationErrors, collect, length, max_value, min_value, required
@@ -38,6 +39,7 @@ __all__ = [
 TYPES = ("base", "auth", "view")
 _RECORD_ID_PATTERN = "^[a-z0-9]+$"
 _RULES = ("listRule", "viewRule", "createRule", "updateRule", "deleteRule")
+_WEB_URL = re.compile(r"https?://[^\s/?#]+\S*")
 _NAME_CHARS = re.compile(r"^\w+\Z", re.ASCII)
 
 # --- defaults -------------------------------------------------------------------------------
@@ -211,6 +213,28 @@ def _check_type(key: str, value: Any, types: tuple[type, ...]) -> None:
         raise BindError(f"invalid type for {key!r}")
 
 
+_PROVIDER = {"name": "", "clientId": "", "clientSecret": "", "authURL": "", "tokenURL": "", "userInfoURL": "", "displayName": "", "extra": {}}
+
+
+def _merge_providers(old: list[dict[str, Any]], new: Any) -> list[dict[str, Any]]:
+    """A provider keeps what isn't sent, so its secret (never returned by the API) survives a round trip."""
+    _check_type("providers", new, (list,))
+    out = []
+    for item in new:
+        _check_type("providers", item, (dict,))
+        stored = next((p for p in old if p.get("name") == item.get("name")), {})
+        provider = {"pkce": None} | copy.deepcopy(_PROVIDER) | stored
+        for k, default in _PROVIDER.items():
+            if item.get(k) is not None:
+                _check_type(k, item[k], (type(default),))
+                provider[k] = item[k]
+        if "pkce" in item:
+            _check_type("pkce", item["pkce"], (bool, type(None)))
+            provider["pkce"] = item["pkce"]
+        out.append(provider)
+    return out
+
+
 def merge(target: dict[str, Any], patch: dict[str, Any], defaults: dict[str, Any], path: str = "") -> None:
     """Unmarshal ``patch`` into ``target`` like Go: nested objects merge, other values replace.
 
@@ -223,10 +247,12 @@ def merge(target: dict[str, Any], patch: dict[str, Any], defaults: dict[str, Any
         if k in ("authRule", "manageRule"):
             _check_type(name, v, (str, type(None)))
             target[k] = v
+        elif k == "providers":
+            target[k] = _merge_providers(target.get(k) or [], v or [])
         elif isinstance(default, list):
             _check_type(name, v or [], (list,))
             for item in v or []:
-                _check_type(name, item, (dict if k in ("providers", "rules") else str,))
+                _check_type(name, item, (dict if k == "rules" else str,))
             target[k] = v or []
         elif v is not None:
             _check_type(name, v, (type(default),))
@@ -360,6 +386,8 @@ def _prepare(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
         if col["name"] == "_superusers":
             col["options"]["passwordAuth"]["enabled"] = True  # their only way in
             col["options"]["oauth2"] |= {"enabled": False, "providers": []}  # a sign-in must never create a superuser
+            if col["options"]["otp"]["enabled"]:
+                col["options"]["mfa"]["enabled"] = True  # a code alone is too little for a superuser
         mapped = col["options"]["oauth2"]["mappedFields"]
         names = {f["name"] for f in col["fields"]}
         for key, value in mapped.items():
@@ -600,12 +628,76 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             if errs:
                 raise ValidationErrors({"emailTemplate": errs})
 
-        # shortcut: the mfa, otp and oauth2 configs aren't validated yet, add it with those features
+        def duration(value: Any) -> None:
+            required(value)
+            min_value(value, 10)
+            max_value(value, 86400)
+
+        def otp() -> None:
+            o = opts["otp"]
+            t = o.get("emailTemplate") or {}
+            template_errs = collect({"subject": lambda: required(t.get("subject")), "body": lambda: required(t.get("body"))})
+            errs = collect({} if not o.get("enabled") else {
+                "duration": lambda: duration(o.get("duration")),
+                "length": lambda: (required(o.get("length")), min_value(o.get("length"), 4), max_value(o.get("length"), 71)),
+            })  # fmt: skip
+            if template_errs:
+                errs.errors["emailTemplate"] = template_errs
+            if errs:
+                raise errs
+
+        def mfa() -> None:
+            m = opts["mfa"]
+            if not m.get("enabled"):
+                return
+            if sum(bool(opts[k].get("enabled")) for k in ("passwordAuth", "oauth2", "otp")) < 2:
+                err = ValidationError("validation_mfa_not_enough_auths", "MFA requires at least 2 auth methods to be enabled.")
+                raise ValidationErrors({"enabled": err})
+
+            def rule() -> None:
+                _check_rule(conn, col, m.get("rule"))
+                no_system_rule_change(m.get("rule") or "", (old["options"].get("mfa") or {}).get("rule") or "")
+
+            errs = collect({"duration": lambda: duration(m.get("duration")), "rule": rule})
+            if errs:
+                raise errs
+
+        def oauth2() -> None:
+            o = opts["oauth2"]
+            before = (old["options"].get("oauth2") or {}).get("providers") or []
+            errs: dict[str, Any] = {}
+            seen: set[str] = set()
+            for i, p in enumerate(o.get("providers") or [] if o.get("enabled") else []):
+                if p in before and p["name"] not in seen:
+                    seen.add(p["name"])
+                    continue  # unchanged, so imported data with other providers can still be edited
+                bad = collect({k: lambda k=k: required(p.get(k)) for k in ("name", "clientId", "clientSecret")})
+                for k in ("authURL", "tokenURL", "userInfoURL"):
+                    needed = k != "userInfoURL" and p["name"].startswith("oidc")
+                    if (p.get(k) and not _WEB_URL.fullmatch(p[k])) or (needed and not p.get(k)):
+                        bad.errors[k] = ValidationError("validation_is_url", "must be a valid URL") if p.get(k) else ValidationError(*REQUIRED)
+                if p["name"] and p["name"] not in PROVIDERS:
+                    text = "Invalid or missing provider with name {{.name}}."
+                    bad.errors["name"] = ValidationError("validation_missing_provider", text, {"name": p["name"]})
+                elif p["name"] in seen:
+                    text = "The provider {{.name}} is already registered."
+                    bad.errors["name"] = ValidationError("validation_duplicated_provider", text, {"name": p["name"]})
+                if (p.get("extra") or {}).get("jwksURL") and not p.get("userInfoURL"):
+                    bad.errors["extra"] = ValidationError("validation_not_supported", "jwksURL is not supported yet, set userInfoURL instead.")
+                seen.add(p["name"])
+                if bad:
+                    errs[str(i)] = bad
+            if errs:
+                raise ValidationErrors({"providers": ValidationErrors(errs)})
+
         rules |= {
             "authRule": auth_rule,
             "manageRule": manage_rule,
             "passwordAuth": password_auth,
             "authAlert": auth_alert,
+            "otp": otp,
+            "mfa": mfa,
+            "oauth2": oauth2,
             **{k: token(k) for k in _TOKENS},
             **{k: template(k) for k in ("verificationTemplate", "resetPasswordTemplate", "confirmEmailChangeTemplate")},
         }

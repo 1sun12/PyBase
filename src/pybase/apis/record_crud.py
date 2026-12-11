@@ -21,6 +21,7 @@ from pybase.core.record_field_resolver import RecordFieldResolver
 from pybase.tools.dbx import Expr
 from pybase.tools.search.filter import build_filter
 from pybase.tools.search.provider import Provider
+from pybase.tools.security import random_string
 from pybase.tools.validation import ValidationErrors
 
 __all__ = ["bind_record_crud_api", "run_request_hook"]
@@ -130,9 +131,14 @@ def bind_record_crud_api(router: Router) -> None:
             raise forbidden(_SUPERUSERS_ONLY)
         rec = Record(col)
         data = record_data(e, rec, superuser)
+        random_password = e.info_context == "oauth2" and col["type"] == "auth" and not data.get("password")
+        if random_password:
+            data["password"] = data["passwordConfirm"] = random_string(30)
         info = request_info(e, data)
         form = Form(e.app, rec, superuser)
         form.load(data)
+        if random_password:
+            rec.get_raw("password").plain = ""  # nobody chose it, so the field's own rules don't apply
         if not superuser:
             target = RuleTarget.dummy(rec)
             if col["createRule"] and not target.matches(e.app, col["createRule"], info):

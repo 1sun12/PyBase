@@ -26,6 +26,8 @@ __all__ = [
     "RecordEnrichEvent",
     "RecordErrorEvent",
     "RecordEvent",
+    "RecordOAuth2RequestEvent",
+    "RecordOTPRequestEvent",
     "RecordRequestEvent",
     "RecordsListRequestEvent",
 ]
@@ -105,6 +107,22 @@ class RecordEmailChangeRequestEvent(RecordRequestEvent):
     def __init__(self, request_event: Any, collection: dict[str, Any], record: Any, new_email: str) -> None:
         super().__init__(request_event, collection, record)
         self.new_email = new_email
+
+
+class RecordOTPRequestEvent(RecordRequestEvent):
+    """``record_request_otp_request`` (``e.password`` is the new code) and ``record_auth_with_otp_request`` (``e.otp``)."""
+
+    def __init__(self, request_event: Any, collection: dict[str, Any], record: Any, password: str = "", otp: Any = None) -> None:
+        super().__init__(request_event, collection, record)
+        self.password, self.otp = password, otp
+
+
+class RecordOAuth2RequestEvent(RecordRequestEvent):
+    """``record_auth_with_oauth2_request``: ``e.record`` is None for a new user. Set it to pick the account yourself."""
+
+    def __init__(self, request_event: Any, collection: dict[str, Any], record: Any, provider_name: str, user: Any, create_data: dict[str, Any]) -> None:
+        super().__init__(request_event, collection, record)
+        self.provider_name, self.user, self.create_data, self.is_new = provider_name, user, create_data, record is None
 
 
 class MailerEvent(AppEvent):
@@ -192,6 +210,10 @@ RECORD_HOOKS = (
     "mailer_record_password_reset_send",
     "mailer_record_verification_send",
     "mailer_record_email_change_send",
+    "mailer_record_otp_send",
+    "record_request_otp_request",
+    "record_auth_with_otp_request",
+    "record_auth_with_oauth2_request",
     "file_token_request",
     "file_download_request",
 )

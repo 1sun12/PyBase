@@ -3,6 +3,7 @@
 // pytest's tests/test_sdk.py starts the server and makes the superuser with random credentials.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
 import Client from "pocketbase";
 
 const pb = new Client(process.argv[2]);
@@ -94,6 +95,45 @@ const methods = await users.listAuthMethods();
 assert.deepEqual(methods.password, { enabled: true, identityFields: ["email"] });
 await assert.rejects(pb.collection("locked").getList(), (e) => e.status === 403);
 await assert.rejects(users.authWithPassword(userEmail, userPassword + "x"), (e) => e.status === 400);
+
+// --- impersonation, one-time codes and MFA
+const boss = new Client(process.argv[2]);
+await boss.collection("_superusers").authWithPassword(process.env.SU_EMAIL, process.env.SU_PASSWORD);
+const asUser = await boss.collection("users").impersonate(auth.record.id, 60);
+assert.equal(asUser.authStore.record.id, auth.record.id);
+assert.ok(!asUser.authStore.isSuperuser);
+await boss.collections.update("users", { otp: { enabled: true }, mfa: { enabled: true } });
+assert.ok((await users.requestOTP("nobody@example.com")).otpId);
+await assert.rejects(users.authWithOTP("missing00000000", "12345678"), (e) => e.status === 400);
+await assert.rejects(users.authWithPassword(userEmail, userPassword), (e) => e.status === 401 && e.response.mfaId.length === 15);
+await boss.collections.update("users", { otp: { enabled: false }, mfa: { enabled: false } });
+
+// --- OAuth2: the SDK's popup login, with a provider in this script and fetch as the browser
+const provider = createServer((req, res) => {
+  res.setHeader("Content-Type", "application/json");
+  const profile = { sub: "acc1", name: "Olga", email: "olga@example.com", email_verified: true };
+  res.end(JSON.stringify(req.method === "POST" ? { access_token: "at", token_type: "bearer" } : profile));
+});
+await new Promise((r) => provider.listen(0, "127.0.0.1", r));
+const at = `http://127.0.0.1:${provider.address().port}`;
+await boss.collections.update("users", { oauth2: { enabled: true, providers: [
+  { name: "oidc", clientId: "id", clientSecret: "secret", authURL: `${at}/auth`, tokenURL: `${at}/token`, userInfoURL: `${at}/user` },
+] } });
+const visitor = new Client(process.argv[2]);
+const viaPopup = () => visitor.collection("users").authWithOAuth2({
+  provider: "oidc",
+  urlCallback: async (url) => {
+    const query = new URL(url).searchParams;
+    await fetch(`${query.get("redirect_uri")}?state=${query.get("state")}&code=abc`, { redirect: "manual" });
+  },
+});
+const joined = await viaPopup();
+assert.equal(joined.record.name, "Olga");
+assert.ok(joined.meta.isNew && joined.record.verified && visitor.authStore.isValid);
+assert.equal((await viaPopup()).record.id, joined.record.id);
+const linked = await visitor.collection("_externalAuths").getFullList();
+assert.deepEqual(linked.map((l) => [l.provider, l.providerId]), [["oidc", "acc1"]]);
+provider.close();
 
 // --- files: upload, replace, fetch through the SDK's URLs, protected files
 const setup = new Client(process.argv[2]);

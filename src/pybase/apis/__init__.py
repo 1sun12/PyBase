@@ -17,6 +17,8 @@ from pybase.apis.realtime import bind_realtime_api, bind_realtime_events
 from pybase.apis.record_auth import bind_record_auth_api
 from pybase.apis.record_crud import bind_record_crud_api
 from pybase.apis.record_email import bind_record_email_api
+from pybase.apis.record_oauth2 import bind_record_oauth2_api
+from pybase.apis.record_otp import bind_record_otp_api
 from pybase.apis.router import RequestEvent, Router, build_asgi
 from pybase.apis.settings import bind_settings_api
 from pybase.apis.ui import bind_ui
@@ -32,6 +34,8 @@ def new_router() -> Router:
     bind_record_crud_api(router)
     bind_record_auth_api(router)
     bind_record_email_api(router)
+    bind_record_otp_api(router)
+    bind_record_oauth2_api(router)
     bind_realtime_api(router)
     bind_file_api(router)
     bind_settings_api(router)

@@ -348,8 +348,16 @@ def register_system_hooks(app: Any) -> None:
                 same_key = saved.get_raw("tokenKey") == rec.get_raw("tokenKey")
                 if same_key and (rec.get("password") or saved.get_raw("email") != rec.get_raw("email")):
                     rec.refresh_token_key()
-                if rec.get("password"):  # the devices known so far may be an intruder's
-                    conn.execute("DELETE FROM `_authOrigins` WHERE `collectionRef` = ? AND `recordRef` = ?", (col["id"], rec.id))
+                end = "WHERE `collectionRef` = ? AND `recordRef` = ?", (col["id"], rec.id)
+                if not saved.get_raw("verified") and rec.get_raw("verified"):
+                    # links made before the owner proved the address may be someone else's
+                    if conn.execute(f"DELETE FROM `_externalAuths` {end[0]}", end[1]).rowcount and saved.get_raw("tokenKey") == rec.get_raw("tokenKey"):
+                        rec.refresh_token_key()
+                if rec.get("password"):  # the devices and half-finished logins so far may be an intruder's
+                    conn.execute(f"DELETE FROM `_authOrigins` {end[0]}", end[1])
+                    conn.execute(f"DELETE FROM `_mfas` {end[0]}", end[1])
+                if saved.get_raw("tokenKey") != rec.get_raw("tokenKey"):
+                    conn.execute(f"DELETE FROM `_otps` {end[0]}", end[1])
             for other in C.find_all(conn):
                 if other["type"] == "auth" and other["id"] != col["id"]:
                     if conn.execute(f"SELECT 1 FROM `{other['name']}` WHERE `id` = ?", (rec.id,)).fetchone():
