@@ -86,15 +86,14 @@ def length(value: Any, min: int, max: int) -> None:
         return
     n = len(value)
     if (min and n < min) or (max and n > max):
+        params = {"min": min, "max": max}  # ozzo always sets both
         if min and max:
             if min == max:
-                raise ValidationError("validation_length_invalid", "the length must be exactly {{.min}}", {"min": min})
-            raise ValidationError(
-                "validation_length_out_of_range", "the length must be between {{.min}} and {{.max}}", {"min": min, "max": max}
-            )
+                raise ValidationError("validation_length_invalid", "the length must be exactly {{.min}}", params)
+            raise ValidationError("validation_length_out_of_range", "the length must be between {{.min}} and {{.max}}", params)
         if max:
-            raise ValidationError("validation_length_too_long", "the length must be no more than {{.max}}", {"max": max})
-        raise ValidationError("validation_length_too_short", "the length must be no less than {{.min}}", {"min": min})
+            raise ValidationError("validation_length_too_long", "the length must be no more than {{.max}}", params)
+        raise ValidationError("validation_length_too_short", "the length must be no less than {{.min}}", params)
 
 
 def min_value(value: Any, threshold: Any) -> None:

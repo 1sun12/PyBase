@@ -27,7 +27,9 @@ __all__ = ["auth_response", "bind_record_auth_api"]
 
 def _auth_collection(e: RequestEvent) -> dict[str, Any]:
     col = C.find(e.app.db.reader(), e.request.path_params["collection"])
-    if col is None or col["type"] != "auth":
+    if col is None:
+        raise not_found("Missing or invalid collection context.")  # the rate limit middleware's lookup
+    if col["type"] != "auth":
         raise not_found("Missing or invalid auth collection context.")
     return col
 
@@ -145,9 +147,11 @@ def bind_record_auth_api(router: Router) -> None:
 
     @router.post(base + "/auth-refresh")
     def auth_refresh(e: RequestEvent) -> Response:
-        require_auth(e)  # RequireSameCollectionContextAuth
         col = C.find(e.app.db.reader(), e.request.path_params["collection"])
-        if col is None or col["id"] != e.auth.collection["id"]:
+        if col is None:
+            raise not_found("Missing or invalid collection context.")
+        require_auth(e)  # RequireSameCollectionContextAuth
+        if col["id"] != e.auth.collection["id"]:
             raise forbidden(f"The request requires auth record from {e.auth.collection['name']} collection.")
 
         def respond(ev: RecordRequestEvent) -> Response:
