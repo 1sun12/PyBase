@@ -1,4 +1,4 @@
-"""Multipart and urlencoded bodies: value inference, ``@jsonPayload`` and the file guard."""
+"""Multipart and urlencoded bodies: value inference, and ``@jsonPayload``."""
 
 import json
 
@@ -50,8 +50,14 @@ def test_urlencoded(client, things):
     assert (r.json()["title"], r.json()["rank"]) == ("007", 3)  # "007" stays a string, so no number is lost
 
 
-def test_uploads_and_bad_payloads(client, things):
-    r = client.post(URL, files={"title": ("a.txt", b"hello", "text/plain")})
-    assert (r.status_code, r.json()["message"]) == (400, "File uploads are not supported yet.")
+def test_large_values(client, things):
+    text = "x" * (2 << 20)  # over the form parser's own default of 1 MiB per part
+    r = client.post(URL, files={"@jsonPayload": (None, json.dumps({"meta": text[: 900 << 10]})), "other": (None, text)})
+    assert r.status_code == 200, r.text[:200]
+
+
+def test_bad_payloads(client, things):
+    r = client.post(URL, files={"@jsonPayload": ("a.txt", b"{}", "text/plain")})  # a file isn't a payload
+    assert (r.status_code, r.json()["message"]) == (400, "Failed to read the submitted data.")
     r = client.post(URL, files={"@jsonPayload": (None, "{not json")})
     assert (r.status_code, r.json()["message"]) == (400, "Failed to read the submitted data.")

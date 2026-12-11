@@ -13,6 +13,9 @@ from pybase.tools.hook import Event, Handler, Hook, TaggedHook
 
 __all__ = [
     "AppEvent",
+    "BatchRequestEvent",
+    "FileDownloadRequestEvent",
+    "FileTokenRequestEvent",
     "HookBinder",
     "Hooks",
     "RecordAuthRequestEvent",
@@ -93,6 +96,30 @@ class RecordAuthWithPasswordRequestEvent(RecordRequestEvent):
         self.identity, self.identity_field, self.password = identity, identity_field, password
 
 
+class FileTokenRequestEvent(RecordRequestEvent):
+    """``file_token_request``: ``e.token`` can be replaced."""
+
+    def __init__(self, request_event: Any, record: Any, token: str) -> None:
+        super().__init__(request_event, record.collection, record)
+        self.token = token
+
+
+class FileDownloadRequestEvent(RecordRequestEvent):
+    """``file_download_request``: ``e.served_path`` is the storage key, ``e.served_name`` the name sent to the client."""
+
+    def __init__(self, request_event: Any, collection: dict[str, Any], record: Any, field: dict[str, Any], path: str, name: str) -> None:
+        super().__init__(request_event, collection, record)
+        self.field, self.served_path, self.served_name = field, path, name
+
+
+class BatchRequestEvent(AppEvent):
+    """``batch_request``: ``e.batch`` is the list of ``{method, url, headers, body}`` requests."""
+
+    def __init__(self, request_event: Any, batch: list[dict[str, Any]]) -> None:
+        super().__init__(request_event.app)
+        self.request_event, self.batch = request_event, batch
+
+
 class RecordsListRequestEvent(_CollectionEvent):
     def __init__(self, request_event: Any, collection: dict[str, Any], records: list[Any], result: dict[str, Any]) -> None:
         self.request_event, self.collection, self.records, self.result = request_event, collection, records, result
@@ -125,14 +152,17 @@ RECORD_HOOKS = (
     "record_auth_request",
     "record_auth_with_password_request",
     "record_auth_refresh_request",
+    "file_token_request",
+    "file_download_request",
 )
+APP_HOOKS = (*RECORD_HOOKS, "bootstrap", "serve", "batch_request")
 
 
 class Hooks:
     """One ``Hook`` per event name, e.g. ``hooks.record_create``."""
 
     def __init__(self) -> None:
-        for name in (*RECORD_HOOKS, "bootstrap", "serve"):
+        for name in APP_HOOKS:
             setattr(self, name, Hook())
 
     def __getitem__(self, name: str) -> Hook[Any]:

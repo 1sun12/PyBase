@@ -14,7 +14,8 @@ from typing import Any
 
 import bcrypt
 
-from pybase.core.fields import is_multiple, prepare_value, to_float, to_string, to_unique_strings
+from pybase.core.fields import is_multiple, prepare_value, to_files, to_float, to_string, to_unique_strings
+from pybase.tools.filesystem import file_name
 
 __all__ = ["PasswordValue", "Record", "random_from_pattern"]
 
@@ -60,8 +61,9 @@ def random_from_pattern(pattern: str) -> str:
     return "".join(out)
 
 
-def _subtract(values: list[str], remove: list[str]) -> list[str]:
-    return [v for v in values if v not in remove]
+def _subtract(values: list[Any], remove: list[Any]) -> list[Any]:
+    names = {file_name(v) for v in remove}
+    return [v for v in values if file_name(v) not in names]
 
 
 class Record:
@@ -87,6 +89,11 @@ class Record:
 
     def mark_as_not_new(self) -> None:
         self.last_saved_pk = self.id
+
+    @property
+    def files_path(self) -> str:
+        """The storage key of the directory that holds this record's files."""
+        return f"{self.collection['id']}/{self.last_saved_pk or self.id}"
 
     def hook_tags(self) -> list[str]:
         return [self.collection["name"], self.collection["id"]]
@@ -154,8 +161,8 @@ class Record:
                 self.set_raw(name, current + to_float(value) if key.endswith("+") else current - to_float(value))
                 return f
             if t in ("select", "relation", "file") and key in (f"+{name}", f"{name}+", f"{name}-"):
-                current = to_unique_strings(self.get_raw(name))
-                mod = to_unique_strings(value)
+                items = to_files if t == "file" else to_unique_strings
+                current, mod = items(self.get_raw(name)), items(value)
                 if key.startswith("+"):
                     merged = mod + current
                 elif key.endswith("+"):
@@ -253,6 +260,8 @@ class Record:
                 value = pv.hash
             elif t in ("select", "relation", "file"):
                 value = prepare_value(f, value)
+                if t == "file":
+                    value = [file_name(v) for v in value] if isinstance(value, list) else file_name(value)
                 if isinstance(value, list):
                     value = json.dumps(value)
             elif t == "geoPoint":

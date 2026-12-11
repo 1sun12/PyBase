@@ -8,10 +8,12 @@ from typing import Any
 
 from pybase.core import collection as C
 from pybase.core import records
+from pybase.core import settings as S
 from pybase.core.db import DB
-from pybase.core.events import RECORD_HOOKS, AppEvent, HookBinder, Hooks
+from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks
 from pybase.core.record import Record
 from pybase.migrations import run_system
+from pybase.tools.filesystem import LocalStorage
 from pybase.tools.subscriptions import Broker
 
 __all__ = ["App", "RecordService"]
@@ -31,6 +33,7 @@ class App:
     def __init__(self, data_dir: str | Path = "pb_data") -> None:
         self.data_dir = Path(data_dir)
         self.db: DB | None = None  # type: ignore[assignment]
+        self.settings: dict[str, Any] = {}  # loaded by bootstrap; change it with save_settings
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
         records.register_system_hooks(self)
@@ -48,6 +51,8 @@ class App:
                 self.db.close()
             self.db = DB(self.data_dir / "data.db")
             run_system(self.db)
+            with self.db.write() as tx:
+                self.settings = S.load(tx)
 
         self.hooks.bootstrap.trigger(AppEvent(self), run)
 
@@ -58,10 +63,25 @@ class App:
 
     def __getattr__(self, name: str) -> Callable[..., HookBinder]:
         # on_record_create(*tags, priority=0) and friends, one per record hook
-        if name.startswith("on_") and name[3:] in (*RECORD_HOOKS, "bootstrap", "serve"):
+        if name.startswith("on_") and name[3:] in APP_HOOKS:
             hook = self.hooks[name[3:]]
             return lambda *tags, priority=0: HookBinder(hook, tags, priority)
         raise AttributeError(name)
+
+    @property
+    def storage(self) -> LocalStorage:
+        """The uploaded files, under ``pb_data/storage``."""
+        return LocalStorage(self.data_dir / "storage")
+
+    def save_settings(self, patch: dict[str, Any]) -> None:
+        """Merge ``patch`` into the settings and store them. Raises ``ValidationErrors``."""
+        with self.db.write() as tx:
+            new = S.updated(self.settings, patch)
+            errors = S.validate(new, self.settings)
+            if errors:
+                raise errors
+            S.save(tx, new)
+            self.db.after_commit(lambda: setattr(self, "settings", new))
 
     # --- records --------------------------------------------------------------------------
 

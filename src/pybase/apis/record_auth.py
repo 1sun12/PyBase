@@ -10,6 +10,7 @@ from starlette.responses import Response
 
 from pybase.apis.errors import bad_request, forbidden, not_found
 from pybase.apis.middlewares import require_auth, token_from_request
+from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, enrich, request_info
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import collection as C
@@ -34,12 +35,6 @@ def _auth_collection(e: RequestEvent) -> dict[str, Any]:
     return col
 
 
-def _run(hook: Any, event: Any, respond: Any) -> Response:
-    event.response = None
-    result = hook.trigger(event, respond)
-    return event.response or result or Response(status_code=204)
-
-
 def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_method: str = "") -> Response:
     """``RecordAuthResponse``: check the auth rule, fire ``record_auth_request``, return ``{token, record}``.
 
@@ -57,7 +52,7 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
         ev.record.ignore_email_visibility = True
         ev.response = e.json(200, {"record": ev.record.public_export(), "token": ev.token})
 
-    return _run(e.app.hooks.record_auth_request, event, respond)
+    return run_request_hook(e.app.hooks.record_auth_request, event, respond)
 
 
 def _find_by_identity(app: Any, col: dict[str, Any], field: str, value: str) -> Record | None:
@@ -143,7 +138,7 @@ def bind_record_auth_api(router: Router) -> None:
             ev.response = auth_response(e, ev.record, auth_method="password")
             return ev.response
 
-        return _run(e.app.hooks.record_auth_with_password_request, event, respond)
+        return run_request_hook(e.app.hooks.record_auth_with_password_request, event, respond)
 
     @router.post(base + "/auth-refresh")
     def auth_refresh(e: RequestEvent) -> Response:
@@ -161,4 +156,4 @@ def bind_record_auth_api(router: Router) -> None:
             ev.response = auth_response(e, ev.record, token)
             return ev.response
 
-        return _run(e.app.hooks.record_auth_refresh_request, RecordRequestEvent(e, col, e.auth), respond)
+        return run_request_hook(e.app.hooks.record_auth_refresh_request, RecordRequestEvent(e, col, e.auth), respond)

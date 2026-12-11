@@ -24,6 +24,7 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pybase.apis.errors import ApiError, bad_request, to_api_error
+from pybase.tools.filesystem import File
 from pybase.tools.types import json_loads
 
 __all__ = ["RequestEvent", "Router", "build_asgi", "dumps"]
@@ -66,6 +67,19 @@ class RequestEvent:
         self.auth: Any = None  # the authenticated Record, or None for guests
         self.form: Any = None  # the parsed multipart/urlencoded form, if the body is one
         self.form_error: Exception | None = None
+        self.info_context = "default"  # what API rules see as @request.context
+        self.body_data: dict[str, Any] | None = None  # an already parsed body (batch requests)
+        self._files: dict[str, list[File]] | None = None
+
+    @property
+    def files(self) -> dict[str, list[File]]:
+        """The uploaded files of a multipart body, by form key."""
+        if self._files is None:
+            self._files = {}
+            for key, value in self.form.multi_items() if self.form is not None else []:
+                if isinstance(value, UploadFile) and value.filename:
+                    self._files.setdefault(key, []).append(File(value.file, value.filename))
+        return self._files
 
     def json_body(self) -> Any:
         """The parsed JSON body. An empty body is ``{}``; malformed JSON raises ``ValueError``."""
@@ -128,18 +142,27 @@ def error_response(exc: BaseException) -> Response:
     return json_response(err.status, err.to_json())
 
 
-def build_asgi(app: Any, router: Router, load_auth: Callable[[RequestEvent], None] | None = None) -> ASGIApp:
+def build_asgi(
+    app: Any,
+    router: Router,
+    load_auth: Callable[[RequestEvent], None] | None = None,
+    body_limit: Callable[[str, str], int] | None = None,
+) -> ASGIApp:
     """The ASGI app: routes, the API error handling, CORS, security headers and body limit."""
 
     def endpoint(handler: Handler) -> Callable[[Request], Any]:
         async def run(request: Request) -> Response:
             e = None
             try:
-                body = await request.body()
+                content_type = request.headers.get("content-type", "").lower()
+                # a multipart body is streamed: its files go to temporary files, not to memory
+                body = b"" if content_type.startswith("multipart/form-data") else await request.body()
                 e = RequestEvent(app, request, body)
-                if body and request.headers.get("content-type", "").startswith(_FORM_TYPES):
+                if content_type.startswith(_FORM_TYPES):
                     try:
-                        e.form = await request.form()
+                        e.form = await request.form(max_part_size=DEFAULT_MAX_BODY_SIZE)
+                    except ApiError:  # the body limit
+                        raise
                     except Exception as err:  # noqa: BLE001 - reported by bind_body as a bad request
                         e.form_error = err
                 if load_auth is not None:
@@ -166,15 +189,15 @@ def build_asgi(app: Any, router: Router, load_auth: Callable[[RequestEvent], Non
         return json_response(500, ApiError(500).to_json())
 
     starlette = Starlette(routes=routes, exception_handlers={HTTPException: http_error, Exception: server_error})
-    return Middleware(starlette)
+    return Middleware(starlette, body_limit)
 
 
 class Middleware:
     """CORS, security headers and the body limit, as plain ASGI (safe for SSE streaming)."""
 
-    def __init__(self, app: ASGIApp, max_body_size: int = DEFAULT_MAX_BODY_SIZE) -> None:
+    def __init__(self, app: ASGIApp, body_limit: Callable[[str, str], int] | None = None) -> None:
         self.app = app
-        self.max_body_size = max_body_size
+        self.body_limit = body_limit  # (method, path) -> bytes, for routes that allow more than the default
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -199,13 +222,27 @@ class Middleware:
             await send({"type": "http.response.body", "body": b""})
             return
 
+        security = SECURITY_HEADERS
+        if scope["path"].startswith("/api/files/"):  # uploaded files may be embedded in other sites
+            security = [h for h in SECURITY_HEADERS if h[0] != b"x-frame-options"]
+
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
-                message["headers"] = list(message.get("headers", [])) + extra + SECURITY_HEADERS
+                message["headers"] = list(message.get("headers", [])) + extra + security
             await send(message)
 
+        limit: int | None = None
+
+        async def too_large(size: int) -> bool:
+            nonlocal limit
+            if size <= DEFAULT_MAX_BODY_SIZE or self.body_limit is None:
+                return size > DEFAULT_MAX_BODY_SIZE
+            if limit is None:  # needs the database, so it's only looked up for large bodies
+                limit = await run_in_threadpool(self.body_limit, scope["method"], scope["path"])
+            return size > limit
+
         length = headers.get("content-length", "")
-        if length.isdigit() and int(length) > self.max_body_size:
+        if length.isdigit() and await too_large(int(length)):
             await json_response(413, ApiError(413).to_json())(scope, receive, send_with_headers)
             return
 
@@ -216,7 +253,7 @@ class Middleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_body_size:
+                if await too_large(received):
                     raise ApiError(413)
             return message
 
@@ -228,8 +265,10 @@ def bind_body(e: RequestEvent, message: str) -> Any:
 
     Form values are inferred like the reference server does ("true" is a bool, "12" a number
     when it prints back the same, repeated keys become lists), then every ``@jsonPayload``
-    part is merged over them. A malformed body becomes 400 with ``message``.
+    part is merged over them. Uploaded files are in ``e.files``. A malformed body becomes 400 with ``message``.
     """
+    if e.body_data is not None:
+        return dict(e.body_data)
     if e.form_error is not None:
         raise bad_request(message)
     if e.form is None:
@@ -239,16 +278,15 @@ def bind_body(e: RequestEvent, message: str) -> Any:
             raise bad_request(message) from None
     data: dict[str, Any] = {}
     for key in dict.fromkeys(e.form.keys()):
-        values = e.form.getlist(key)
-        if any(isinstance(v, UploadFile) for v in values):
-            raise bad_request("File uploads are not supported yet.")  # shortcut: no file storage until v3
-        if key == JSON_PAYLOAD_KEY:
+        # a file input left empty is sent as a file without a name, and means an empty value
+        values = ["" if isinstance(v, UploadFile) else v for v in e.form.getlist(key) if not (isinstance(v, UploadFile) and v.filename)]
+        if key == JSON_PAYLOAD_KEY or not values:
             continue
         data[key] = infer_value(values[0]) if len(values) == 1 else [infer_value(v) for v in values]
     for payload in e.form.getlist(JSON_PAYLOAD_KEY):
         try:
             extra = json_loads(payload)
-        except ValueError:
+        except (TypeError, ValueError, AttributeError):  # also when the part is a file
             raise bad_request(message) from None
         if not isinstance(extra, dict):
             raise bad_request(message)

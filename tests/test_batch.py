@@ -1,0 +1,135 @@
+"""``/api/settings`` and ``/api/batch``."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+URL = "/api/batch"
+
+
+@pytest.fixture
+def posts(client, su):
+    client.post("/api/collections", headers=su, json={
+        "name": "posts", "listRule": "", "viewRule": "", "createRule": "@request.auth.id != ''", "updateRule": "@request.auth.id != ''",
+        "fields": [{"type": "text", "name": "title", "required": True}, {"type": "file", "name": "doc"}],
+    })  # fmt: skip
+    r = client.patch("/api/settings", headers=su, json={"batch": {"enabled": True, "maxRequests": 5}})
+    assert r.status_code == 200, r.text
+    return "/api/collections/posts/records"
+
+
+def titles(client):
+    return sorted(i["title"] for i in client.get("/api/collections/posts/records").json()["items"])
+
+
+def test_settings(client, su, user_auth, app):
+    assert client.get("/api/settings").status_code == 401
+    assert client.get("/api/settings", headers=user_auth).status_code == 403
+    body = client.get("/api/settings", headers=su).json()
+    assert body["batch"] == {"enabled": False, "maxRequests": 50, "timeout": 3, "maxBodySize": 0}
+    r = client.patch("/api/settings", headers=su, json={"meta": {"appName": "Mine"}, "smtp": {"password": "x" * 12}, "unknown": 1})
+    assert (r.json()["meta"]["appName"], r.json()["meta"]["appURL"]) == ("Mine", "http://localhost:8090")
+    assert "x" * 12 not in r.text and "x" * 12 not in client.get("/api/settings", headers=su).text
+    assert app.settings["smtp"]["password"] == "x" * 12
+    app.bootstrap()  # stored, not only in memory
+    assert (app.settings["meta"]["appName"], app.settings["smtp"]["password"]) == ("Mine", "x" * 12)
+
+
+@pytest.mark.parametrize("body, path", [
+    ({"meta": {"appName": ""}}, ("meta", "appName")), ({"batch": {"enabled": True, "maxRequests": 0}}, ("batch", "maxRequests")),
+    ({"meta": {"senderAddress": "nope"}}, ("meta", "senderAddress")), ({"rateLimits": {"enabled": True}}, ("rateLimits", "enabled")),
+    ({"s3": {"enabled": True}}, ("s3", "enabled")), ({"backups": {"s3": {"enabled": True}}}, ("backups", "s3", "enabled")),
+    ({"superuserIPs": ["127.0.0.1"]}, ("superuserIPs",)),
+])  # fmt: skip
+def test_settings_validation(client, su, body, path):
+    r = client.patch("/api/settings", headers=su, json=body)
+    assert (r.status_code, r.json()["message"]) == (400, "An error occurred while saving the new settings.")
+    data = r.json()["data"]
+    for key in path:
+        data = data[key]
+    assert data["code"].startswith("validation_")
+
+
+def test_settings_bad_shape(client, su):
+    r = client.patch("/api/settings", headers=su, json={"batch": {"enabled": "yes"}})
+    assert (r.status_code, r.json()["message"]) == (400, "An error occurred while loading the submitted data.")
+
+
+def test_batch_is_off_by_default(client, su):
+    r = client.post(URL, headers=su, json={"requests": []})
+    assert (r.status_code, r.json()["message"]) == (403, "Batch requests are not allowed.")
+
+
+def test_batch(client, posts, user_auth):
+    first = client.post(posts, headers=user_auth, json={"title": "old"}).json()
+    r = client.post(URL, headers=user_auth, json={"requests": [
+        {"method": "POST", "url": posts + "?fields=title", "body": {"title": "a"}},
+        {"method": "patch", "url": f"{posts}/{first['id']}", "body": {"title": "new"}},
+        {"method": "PUT", "url": posts, "body": {"id": first["id"], "title": "upserted"}},
+        {"method": "PUT", "url": posts, "body": {"id": "newrecord000001", "title": "created"}},
+    ]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert [(i["status"], i["body"].get("title")) for i in r.json()] == [(200, "a"), (200, "new"), (200, "upserted"), (200, "created")]
+    assert r.json()[0]["body"] == {"title": "a"}
+    assert titles(client) == ["a", "created", "upserted"]
+
+
+def test_batch_rolls_back_everything(client, app, posts, user_auth):
+    events = []
+
+    @app.on_record_after_create_success("posts")
+    def seen(e):
+        events.append(e.record.get("title"))
+        e.next()
+
+    items = [{"method": "POST", "url": posts, "body": {"title": t}} for t in ("a", "")]
+    data = {"@jsonPayload": (None, json.dumps({"requests": items})), "requests.0.doc": ("a.txt", b"x"), "requests[0].doc": ("b.txt", b"y")}
+    r = client.post(URL, headers=user_auth, files=data)
+    assert (r.status_code, r.json()["message"]) == (400, "Batch transaction failed.")
+    failed = r.json()["data"]["requests"]
+    assert list(failed) == ["1"] and failed["1"]["code"] == "batch_request_failed"
+    assert failed["1"]["response"]["data"]["title"]["code"] == "validation_required"
+    assert titles(client) == [] and events == []
+    assert not [p for p in app.storage.root.rglob("*") if p.is_file()]
+
+
+def test_batch_uses_the_callers_login_and_rules(client, su, posts, user_auth):
+    item = {"method": "POST", "url": posts, "body": {"title": "a"}, "headers": su}
+    r = client.post(URL, json={"requests": [item]})  # a guest can't borrow a login through an item's headers
+    assert r.json()["data"]["requests"]["0"]["response"]["status"] == 400
+    client.patch("/api/collections/posts", headers=su, json={"deleteRule": None, "createRule": "@request.context = 'batch' && @request.headers.x_a = 'b'"})
+    assert client.post(posts, headers=user_auth, json={"title": "a"}).status_code == 400
+    r = client.post(URL, headers=user_auth, json={"requests": [item | {"headers": {"X-A": "b"}}]})
+    assert r.status_code == 200, r.text
+    r = client.post(URL, headers=user_auth, json={"requests": [{"method": "DELETE", "url": f"{posts}/{r.json()[0]['body']['id']}"}]})
+    assert r.json()["data"]["requests"]["0"]["response"]["status"] == 403
+
+
+@pytest.mark.parametrize("method, url", [
+    ("GET", "/api/collections/posts/records"), ("DELETE", "/api/collections/posts"), ("POST", "/api/collections"), ("PATCH", "/api/settings"),
+    ("DELETE", "/api/collections/posts/truncate"), ("POST", "/api/collections/users/auth-with-password"), ("DELETE", "/api/collections/posts/records"),
+    ("POST", "/api/collections/posts/records/abc"), ("POST", "/api/batch"), ("", ""),
+])  # fmt: skip
+def test_batch_only_runs_record_writes(client, su, posts, method, url):
+    r = client.post(URL, headers=su, json={"requests": [{"method": method, "url": url}]})
+    assert (r.status_code, r.json()["data"]["requests"]["0"]["response"]["status"]) == (400, 400)
+
+
+def test_batch_limits(client, su, posts):
+    item = {"method": "POST", "url": posts, "body": {"title": "a"}}
+    r = client.post(URL, headers=su, json={"requests": [item] * 6})
+    assert (r.status_code, r.json()["data"]["requests"]["code"]) == (400, "validation_length_too_long")
+    assert client.post(URL, headers=su, json={"requests": []}).json()["data"]["requests"]["code"] == "validation_required"
+    for bad in ({"requests": "x"}, {"requests": ["x"]}, {"requests": [{"method": 1, "url": posts}]}, {"requests": [{"method": "POST", "url": posts, "body": [1]}]}):
+        assert client.post(URL, headers=su, json=bad).json()["message"] == "Failed to read the submitted batch data."
+
+
+def test_batch_timeout(client, app, su, posts, monkeypatch):
+    from pybase.apis import batch
+
+    clock = iter(range(0, 100, 2))  # two seconds pass between the checks
+    monkeypatch.setattr(batch, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    r = client.post(URL, headers=su, json={"requests": [{"method": "POST", "url": posts, "body": {"title": "a"}}] * 3})
+    assert (r.status_code, r.json()["message"]) == (400, "Batch transaction failed.")
+    assert titles(client) == []

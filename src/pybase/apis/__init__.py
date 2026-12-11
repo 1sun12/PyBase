@@ -7,13 +7,16 @@ from typing import Any
 
 from starlette.types import ASGIApp
 
+from pybase.apis.batch import bind_batch_api
 from pybase.apis.collection import bind_collection_api
+from pybase.apis.file import bind_file_api, body_limit
 from pybase.apis.health import bind_health_api
 from pybase.apis.middlewares import load_auth_token
 from pybase.apis.realtime import bind_realtime_api, bind_realtime_events
 from pybase.apis.record_auth import bind_record_auth_api
 from pybase.apis.record_crud import bind_record_crud_api
 from pybase.apis.router import RequestEvent, Router, build_asgi
+from pybase.apis.settings import bind_settings_api
 
 __all__ = ["new_router", "new_asgi"]
 
@@ -26,9 +29,12 @@ def new_router() -> Router:
     bind_record_crud_api(router)
     bind_record_auth_api(router)
     bind_realtime_api(router)
+    bind_file_api(router)
+    bind_settings_api(router)
+    bind_batch_api(router)
     return router
 
 
 def new_asgi(app: Any, router: Router | None = None, load_auth: Callable[[RequestEvent], None] | None = None) -> ASGIApp:
     bind_realtime_events(app)
-    return build_asgi(app, router or new_router(), load_auth or load_auth_token)
+    return build_asgi(app, router or new_router(), load_auth or load_auth_token, lambda method, path: body_limit(app, method, path))

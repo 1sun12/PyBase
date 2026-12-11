@@ -107,6 +107,7 @@ def bind_collection_api(router: Router) -> None:
         try:
             with e.app.db.write() as tx:
                 C.delete(tx, col)
+                e.app.db.after_commit(lambda: e.app.storage.delete_dir(col["id"]))
             if col["type"] == "auth":
                 unset_clients_auth(e.app, col["name"])
         except ValueError:
