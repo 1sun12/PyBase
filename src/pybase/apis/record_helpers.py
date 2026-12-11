@@ -180,12 +180,11 @@ def has_manage_access(app: Any, collection: dict[str, Any], info: RequestInfo, t
     return target.matches(app, rule, info)
 
 
-def enrich(e: RequestEvent, records_list: list[Record], info: RequestInfo) -> None:
+def enrich(app: Any, records_list: list[Record], info: RequestInfo) -> None:
     """``EnrichRecords``: the record_enrich hook, then visibility flags for the requester.
 
     shortcut: no ``expand`` yet; it arrives in M8.
     """
-    app = e.app
     for rec in records_list:
         app.hooks.record_enrich.trigger(RecordEnrichEvent(app, rec, info))
     if info.is_superuser():

@@ -98,7 +98,7 @@ def bind_record_crud_api(router: Router) -> None:
         event = RecordsListRequestEvent(e, col, items, result)
 
         def respond(ev: RecordsListRequestEvent) -> None:
-            enrich(e, ev.records, info)
+            enrich(e.app, ev.records, info)
             ev.response = e.json(200, {**ev.result, "items": [r.public_export() for r in ev.records]})
 
         return _run(e.app.hooks.records_list_request, event, respond)
@@ -113,7 +113,7 @@ def bind_record_crud_api(router: Router) -> None:
         rec = _find_with_rule(e, col, e.request.path_params["id"], col["viewRule"], superuser, info)
 
         def respond(ev: RecordRequestEvent) -> None:
-            enrich(e, [ev.record], info)
+            enrich(e.app, [ev.record], info)
             ev.response = e.json(200, ev.record.public_export())
 
         return _run(e.app.hooks.record_view_request, RecordRequestEvent(e, col, rec), respond)
@@ -148,7 +148,7 @@ def bind_record_crud_api(router: Router) -> None:
                 raise bad_request("Failed to create record", err) from None
             except Exception as err:
                 raise bad_request("Failed to create record") from err
-            enrich(e, [ev.record], info)
+            enrich(e.app, [ev.record], info)
             ev.response = e.json(200, ev.record.public_export())
 
         return _run(e.app.hooks.record_create_request, RecordRequestEvent(e, col, rec), respond)
@@ -181,7 +181,7 @@ def bind_record_crud_api(router: Router) -> None:
                 raise bad_request("Failed to update record.", err) from None
             except Exception as err:
                 raise bad_request("Failed to update record.") from err
-            enrich(e, [ev.record], info)
+            enrich(e.app, [ev.record], info)
             ev.response = e.json(200, ev.record.public_export())
 
         return _run(e.app.hooks.record_update_request, RecordRequestEvent(e, col, rec), respond)

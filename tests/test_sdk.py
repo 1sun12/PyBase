@@ -51,6 +51,6 @@ def server(tmp_path):
 def test_sdk_smoke(server):
     url, creds = server
     env = os.environ | creds
-    result = subprocess.run(["node", "smoke.mjs", url], cwd=SDK_DIR, env=env, capture_output=True, text=True, timeout=60)
+    result = subprocess.run(["node", "--experimental-eventsource", "smoke.mjs", url], cwd=SDK_DIR, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "sdk smoke: ok" in result.stdout

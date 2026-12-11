@@ -92,4 +92,23 @@ assert.deepEqual(methods.password, { enabled: true, identityFields: ["email"] })
 await assert.rejects(pb.collection("locked").getList(), (e) => e.status === 403);
 await assert.rejects(users.authWithPassword(userEmail, userPassword + "x"), (e) => e.status === 400);
 
+// --- realtime: a guest sees public changes as they happen, and nothing from a superuser-only collection
+pb.authStore.clear();
+const events = [];
+await notes.subscribe("*", (e) => events.push(`${e.action}:${e.record.title}`));
+const lockedEvents = [];
+await pb.collection("locked").subscribe("*", (e) => lockedEvents.push(e));
+const admin = new Client(process.argv[2]);
+await admin.collection("_superusers").authWithPassword(process.env.SU_EMAIL, process.env.SU_PASSWORD);
+const live = await notes.create({ title: "live" });
+await notes.update(live.id, { title: "live2" });
+await notes.delete(live.id);
+await admin.collection("locked").create({});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+for (let i = 0; i < 250 && events.length < 3; i++) await sleep(20);
+assert.deepEqual(events, ["create:live", "update:live2", "delete:live2"]);
+await sleep(200);
+assert.equal(lockedEvents.length, 0);
+await pb.realtime.unsubscribe();
+
 console.log("sdk smoke: ok");

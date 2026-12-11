@@ -8,6 +8,7 @@ from starlette.responses import Response
 
 from pybase.apis.errors import bad_request, not_found
 from pybase.apis.middlewares import require_superuser
+from pybase.apis.realtime import unset_clients_auth
 from pybase.apis.router import RequestEvent, Router, parse_json_body
 from pybase.core import collection as C
 from pybase.core import records
@@ -37,6 +38,10 @@ def _save(e: RequestEvent, col: dict[str, Any], action: str, *, auto_id: bool = 
     except (ValueError, LookupError) as err:
         raise bad_request(f"Failed to {action} collection. Raw error: \n{err}") from None
     return e.json(200, C.to_json(col))
+
+
+def _secret(col: dict) -> str | None:
+    return col["options"]["authToken"]["secret"] if col["type"] == "auth" else None
 
 
 def bind_collection_api(router: Router) -> None:
@@ -82,12 +87,16 @@ def bind_collection_api(router: Router) -> None:
     def update(e: RequestEvent) -> Response:
         require_superuser(e)
         col = _find(e, e.request.path_params["collection"])
+        old_name, old_secret = col["name"], _secret(col)
         body = parse_json_body(e, "Failed to load the submitted data due to invalid formatting.")
         try:
             C.bind(col, body)
         except C.BindError:
             raise bad_request("Failed to load the submitted data due to invalid formatting.") from None
-        return _save(e, col, "update")
+        response = _save(e, col, "update")
+        if old_secret is not None and _secret(col) != old_secret:
+            unset_clients_auth(e.app, old_name)  # rotated secret: realtime clients must re-authenticate
+        return response
 
     @router.delete("/api/collections/{collection}")
     def delete(e: RequestEvent) -> Response:
@@ -96,6 +105,8 @@ def bind_collection_api(router: Router) -> None:
         try:
             with e.app.db.write() as tx:
                 C.delete(tx, col)
+            if col["type"] == "auth":
+                unset_clients_auth(e.app, col["name"])
         except ValueError:
             refs = C.references(e.app.db.reader(), col)
             suffix = f" probably due to existing reference in {', '.join(refs)}" if refs else ""

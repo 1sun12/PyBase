@@ -1,0 +1,85 @@
+"""Realtime clients and their subscriptions (``tools/subscriptions``).
+
+A client lives in the event loop that streams its SSE response; ``send`` may be
+called from any thread (broadcasts run in the database writer thread).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from pybase.core.record_field_resolver import snakecase
+from pybase.tools.security import random_string
+
+__all__ = ["Broker", "Client", "frame"]
+
+
+def frame(client_id: str, name: str, data: str) -> str:
+    """One SSE message. The ``id`` line always carries the client id (the SDK reads it as lastEventId)."""
+    return f"id:{client_id}\nevent:{name}\ndata:{data}\n\n"
+
+
+def _options(sub: str) -> dict[str, dict[str, str]]:
+    """``?options={"query":{...},"headers":{...}}`` on a subscription; bad JSON is ignored."""
+    raw = (parse_qs(urlsplit(sub).query).get("options") or [""])[0]
+    try:
+        opts = json.loads(raw) if raw else {}
+    except ValueError:
+        opts = {}
+    opts = opts if isinstance(opts, dict) else {}
+
+    def strings(value: Any, key: Any = str) -> dict[str, str]:
+        if not isinstance(value, dict):
+            return {}
+        return {key(k): v if isinstance(v, str) else json.dumps(v) if v is not None else "" for k, v in value.items()}
+
+    return {"query": strings(opts.get("query")), "headers": strings(opts.get("headers"), snakecase)}
+
+
+class Client:
+    def __init__(self, ip: str = "") -> None:
+        self.id = random_string(40)
+        self.ip = ip
+        self.auth: Any = None  # the Record bound by the last subscription request
+        self.subscriptions: dict[str, dict[str, dict[str, str]]] = {}
+        self.queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+        self.loop: asyncio.AbstractEventLoop | None = None
+
+    def subscribe(self, *subs: str) -> None:
+        self.subscriptions.update({s: _options(s) for s in subs if s})
+
+    def unsubscribe(self) -> None:
+        self.subscriptions = {}
+
+    def subscriptions_with_prefix(self, prefix: str) -> dict[str, dict[str, dict[str, str]]]:
+        # the "?" makes the options separator double as the end of the bare topic
+        return {s: o for s, o in list(self.subscriptions.items()) if (s + "?").startswith(prefix)}
+
+    def send(self, name: str, data: str) -> None:
+        if self.loop is not None and not self.loop.is_closed():
+            self.loop.call_soon_threadsafe(self.queue.put_nowait, (name, data))
+
+
+class Broker:
+    def __init__(self) -> None:
+        self._clients: dict[str, Client] = {}
+        self._lock = threading.Lock()
+
+    def register(self, client: Client) -> None:
+        with self._lock:
+            self._clients[client.id] = client
+
+    def unregister(self, client_id: str) -> None:
+        with self._lock:
+            self._clients.pop(client_id, None)
+
+    def client(self, client_id: str) -> Client | None:
+        return self._clients.get(client_id)
+
+    def clients(self) -> list[Client]:
+        with self._lock:
+            return list(self._clients.values())
