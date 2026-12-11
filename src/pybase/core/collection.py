@@ -38,7 +38,7 @@ __all__ = [
 TYPES = ("base", "auth", "view")
 _RECORD_ID_PATTERN = "^[a-z0-9]+$"
 _RULES = ("listRule", "viewRule", "createRule", "updateRule", "deleteRule")
-_NAME_CHARS = re.compile(r"^\w+$", re.ASCII)
+_NAME_CHARS = re.compile(r"^\w+\Z", re.ASCII)
 
 # --- defaults -------------------------------------------------------------------------------
 
@@ -594,11 +594,18 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
 
             return check
 
+        def auth_alert() -> None:
+            t = (opts.get("authAlert") or {}).get("emailTemplate") or {}
+            errs = collect({"subject": lambda: required(t.get("subject")), "body": lambda: required(t.get("body"))})
+            if errs:
+                raise ValidationErrors({"emailTemplate": errs})
+
         # shortcut: the mfa, otp and oauth2 configs aren't validated yet, add it with those features
         rules |= {
             "authRule": auth_rule,
             "manageRule": manage_rule,
             "passwordAuth": password_auth,
+            "authAlert": auth_alert,
             **{k: token(k) for k in _TOKENS},
             **{k: template(k) for k in ("verificationTemplate", "resetPasswordTemplate", "confirmEmailChangeTemplate")},
         }

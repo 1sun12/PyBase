@@ -15,7 +15,13 @@ from pybase.tools.security import new_jwt, parse_jwt, parse_unverified_jwt
 __all__ = ["find_auth_record_by_token", "new_auth_token", "new_token"]
 
 # token type -> the collection option with its secret and duration
-_OPTIONS = {"auth": "authToken", "file": "fileToken"}
+_OPTIONS = {
+    "auth": "authToken",
+    "file": "fileToken",
+    "verification": "verificationToken",
+    "passwordReset": "passwordResetToken",
+    "emailChange": "emailChangeToken",
+}
 
 
 def _key(rec: Record, kind: str) -> str:

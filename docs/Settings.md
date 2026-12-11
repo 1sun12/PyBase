@@ -34,9 +34,10 @@ Returns the updated settings. A value of the wrong type returns 400 `An error oc
 | `batch.maxRequests` | `50` | The most requests in one batch. |
 | `batch.timeout` | `3` | Seconds a batch may take. |
 | `batch.maxBodySize` | `0` | The largest batch body in bytes. `0` means 128 MiB. |
-| `meta.appName`, `meta.appURL` | `Acme`, `http://localhost:8090` | The app's name and address. Stored, but nothing uses them yet. |
-| `meta.senderName`, `meta.senderAddress` | `Support`, `support@example.com` | The sender of emails. Stored, but nothing uses them yet. |
+| `meta.appName`, `meta.appURL` | `Acme`, `http://localhost:8090` | The app's name and public address, used in [emails](Email.md) and their links. |
+| `meta.senderName`, `meta.senderAddress` | `Support`, `support@example.com` | The sender of emails. |
+| `smtp.*` | off | The mail server. See [Email](Email.md#set-up-smtp). |
 
 ## Not available yet
 
-The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `smtp.enabled`, `s3.enabled`, `backups.cron`, `backups.s3.enabled`, `rateLimits.enabled`, `superuserIPs` and `trustedProxy.headers`.
+The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `s3.enabled`, `backups.cron`, `backups.s3.enabled`, `rateLimits.enabled`, `superuserIPs` and `trustedProxy.headers`.

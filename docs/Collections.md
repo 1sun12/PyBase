@@ -73,7 +73,10 @@ Every field has `name`, `type`, and the common options `id`, `system`, `hidden`,
 | `passwordAuth` | `{"enabled": true, "identityFields": ["email"]}`. Each identity field needs a unique index, and at least one is required while password login is on. |
 | `fileToken` | The same two keys, for the tokens of [protected files](Files.md#protected-files) (180 seconds by default). |
 | `authToken` | `{"duration": 432000, "secret": "..."}` (seconds; 432000 is 5 days). The duration must be 10 to 94670856 seconds, and the secret 30 to 255 characters. Changing `secret` logs out every record of the collection. |
-| `mfa`, `otp`, `oauth2`, `authAlert`, the other `*Token` and `*Template` keys | Stored for compatibility. The features are not supported yet. **Turning on `mfa` has no effect: a password is still enough to log in.** |
+| `verificationToken`, `passwordResetToken`, `emailChangeToken` | The same two keys, for the links in [emails](Email.md) (1 day, 30 minutes and 30 minutes by default). |
+| `verificationTemplate`, `resetPasswordTemplate`, `confirmEmailChangeTemplate` | `{"subject": "...", "body": "..."}`. See [email templates](Email.md#templates). |
+| `authAlert` | `{"enabled": true, "emailTemplate": {...}}`. Emails the owner about [logins from new devices](Email.md#login-alerts). |
+| `mfa`, `otp`, `oauth2` | Stored for compatibility. The features are not supported yet. **Turning on `mfa` has no effect: a password is still enough to log in.** |
 
 The `_superusers` collection is protected so that its records can always log in: its rules can't be changed, password login stays on, and OAuth2 stays off.
 

@@ -348,6 +348,8 @@ def register_system_hooks(app: Any) -> None:
                 same_key = saved.get_raw("tokenKey") == rec.get_raw("tokenKey")
                 if same_key and (rec.get("password") or saved.get_raw("email") != rec.get_raw("email")):
                     rec.refresh_token_key()
+                if rec.get("password"):  # the devices known so far may be an intruder's
+                    conn.execute("DELETE FROM `_authOrigins` WHERE `collectionRef` = ? AND `recordRef` = ?", (col["id"], rec.id))
             for other in C.find_all(conn):
                 if other["type"] == "auth" and other["id"] != col["id"]:
                     if conn.execute(f"SELECT 1 FROM `{other['name']}` WHERE `id` = ?", (rec.id,)).fetchone():

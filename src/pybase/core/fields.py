@@ -254,8 +254,8 @@ def _domain_rules(field: dict[str, Any], domain: str, code: str, message: str) -
         raise ValidationError(code, message)
 
 
-_EMAIL = re.compile(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$")
-_URL = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/?#]+[^\s]*$")
+_EMAIL = re.compile(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\Z")
+_URL = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/?#]+[^\s]*\Z")
 
 
 def validate_value(field: dict[str, Any], value: Any) -> None:
@@ -281,7 +281,8 @@ def validate_value(field: dict[str, Any], value: Any) -> None:
             if t == "password":
                 raise ValidationError("validation_max_text_constraint", f"Must be less than {limit} character(s)")
             raise ValidationError("validation_max_text_constraint", "Must be no more than {{.max}} character(s).", {"max": limit})
-        if field.get("pattern") and not re.search(field["pattern"], value):
+        # a closing "$" must mean the very end: Python's also matches before a final line break
+        if field.get("pattern") and not re.search(re.sub(r"(?<!\\)\$$", r"\\Z", field["pattern"]), value):
             raise ValidationError("validation_invalid_format", "Invalid value format.")
         if t == "text" and field.get("primaryKey") and field.get("pattern") != DEFAULT_ID_PATTERN:
             for ch in ".\\/|\"'`<>:?*%$\0\t\n\r ":
@@ -420,9 +421,9 @@ def validate_files(field: dict[str, Any], value: Any, existing: set[str]) -> Non
 
 # --- settings validation -------------------------------------------------------------------
 
-_NAME = re.compile(r"^\w+$", re.ASCII)
-_DOMAIN = re.compile(r"^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$")
-_THUMB = re.compile(r"^(\d+)x(\d+)(t|b|f)?$")
+_NAME = re.compile(r"^\w+\Z", re.ASCII)
+_DOMAIN = re.compile(r"^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}\Z")
+_THUMB = re.compile(r"^(\d+)x(\d+)(t|b|f)?\Z")
 
 
 def _str(value: Any) -> str:

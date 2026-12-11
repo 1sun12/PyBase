@@ -6,12 +6,25 @@ from starlette.responses import Response
 
 from pybase.apis.errors import bad_request
 from pybase.apis.middlewares import require_superuser
+from pybase.apis.record_email import check_email, form
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import settings as S
+from pybase.core import collection as C
+from pybase.core import mails
 from pybase.core.collection import BindError
-from pybase.tools.validation import ValidationErrors
+from pybase.core.record import Record
+from pybase.tools.mailer import MailError
+from pybase.tools.types import datetime_now
+from pybase.tools.validation import ValidationError, ValidationErrors, collect, length, required
 
 __all__ = ["bind_settings_api"]
+
+_TEST_EMAILS = {
+    "verification": mails.send_verification,
+    "password-reset": mails.send_password_reset,
+    "email-change": lambda app, rec: mails.send_email_change(app, rec, rec.get("email")),
+    "login-alert": lambda app, rec: mails.send_auth_alert(app, rec, f"{datetime_now()} - TEST_IP TEST_USER_AGENT"),
+}
 
 
 def bind_settings_api(router: Router) -> None:
@@ -34,3 +47,34 @@ def bind_settings_api(router: Router) -> None:
         except ValidationErrors as err:
             raise bad_request("An error occurred while saving the new settings.", err) from None
         return e.json(200, S.to_json(e.app.settings))
+
+    @router.post("/api/settings/test/email")
+    def test_email(e: RequestEvent) -> Response:
+        require_superuser(e)
+        email, template, name = form(e, "email", "template", "collection")
+        col = C.find(e.app.db.reader(), name or "_superusers")
+
+        def check_template() -> None:
+            required(template)
+            if template not in _TEST_EMAILS:
+                raise ValidationError("validation_in_invalid", "must be a valid value")
+
+        def check_collection() -> None:
+            length(name, 1, 255)
+            if col is None or col["type"] != "auth":
+                raise ValidationError("validation_invalid_auth_collection", "Must be a valid auth collection id or name.")
+
+        errs = collect({"email": lambda: check_email(email), "template": check_template, "collection": check_collection})
+        if errs:
+            raise bad_request("Failed to send the test email.", errs)
+        rec = Record(col)
+        for f in col["fields"]:
+            if not f.get("hidden"):
+                rec.set(f["name"], f"__pb_test_{f['name']}__")
+        rec.refresh_token_key()
+        rec.set("email", email)
+        try:
+            _TEST_EMAILS[template](e.app, rec)
+        except MailError as err:
+            raise bad_request(f"Failed to send the test email. Raw error: \n{err}") from None
+        return e.no_content()

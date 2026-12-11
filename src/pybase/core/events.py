@@ -17,6 +17,9 @@ __all__ = [
     "FileDownloadRequestEvent",
     "FileTokenRequestEvent",
     "HookBinder",
+    "MailerEvent",
+    "MailerRecordEvent",
+    "RecordEmailChangeRequestEvent",
     "Hooks",
     "RecordAuthRequestEvent",
     "RecordAuthWithPasswordRequestEvent",
@@ -96,6 +99,33 @@ class RecordAuthWithPasswordRequestEvent(RecordRequestEvent):
         self.identity, self.identity_field, self.password = identity, identity_field, password
 
 
+class RecordEmailChangeRequestEvent(RecordRequestEvent):
+    """``record_request_email_change_request`` and ``record_confirm_email_change_request``."""
+
+    def __init__(self, request_event: Any, collection: dict[str, Any], record: Any, new_email: str) -> None:
+        super().__init__(request_event, collection, record)
+        self.new_email = new_email
+
+
+class MailerEvent(AppEvent):
+    """``mailer_send``: every email, just before it's sent. Change ``e.message``, or skip ``e.next()`` to send it yourself."""
+
+    def __init__(self, app: Any, message: Any) -> None:
+        super().__init__(app)
+        self.message = message
+
+
+class MailerRecordEvent(MailerEvent):
+    """``mailer_record_*_send``: an email to an auth record. ``e.meta`` holds its token or other details."""
+
+    def __init__(self, app: Any, record: Any, message: Any, meta: dict[str, Any]) -> None:
+        super().__init__(app, message)
+        self.record, self.meta = record, meta
+
+    def tags(self) -> list[str]:
+        return self.record.hook_tags()
+
+
 class FileTokenRequestEvent(RecordRequestEvent):
     """``file_token_request``: ``e.token`` can be replaced."""
 
@@ -152,10 +182,20 @@ RECORD_HOOKS = (
     "record_auth_request",
     "record_auth_with_password_request",
     "record_auth_refresh_request",
+    "record_request_password_reset_request",
+    "record_confirm_password_reset_request",
+    "record_request_verification_request",
+    "record_confirm_verification_request",
+    "record_request_email_change_request",
+    "record_confirm_email_change_request",
+    "mailer_record_auth_alert_send",
+    "mailer_record_password_reset_send",
+    "mailer_record_verification_send",
+    "mailer_record_email_change_send",
     "file_token_request",
     "file_download_request",
 )
-APP_HOOKS = (*RECORD_HOOKS, "bootstrap", "serve", "batch_request")
+APP_HOOKS = (*RECORD_HOOKS, "bootstrap", "serve", "batch_request", "mailer_send")
 
 
 class Hooks:
