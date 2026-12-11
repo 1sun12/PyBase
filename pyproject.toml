@@ -1,6 +1,6 @@
 [project]
 name = "pybase-server"
-version = "0.2.3"
+version = "0.2.4"
 description = "A backend you extend in Python: REST API, auth, realtime and hooks."
 readme = "README.md"
 license = "MIT"
