@@ -87,6 +87,9 @@ assert.ok(!pb.authStore.isSuperuser);
 const refreshed = await users.authRefresh();
 assert.equal(refreshed.record.id, auth.record.id);
 assert.equal(pb.authStore.record.id, auth.record.id);
+assert.ok(await users.requestVerification(userEmail)); // answered the same with or without an account
+assert.ok(await users.requestPasswordReset("nobody@example.com"));
+await assert.rejects(users.confirmVerification(pb.authStore.token), (e) => e.status === 400 && e.response.data.token.code.startsWith("validation_"));
 const methods = await users.listAuthMethods();
 assert.deepEqual(methods.password, { enabled: true, identityFields: ["email"] });
 await assert.rejects(pb.collection("locked").getList(), (e) => e.status === 403);

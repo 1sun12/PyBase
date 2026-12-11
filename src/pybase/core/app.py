@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+import threading
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -10,13 +14,16 @@ from pybase.core import collection as C
 from pybase.core import records
 from pybase.core import settings as S
 from pybase.core.db import DB
-from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks
+from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks, MailerEvent
 from pybase.core.record import Record
 from pybase.migrations import run_system
 from pybase.tools.filesystem import LocalStorage
+from pybase.tools.mailer import MailError, Message, send_smtp
 from pybase.tools.subscriptions import Broker
 
 __all__ = ["App", "RecordService"]
+
+log = logging.getLogger("pybase")
 
 
 class App:
@@ -36,6 +43,9 @@ class App:
         self.settings: dict[str, Any] = {}  # loaded by bootstrap; change it with save_settings
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
+        self._sent: dict[tuple[str, str, str], float] = {}  # (kind, collection, record) -> when it may be sent again
+        self._sent_lock = threading.Lock()
+        self._mail_threads: ThreadPoolExecutor | None = None
         records.register_system_hooks(self)
 
     def bootstrap(self) -> None:
@@ -57,6 +67,9 @@ class App:
         self.hooks.bootstrap.trigger(AppEvent(self), run)
 
     def close(self) -> None:
+        if self._mail_threads is not None:
+            self._mail_threads.shutdown(wait=True)  # finish what was already accepted
+            self._mail_threads = None
         if self.db is not None:
             self.db.close()
             self.db = None
@@ -82,6 +95,49 @@ class App:
                 raise errors
             S.save(tx, new)
             self.db.after_commit(lambda: setattr(self, "settings", new))
+
+    # --- email ----------------------------------------------------------------------------
+
+    def send_mail(self, message: Message) -> None:
+        """Send an email through the ``smtp`` settings. Raises ``MailError``."""
+        meta = self.settings["meta"]
+        message.sender = message.sender or meta["senderAddress"]
+        message.sender_name = message.sender_name or meta["senderName"]
+
+        def send(e: MailerEvent) -> None:
+            if not self.settings["smtp"]["enabled"]:
+                raise MailError("email isn't set up: enable smtp in the settings")
+            send_smtp(self.settings["smtp"], e.message)
+
+        self.hooks.mailer_send.trigger(MailerEvent(self, message), send)
+
+    def recently_sent(self, kind: str, record: Record) -> bool:
+        return self._sent.get((kind, record.collection["id"], record.id), 0) > time.monotonic()
+
+    def forget_sent(self, kind: str, record: Record) -> None:
+        with self._sent_lock:
+            self._sent.pop((kind, record.collection["id"], record.id), None)
+
+    def send_in_background(self, kind: str, record: Record, send: Callable[..., None], wait: float = 0) -> None:
+        """Run ``send(app, record)`` on a mail thread. With ``wait``, the same email isn't sent again for that many seconds."""
+        key, now = (kind, record.collection["id"], record.id), time.monotonic()
+        with self._sent_lock:
+            if wait:
+                if self._sent.get(key, 0) > now:
+                    return
+                self._sent = {k: until for k, until in self._sent.items() if until > now} | {key: now + wait}
+            if self._mail_threads is None:
+                self._mail_threads = ThreadPoolExecutor(4, "pybase-mail")
+            threads = self._mail_threads
+
+        def run() -> None:
+            try:
+                send(self, record)
+            except Exception:  # noqa: BLE001 - nobody is waiting for the result
+                log.warning("failed to send the %s email", kind, exc_info=True)
+                self.forget_sent(kind, record)
+
+        threads.submit(run)
 
     # --- records --------------------------------------------------------------------------
 

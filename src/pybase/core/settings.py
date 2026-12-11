@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import re
 import sqlite3
 from typing import Any
 
@@ -17,6 +18,7 @@ __all__ = ["DEFAULTS", "load", "save", "to_json", "updated"]
 
 log = logging.getLogger("pybase.settings")
 
+_HOST = re.compile(r"[A-Za-z0-9._:-]{1,255}")
 _S3 = {"enabled": False, "bucket": "", "region": "", "endpoint": "", "accessKey": "", "secret": "", "forcePathStyle": False}
 
 DEFAULTS: dict[str, Any] = {
@@ -46,7 +48,7 @@ DEFAULTS: dict[str, Any] = {
 }  # fmt: skip
 _SECRETS = (("smtp", "password"), ("s3", "secret"), ("backups", "s3", "secret"))
 # Settings whose feature doesn't exist yet. They can't be turned on, so nobody relies on protection that isn't there.
-_UNSUPPORTED = (("superuserIPs",), ("smtp", "enabled"), ("backups", "cron"), ("backups", "s3", "enabled"), ("s3", "enabled"),
+_UNSUPPORTED = (("superuserIPs",), ("backups", "cron"), ("backups", "s3", "enabled"), ("s3", "enabled"),
                 ("rateLimits", "enabled"), ("trustedProxy", "headers"))  # fmt: skip
 
 
@@ -111,7 +113,12 @@ def validate(new: dict[str, Any], old: dict[str, Any]) -> ValidationErrors:
         if value and not pattern.fullmatch(value):
             raise ValidationError(code, message)
 
-    meta, batch, logs = new["meta"], new["batch"], new["logs"]
+    def in_list(value: str, *allowed: str) -> None:
+        if value and value not in allowed:
+            raise ValidationError("validation_in_invalid", "must be a valid value")
+
+    meta, batch, logs, smtp = new["meta"], new["batch"], new["logs"], new["smtp"]
+    bad_host = ("validation_is_host", "must be a valid IP address or DNS name")
     errors = collect({
         "meta": section({
             "accentColor": lambda: length(meta["accentColor"], 7, 7),
@@ -122,6 +129,12 @@ def validate(new: dict[str, Any], old: dict[str, Any]) -> ValidationErrors:
                 required(meta["senderAddress"]),
                 matches(_EMAIL, meta["senderAddress"], "validation_is_email", "must be a valid email address"),
             ),
+        }),
+        "smtp": section({
+            "host": lambda: (smtp["enabled"] and required(smtp["host"]), matches(_HOST, smtp["host"], *bad_host)),
+            "port": lambda: (smtp["enabled"] and required(smtp["port"]), min_value(smtp["port"], 0), max_value(smtp["port"], 65535)),
+            "authMethod": lambda: in_list(smtp["authMethod"], "PLAIN", "LOGIN"),
+            "localName": lambda: matches(_HOST, smtp["localName"], *bad_host),
         }),
         "batch": section({
             "maxRequests": lambda: (batch["enabled"] and required(batch["maxRequests"]), min_value(batch["maxRequests"], 0)),

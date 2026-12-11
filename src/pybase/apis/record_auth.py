@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import logging
 from typing import Any
 
 import bcrypt
@@ -14,19 +16,24 @@ from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, enrich, request_info
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import collection as C
-from pybase.core import records
+from pybase.core import mails, records
 from pybase.core.events import RecordAuthRequestEvent, RecordAuthWithPasswordRequestEvent, RecordRequestEvent
 from pybase.core.fields import _EMAIL
 from pybase.core.record import Record
 from pybase.core.record_field_resolver import can_access_record
 from pybase.core.tokens import new_auth_token
 from pybase.tools.security import parse_unverified_jwt
+from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, collect, length, required
 
-__all__ = ["auth_response", "bind_record_auth_api"]
+__all__ = ["auth_collection", "auth_response", "bind_record_auth_api", "require_same_collection"]
+
+log = logging.getLogger("pybase.auth")
+
+MAX_AUTH_ORIGINS = 5
 
 
-def _auth_collection(e: RequestEvent) -> dict[str, Any]:
+def auth_collection(e: RequestEvent) -> dict[str, Any]:
     col = C.find(e.app.db.reader(), e.request.path_params["collection"])
     if col is None:
         raise not_found("Missing or invalid collection context.")  # the rate limit middleware's lookup
@@ -35,10 +42,40 @@ def _auth_collection(e: RequestEvent) -> dict[str, Any]:
     return col
 
 
+def require_same_collection(e: RequestEvent, col: dict[str, Any]) -> None:
+    """``RequireSameCollectionContextAuth``: a login from this very collection."""
+    require_auth(e)
+    if col["id"] != e.auth.collection["id"]:
+        raise forbidden(f"The request requires auth record from {e.auth.collection['name']} collection.")
+
+
+def _auth_alert(e: RequestEvent, rec: Record) -> None:
+    """Remember the device of this login, and email the owner when it's a new one (``authAlert``)."""
+    app = e.app
+    ip, agent = e.request.client.host if e.request.client else "", e.request.headers.get("user-agent", "")
+    agent = agent if len(agent) <= 200 else agent[:200] + "..."
+    fingerprint = hashlib.md5((ip + agent).encode(), usedforsecurity=False).hexdigest()
+    origins = app.find_collection("_authOrigins")
+    known = app.db.conn().execute(
+        "SELECT `id`, `fingerprint` FROM `_authOrigins` WHERE `collectionRef` = ? AND `recordRef` = ? ORDER BY `created` DESC",
+        (rec.collection["id"], rec.id),
+    ).fetchall()  # fmt: skip
+    if any(row["fingerprint"] == fingerprint for row in known):
+        return
+    origin = Record(origins)
+    origin.load({"collectionRef": rec.collection["id"], "recordRef": rec.id, "fingerprint": fingerprint})
+    app.save(origin)
+    for row in known[MAX_AUTH_ORIGINS - 1 :]:
+        app.delete(records.find_by_id(app, origins, row["id"]))
+    if known and rec.get("email") and app.settings["smtp"]["enabled"]:  # not for the first login
+        info = f"{datetime_now()} - {ip} {agent}"
+        app.send_in_background("auth alert", rec, lambda a, r: mails.send_auth_alert(a, r, info))
+
+
 def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_method: str = "") -> Response:
     """``RecordAuthResponse``: check the auth rule, fire ``record_auth_request``, return ``{token, record}``.
 
-    shortcut: no MFA, auth alerts, superuser IP list or ``meta``; add them with OTP/MFA/OAuth2.
+    shortcut: no MFA, superuser IP list or ``meta``; add them with OTP/MFA/OAuth2.
     """
     col = rec.collection
     info = request_info(e)
@@ -50,6 +87,11 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
         own = dataclasses.replace(info, auth=auth_export(ev.record))  # enrich as the record itself
         enrich(e.app, [ev.record], own)
         ev.record.ignore_email_visibility = True
+        if ev.auth_method and (col["options"].get("authAlert") or {}).get("enabled"):
+            try:
+                _auth_alert(e, ev.record)
+            except Exception:  # noqa: BLE001 - a login never fails because of its alert
+                log.warning("failed to record or alert about a login", exc_info=True)
         ev.response = e.json(200, {"record": ev.record.public_export(), "token": ev.token})
 
     return run_request_hook(e.app.hooks.record_auth_request, event, respond)
@@ -76,7 +118,7 @@ def bind_record_auth_api(router: Router) -> None:
 
     @router.get(base + "/auth-methods")
     def auth_methods(e: RequestEvent) -> Response:
-        col = _auth_collection(e)
+        col = auth_collection(e)
         opts = col["options"]
         pw = opts.get("passwordAuth") or {}
         fields = list(pw.get("identityFields") or []) if pw.get("enabled") else []
@@ -94,13 +136,14 @@ def bind_record_auth_api(router: Router) -> None:
 
     @router.post(base + "/auth-with-password")
     def auth_with_password(e: RequestEvent) -> Response:
-        col = _auth_collection(e)
+        col = auth_collection(e)
         pw = col["options"].get("passwordAuth") or {}
         if not pw.get("enabled"):
             raise forbidden("The collection is not configured to allow password authentication.")
         body = bind_body(e, "An error occurred while loading the submitted data.")
         if not isinstance(body, dict):
             raise bad_request("An error occurred while loading the submitted data.")
+        e.info_context, e.body_data = "password", body  # what the auth rule sees
         identity, password, identity_field = (str(body.get(k) or "") for k in ("identity", "password", "identityField"))
         allowed = pw.get("identityFields") or []
 
@@ -145,9 +188,7 @@ def bind_record_auth_api(router: Router) -> None:
         col = C.find(e.app.db.reader(), e.request.path_params["collection"])
         if col is None:
             raise not_found("Missing or invalid collection context.")
-        require_auth(e)  # RequireSameCollectionContextAuth
-        if col["id"] != e.auth.collection["id"]:
-            raise forbidden(f"The request requires auth record from {e.auth.collection['name']} collection.")
+        require_same_collection(e, col)
 
         def respond(ev: RecordRequestEvent) -> Response:
             token = token_from_request(e)
