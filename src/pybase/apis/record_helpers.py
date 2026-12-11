@@ -5,12 +5,14 @@ Ports ``apis/record_helpers.go`` and ``forms/record_upsert.go``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import logging
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from pybase.apis.router import RequestEvent, parse_json_body
 from pybase.core import records
 from pybase.core.events import RecordEnrichEvent
+from pybase.core.expand import expand_records
 from pybase.core.record import PasswordValue, Record
 from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, snakecase
 from pybase.tools.dbx import Expr, SelectQuery, compile
@@ -18,6 +20,8 @@ from pybase.tools.search.provider import columnify
 from pybase.tools.security import random_string
 from pybase.tools.search.filter import build_filter
 from pybase.tools.validation import ValidationError, ValidationErrors
+
+log = logging.getLogger("pybase.apis")
 
 __all__ = ["Form", "RuleTarget", "auth_export", "enrich", "has_manage_access", "is_superuser", "record_data", "request_info"]
 
@@ -180,13 +184,42 @@ def has_manage_access(app: Any, collection: dict[str, Any], info: RequestInfo, t
     return target.matches(app, rule, info)
 
 
-def enrich(app: Any, records_list: list[Record], info: RequestInfo) -> None:
-    """``EnrichRecords``: the record_enrich hook, then visibility flags for the requester.
-
-    shortcut: no ``expand`` yet; it arrives in M8.
-    """
+def enrich(app: Any, records_list: list[Record], info: RequestInfo, expand: bool = True) -> None:
+    """``EnrichRecords``: the record_enrich hook, visibility flags for the requester, then
+    ``?expand`` (each related record goes through the related collection's view rule)."""
     for rec in records_list:
         app.hooks.record_enrich.trigger(RecordEnrichEvent(app, rec, info))
+    _resolve_flags(app, records_list, info)
+    if expand and records_list and info.query.get("expand"):
+        failed = expand_records(app, records_list, info.query["expand"].split(","), _expand_fetch(app, info))
+        if failed:
+            log.warning("failed to expand records: %s", failed)
+
+
+def _expand_fetch(app: Any, info: RequestInfo) -> Any:
+    """``expandFetch``: load related records under their view rule, then enrich them (without expand)."""
+    info = replace(info, context="expand")
+
+    def fetch(col: dict[str, Any], ids: list[str]) -> list[Record]:
+        q = records.record_query(col)
+        names = {f"e{i}": rid for i, rid in enumerate(ids)}
+        q.and_where(Expr(f"[[{col['name']}.id]] IN ({', '.join('{:' + n + '}' for n in names)})", names))
+        if not info.is_superuser():
+            if col["viewRule"] is None:
+                raise PermissionError(f"only superusers can view collection {col['name']!r} records")
+            if col["viewRule"]:
+                resolver = RecordFieldResolver(app.db.conn(), col, info, True)
+                q.and_where(build_filter(col["viewRule"], resolver))
+                resolver.update_query(q)
+        found = records.find_many(app, col, q)
+        enrich(app, found, info, expand=False)
+        return found
+
+    return fetch
+
+
+def _resolve_flags(app: Any, records_list: list[Record], info: RequestInfo) -> None:
+    """``autoResolveRecordsFlags``: superusers see everything; owners and managers see emails."""
     if info.is_superuser():
         for rec in records_list:
             rec.unhide(*(f["name"] for f in rec.collection["fields"]))
