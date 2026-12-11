@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 import pytest
 
+from pybase.tools.hook import Handler
 from pybase.tools.subscriptions import Client
 
 
@@ -137,3 +138,44 @@ def test_auth_sync(app, client, su):
     c.auth = app.records("users").get(rec.id)
     app.records("users").delete(rec.id)
     assert c.auth is None
+
+
+def test_access_is_checked_on_the_version_that_is_sent(app, posts):
+    """A save that makes a record public must not release the private version saved just before it."""
+    w = watch(app, "posts/*")
+    raced = []
+
+    def race(e):  # runs after the first commit and before its broadcast, like a faster second request
+        if not raced:
+            raced.append(1)
+            app.records("posts").update(e.record.id, {"title": "cleaned", "public": True})
+        return e.next()
+
+    rec = app.records("posts").create({"title": "draft", "public": False})
+    app.hooks.record_after_update_success.bind(Handler(race, priority=-200))
+    app.records("posts").update(rec.id, {"title": "secret"})
+    assert raced and w.sent
+    assert {d["record"]["title"] for _, d in w.sent} == {"cleaned"}
+
+
+def test_record_deleted_before_its_broadcast_is_skipped(app, posts):
+    w = watch(app, "posts/*")
+    app.hooks.record_after_create_success.bind(Handler(lambda e: (app.records("posts").delete(e.record.id), e.next()), priority=-200))
+    app.records("posts").create({"title": "gone", "public": True})
+    assert [d["action"] for _, d in w.sent] == ["delete"]
+
+
+def test_late_auth_update_does_not_restore_an_older_login(app, client):
+    rec = app.records("users").create({"email": f"{secrets.token_hex(6)}@example.com", "password": secrets.token_hex(8), "verified": True})
+    c = watch(app, auth=rec)
+    raced = []
+
+    def race(e):
+        if not raced:
+            raced.append(1)
+            app.records("users").update(rec.id, {"verified": False})
+        return e.next()
+
+    app.hooks.record_after_update_success.bind(Handler(race, priority=-200))
+    app.records("users").update(rec.id, {"name": "n"})
+    assert raced and c.auth.get("verified") is False

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from typing import Any
 
 from starlette.responses import Response, StreamingResponse
@@ -17,6 +18,7 @@ from starlette.responses import Response, StreamingResponse
 from pybase.apis.errors import bad_request, forbidden, not_found
 from pybase.apis.record_helpers import auth_export, enrich
 from pybase.apis.router import RequestEvent, Router, dumps, bind_body
+from pybase.core import records
 from pybase.core.events import RecordEvent
 from pybase.core.record import Record
 from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, can_access_record
@@ -171,6 +173,14 @@ def unset_clients_auth(app: Any, collection_name: str, record_id: str | None = N
 def bind_realtime_events(app: Any) -> None:
     """Broadcast record changes and keep client auth in sync. Safe to call more than once."""
     hooks = app.hooks
+    auth_lock = threading.Lock()
+
+    def current(rec: Record) -> Record | None:
+        # these hooks run after the write lock is released, so ``rec`` may already be out of date
+        try:
+            return records.find_by_id(app, rec.collection["id"], rec.id)
+        except LookupError:
+            return None
 
     def send(messages: list[tuple[Client, str, str]]) -> None:
         for client, name, data in messages:
@@ -178,7 +188,11 @@ def bind_realtime_events(app: Any) -> None:
 
     def on_change(action: str) -> Any:
         def handler(e: RecordEvent) -> Any:
-            send(messages_for(e.app, action, e.record))
+            if e.app.subscriptions.clients():
+                with e.app.db.snapshot():  # check access on exactly the version that is sent
+                    rec = current(e.record)
+                    messages = messages_for(e.app, action, rec) if rec else []
+                send(messages)
             return e.next()
 
         return handler
@@ -190,12 +204,13 @@ def bind_realtime_events(app: Any) -> None:
         return e.next()
 
     def on_auth_update(e: RecordEvent) -> Any:
-        rec = e.record
-        if rec.collection["type"] == "auth":
-            for client in e.app.subscriptions.clients():
-                auth = client.auth
-                if auth is not None and auth.id == rec.id and auth.collection["name"] == rec.collection["name"]:
-                    client.auth = rec if auth.get("tokenKey") == rec.get("tokenKey") else None
+        if e.record.collection["type"] == "auth" and e.app.subscriptions.clients():
+            with auth_lock:  # read and assign together, so a slower update can't restore an older record
+                rec = current(e.record)
+                for client in e.app.subscriptions.clients():
+                    auth = client.auth
+                    if auth is not None and auth.id == e.record.id and auth.collection["id"] == e.record.collection["id"]:
+                        client.auth = rec if rec and auth.get("tokenKey") == rec.get("tokenKey") else None
         return e.next()
 
     def on_auth_delete(e: RecordEvent) -> Any:
@@ -205,8 +220,8 @@ def bind_realtime_events(app: Any) -> None:
 
     bindings = [
         ("record_after_create_success", -99, on_change("create")),
-        ("record_after_update_success", -99, on_change("update")),
-        ("record_after_update_success", -98, on_auth_update),
+        ("record_after_update_success", -99, on_auth_update),  # first, so a revoked login misses this update too
+        ("record_after_update_success", -98, on_change("update")),
         ("record_delete", 99, on_delete),
         ("record_after_delete_success", -99, on_auth_delete),
     ]
