@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from pybase.apis.router import RequestEvent, parse_json_body
+from pybase.apis.router import RequestEvent, bind_body
 from pybase.core import records
 from pybase.core.events import RecordEnrichEvent
 from pybase.core.expand import expand_records
@@ -48,13 +48,10 @@ def request_info(e: RequestEvent, body: dict[str, Any] | None = None, context: s
 
 
 def record_data(e: RequestEvent, rec: Record, superuser: bool) -> dict[str, Any]:
-    """``recordDataFromRequest``: the body with modifiers resolved and hidden fields dropped.
-
-    shortcut: JSON bodies only; multipart and @jsonPayload arrive in M8.
-    """
+    """``recordDataFromRequest``: the body (JSON or multipart) with modifiers resolved and hidden fields dropped."""
     from pybase.apis.errors import bad_request
 
-    body = parse_json_body(e, "Failed to read the submitted data.")
+    body = bind_body(e, "Failed to read the submitted data.")
     if not isinstance(body, dict):
         raise bad_request("Failed to read the submitted data.")
     data = rec.replace_modifiers(body)

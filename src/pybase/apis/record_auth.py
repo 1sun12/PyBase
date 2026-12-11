@@ -11,7 +11,7 @@ from starlette.responses import Response
 from pybase.apis.errors import bad_request, forbidden, not_found
 from pybase.apis.middlewares import require_auth, token_from_request
 from pybase.apis.record_helpers import auth_export, enrich, request_info
-from pybase.apis.router import RequestEvent, Router, parse_json_body
+from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import collection as C
 from pybase.core import records
 from pybase.core.events import RecordAuthRequestEvent, RecordAuthWithPasswordRequestEvent, RecordRequestEvent
@@ -101,7 +101,7 @@ def bind_record_auth_api(router: Router) -> None:
         pw = col["options"].get("passwordAuth") or {}
         if not pw.get("enabled"):
             raise forbidden("The collection is not configured to allow password authentication.")
-        body = parse_json_body(e, "An error occurred while loading the submitted data.")
+        body = bind_body(e, "An error occurred while loading the submitted data.")
         if not isinstance(body, dict):
             raise bad_request("An error occurred while loading the submitted data.")
         identity, password, identity_field = (str(body.get(k) or "") for k in ("identity", "password", "identityField"))
