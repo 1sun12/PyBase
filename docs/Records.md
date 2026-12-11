@@ -33,7 +33,7 @@ GET /api/collections/{collection}/records
 - `listRule` is `null` and you aren't a superuser: 403.
 - Records the `listRule` doesn't match are left out.
 - Only superusers may use `@collection.*` or `@request.*` in `filter` or `sort` (others get 403).
-- An invalid filter or sort returns 400.
+- An invalid filter or sort returns 400, and so does a query that takes longer than 30 seconds.
 
 ## View a record
 
@@ -127,7 +127,7 @@ GET /api/collections/comments/records?expand=post.author,user
 - **Back relations:** `{collection}_via_{field}` expands the records of another collection that point at this one, e.g. `comments_via_post` on a post. The result is a list, unless that field has a unique index. At most 1000 records are loaded.
 - Each related record must pass its own collection's `viewRule`. Records that don't are left out. If the related collection's `viewRule` is `null`, that path is skipped for non-superusers.
 - Unknown or failing paths are skipped silently. They never fail the request.
-- When `expand` is requested, every returned record has an `expand` key, which may be `{}`.
+- If a path works but a record has nothing to show for it, its `expand` is `{}`. If every path is skipped, there is no `expand` key.
 
 ## Fields
 

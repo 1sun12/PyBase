@@ -2,6 +2,16 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.2.6 (M12)
+
+- **View collections:** a collection of type `view` shows the result of an SQL query through the normal record API, with rules, filters, sorting, `expand` and files. Its fields are worked out from the query, and follow the collections it uses.
+- `POST /api/collections/meta/dry-run-view` shows the fields and a few records of a query without saving it.
+- **Import:** `PUT /api/collections/import` creates and updates many collections at once, all or nothing. With `deleteMissing`, it also deletes what isn't in the list. A field that only has a new id keeps its data.
+- **Queries are stopped after 30 seconds.** Before, one slow filter from a guest could keep the server busy for as long as it took.
+- A collection that a view uses can't be deleted, and a field that a view uses can't be removed or renamed.
+- Docs: the filter page was wrong about lists. `tags ?= "news"` doesn't match an item, `tags:each ?= "news"` does.
+- A collection error from SQLite is now reported instead of a general message.
+
 ## 0.2.5 (M11)
 
 - **One-time codes:** `request-otp` emails a code and `auth-with-otp` logs in with it. Each code works once and allows 5 guesses in total, from any address.

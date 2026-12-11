@@ -33,14 +33,20 @@ JSON fields can be read with dot paths too, e.g. `meta.color = "red"`.
 | `&&` `\|\|` `( )` | And, or, grouping. |
 | `// comment` | A comment until the end of the line. |
 
-### All versus any
+### Lists: `:each`, all versus any
 
-When the left side has several values (a multiple relation, a multiple select, or a back relation), the plain operators require **every** value to match, and the `?` operators require **at least one**:
+A select, relation or file field with several values is a **list**. To compare its items, add `:each`, or follow the relation to one of its fields:
 
 ```
-tags = "news"      // every tag is "news"
-tags ?= "news"     // at least one tag is "news"
+tags:each ?= "news"       // at least one tag is "news"
+tags:each = "news"        // every tag is "news"
+members.id ?= "abc123"    // at least one related record has this id
+members.name = "Ann"      // every related record is called Ann
 ```
+
+The plain operators require **every** item to match, and the `?` operators require **at least one**. The same goes for back relations, such as `comments_via_post.approved = true`.
+
+**Without `:each`, the whole list is compared, not its items.** So `tags = "news"` and `tags ?= "news"` never match, and `tags != "news"` matches every record. Take care with this in API rules. The exception is `tags ~ "news"`, which searches the text of the whole list.
 
 ## Modifiers
 
