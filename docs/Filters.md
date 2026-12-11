@@ -1,0 +1,90 @@
+# Filters
+
+The same expression language is used by the `filter` query parameter, by [API rules](Overview.md#api-rules), and by [realtime](Realtime.md) subscription options.
+
+```
+status = "active" && (views > 100 || author.verified = true)
+```
+
+## Operands
+
+| Operand | Example |
+|---|---|
+| Field of the collection | `title`, `views`, `created` |
+| Field of a related record (dot path through relation fields) | `author.name`, `post.author.verified` |
+| Back relation | `comments_via_post.body` |
+| String, in single or double quotes | `"hello"`, `'it\'s'` |
+| Number | `42`, `-1.5` |
+| `true`, `false`, `null` | `deleted = false` |
+| Date literal (as a string) | `created >= "2026-01-01 00:00:00.000Z"` |
+| Request data (see below) | `@request.auth.id` |
+| Date macro (see below) | `@now` |
+
+JSON fields can be read with dot paths too, e.g. `meta.color = "red"`.
+
+## Operators
+
+| Operator | Meaning |
+|---|---|
+| `=` `!=` | Equal, not equal. `null` and `""` are treated as equal. |
+| `>` `>=` `<` `<=` | Comparison (numbers, dates, strings). |
+| `~` `!~` | Contains, doesn't contain (case-insensitive `LIKE`). The value is wrapped in `%` unless it already contains `%`. |
+| `?=` `?!=` `?>` `?>=` `?<` `?<=` `?~` `?!~` | "Any" versions, for fields that hold several values. |
+| `&&` `\|\|` `( )` | And, or, grouping. |
+| `// comment` | A comment until the end of the line. |
+
+### All versus any
+
+When the left side has several values (a multiple relation, a multiple select, or a back relation), the plain operators require **every** value to match, and the `?` operators require **at least one**:
+
+```
+tags = "news"      // every tag is "news"
+tags ?= "news"     // at least one tag is "news"
+```
+
+## Modifiers
+
+| Modifier | Meaning | Example |
+|---|---|---|
+| `:isset` | The key was sent in the request (only for `@request.*`) | `@request.body.role:isset = false` |
+| `:changed` | The value sent differs from the stored one (only for `@request.body.*`) | `@request.body.role:changed = false` |
+| `:length` | Number of items in a multi-value field | `tags:length > 2` |
+| `:each` | Apply the condition to each item of a multi-value field | `tags:each ~ "a"` |
+| `:lower` | Compare lowercased | `title:lower = "hello"` |
+
+## Request data in rules
+
+| Identifier | Value |
+|---|---|
+| `@request.auth.*` | The logged-in record, e.g. `@request.auth.id`, `@request.auth.collectionName`, `@request.auth.verified`. Empty for guests: `@request.auth.id != ""` means "logged in". |
+| `@request.body.*` | A value from the submitted body (create and update). |
+| `@request.query.*` | A query parameter. |
+| `@request.headers.*` | A request header, name lowercased with `-` replaced by `_`, e.g. `@request.headers.x_token`. |
+| `@request.method` | `GET`, `POST`, ... |
+| `@request.context` | `default` for normal requests, `realtime` for realtime events, `expand` while loading expanded records. |
+| `@collection.{name}.*` | A field of **any** record in another collection, e.g. `@collection.members.user ?= @request.auth.id`. Add `:alias` to join the same collection twice. |
+
+In a client's `filter` or `sort`, `@request.*` and `@collection.*` are for superusers only.
+
+## Date macros
+
+All in UTC: `@now`, `@yesterday`, `@tomorrow`, `@todayStart`, `@todayEnd`, `@monthStart`, `@monthEnd`, `@yearStart`, `@yearEnd`, and the numbers `@second`, `@minute`, `@hour`, `@day`, `@weekday` (0 = Sunday), `@month`, `@year`.
+
+```
+created >= @todayStart && created <= @todayEnd
+```
+
+## Functions
+
+| Function | Example |
+|---|---|
+| `strftime(format, time, modifiers...)` | `strftime('%Y', created) = "2026"` |
+| `geoDistance(lonA, latA, lonB, latB)` | Distance in kilometres: `geoDistance(address.lon, address.lat, 23.32, 42.69) < 25` |
+
+## Sort
+
+`sort` is a comma-separated list of fields, with `-` for descending: `-created,title`. Dot paths through relations work too. `@random` gives a random order, and `@rowid` the insertion order.
+
+## Safety
+
+Every value in a filter is sent to the database as a bound parameter, so a filter can't inject SQL.

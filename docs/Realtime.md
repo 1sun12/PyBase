@@ -1,0 +1,114 @@
+# Realtime
+
+Clients can receive record changes as they happen, over [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) (SSE). It takes two requests: one long-lived `GET` that receives events, and a `POST` that says which events you want.
+
+```
+client                                   server
+  GET  /api/realtime          ───────►   opens the event stream
+                              ◄───────   PB_CONNECT {clientId}
+  POST /api/realtime          ───────►   {clientId, subscriptions}  (with Authorization)
+                              ◄───────   204
+  ... a matching record changes ...
+                              ◄───────   event: posts/*  data: {action, record}
+```
+
+## Connect
+
+```http
+GET /api/realtime
+```
+
+Opens an SSE stream (`Content-Type: text/event-stream`). The first event is `PB_CONNECT`:
+
+```
+id:Xr1kq8...40 characters...
+event:PB_CONNECT
+data:{"clientId":"Xr1kq8...40 characters..."}
+```
+
+Every event's `id:` line is the client id. In a browser, `EventSource` exposes it as `lastEventId`.
+
+- The connection closes after 5 minutes without an event, or 30 minutes in total. Reconnect and subscribe again; each connection is a new client.
+- The stream itself carries no auth (browsers can't send headers on an `EventSource`). Auth is set by the subscription request.
+
+## Set subscriptions
+
+```http
+POST /api/realtime
+```
+
+```json
+{ "clientId": "Xr1kq8...", "subscriptions": ["posts/*", "posts/ra0f8kqh2m1x9vb"] }
+```
+
+Send your `Authorization` header here: the client receives events as that record. Each request **replaces** the whole subscription list. Send an empty list to unsubscribe from everything. Returns 204.
+
+| Error | When |
+|---|---|
+| 400 | `clientId` missing, more than 1000 subscriptions, or one longer than 2500 characters. |
+| 400 `Invalid realtime client.` | The request comes from a different IP than the stream. |
+| 403 `The current and the previous request authorization don't match.` | The client already has a login and this request uses a different one. Going from guest to logged in is allowed. |
+| 404 `Missing or invalid client id.` | No open stream has this id. |
+
+## Topics
+
+| Topic | Events | Checked against |
+|---|---|---|
+| `{collection}/*` | Every record of the collection | `listRule` |
+| `{collection}/{recordId}` | One record | `viewRule` |
+
+`{collection}` can be the name or the id. A record is only sent to clients its rule allows, evaluated as the client's logged-in record (or as a guest). Superusers receive everything, including hidden fields.
+
+### Options
+
+A topic can carry options, as URL-encoded JSON after `?options=`:
+
+```
+posts/*?options=%7B%22query%22%3A%7B%22filter%22%3A%22status%3D'live'%22%2C%22expand%22%3A%22author%22%7D%7D
+```
+
+which decodes to:
+
+```json
+{ "query": { "filter": "status='live'", "expand": "author", "fields": "id,title,expand" }, "headers": {} }
+```
+
+- `query.filter` sends only the records that also match this [filter](Filters.md). `@request.*` and `@collection.*` in it are for superusers only.
+- `query.expand` and `query.fields` work as on the [record endpoints](Records.md#expand).
+- `query` and `headers` are visible to API rules as `@request.query.*` and `@request.headers.*`.
+
+## Events
+
+The event name is the **exact topic string** you subscribed with, options included. The data is:
+
+```json
+{ "action": "create", "record": { "id": "ra0f8kqh2m1x9vb", "collectionName": "posts", "title": "Hello", "...": "..." } }
+```
+
+`action` is `create`, `update` or `delete`. Events are only sent after the change is committed to the database, so a change that fails or is rolled back is never announced.
+
+## Auth changes
+
+If the client's logged-in record is deleted, changes its password or email, or its collection's token secret changes, the client keeps its stream but continues as a guest. Send a new subscription request with a fresh token to log in again.
+
+## Example (browser)
+
+```js
+const base = "http://127.0.0.1:8090";
+const events = new EventSource(`${base}/api/realtime`);
+
+events.addEventListener("PB_CONNECT", async (e) => {
+  await fetch(`${base}/api/realtime`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: token },
+    body: JSON.stringify({ clientId: e.lastEventId, subscriptions: ["posts/*"] }),
+  });
+});
+
+events.addEventListener("posts/*", (e) => {
+  const { action, record } = JSON.parse(e.data);
+  console.log(action, record.id);
+});
+```
+
+The official JavaScript SDK does all of this for you with `collection("posts").subscribe("*", callback)`.
