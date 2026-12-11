@@ -1,10 +1,32 @@
-// Drives a running PyBase server with the official JS SDK (pinned in package.json).
-// Usage: node smoke.mjs http://127.0.0.1:PORT   (pytest's tests/test_sdk.py starts the server)
+// Drives a running server with the official JS SDK (pinned in package.json).
+// Usage: SU_EMAIL=... SU_PASSWORD=... node smoke.mjs http://127.0.0.1:PORT
+// pytest's tests/test_sdk.py starts the server and makes the superuser with random credentials.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import Client from "pocketbase";
 
 const pb = new Client(process.argv[2]);
 const notes = pb.collection("notes");
+const random = () => randomBytes(8).toString("hex");
+
+// --- superuser login and setup through the API
+const su = await pb.collection("_superusers").authWithPassword(process.env.SU_EMAIL, process.env.SU_PASSWORD);
+assert.ok(pb.authStore.isSuperuser);
+assert.equal(su.record.email, process.env.SU_EMAIL);
+const open = { listRule: "", viewRule: "", createRule: "", updateRule: "", deleteRule: "" };
+await pb.collections.create({
+  name: "notes", type: "base", ...open,
+  fields: [
+    { type: "text", name: "title", required: true },
+    { type: "number", name: "rank" },
+    { type: "select", name: "tags", values: ["a", "b"], maxSelect: 2 },
+  ],
+});
+await pb.collections.create({ name: "locked", type: "base" });
+const userEmail = `${random()}@example.com`;
+const userPassword = random();
+await pb.collection("users").create({ email: userEmail, password: userPassword, passwordConfirm: userPassword });
+pb.authStore.clear(); // the rest runs as a guest, then as the user
 
 // --- health
 const health = await pb.health.check();
@@ -55,5 +77,19 @@ await assert.rejects(notes.getList(1, 10, { filter: "nope = 1" }), (e) => e.stat
 // --- delete
 await notes.delete(created.id);
 await assert.rejects(notes.getOne(created.id), (e) => e.status === 404);
+
+// --- user login, refresh and rules
+const users = pb.collection("users");
+const auth = await users.authWithPassword(userEmail, userPassword);
+assert.equal(auth.record.email, userEmail);
+assert.ok(pb.authStore.isValid);
+assert.ok(!pb.authStore.isSuperuser);
+const refreshed = await users.authRefresh();
+assert.equal(refreshed.record.id, auth.record.id);
+assert.equal(pb.authStore.record.id, auth.record.id);
+const methods = await users.listAuthMethods();
+assert.deepEqual(methods.password, { enabled: true, identityFields: ["email"] });
+await assert.rejects(pb.collection("locked").getList(), (e) => e.status === 403);
+await assert.rejects(users.authWithPassword(userEmail, userPassword + "x"), (e) => e.status === 400);
 
 console.log("sdk smoke: ok");

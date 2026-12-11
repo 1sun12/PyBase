@@ -14,6 +14,8 @@ from pybase.tools.hook import Event, Handler, Hook, TaggedHook
 __all__ = [
     "HookBinder",
     "Hooks",
+    "RecordAuthRequestEvent",
+    "RecordAuthWithPasswordRequestEvent",
     "RecordEnrichEvent",
     "RecordErrorEvent",
     "RecordEvent",
@@ -62,6 +64,24 @@ class RecordRequestEvent(_CollectionEvent):
         return getattr(self.request_event, name)
 
 
+class RecordAuthRequestEvent(RecordRequestEvent):
+    """``record_auth_request``: fires before any auth response; ``e.token`` can be replaced."""
+
+    def __init__(self, request_event: Any, collection: dict[str, Any], record: Any, token: str, auth_method: str) -> None:
+        super().__init__(request_event, collection, record)
+        self.token, self.auth_method = token, auth_method
+
+
+class RecordAuthWithPasswordRequestEvent(RecordRequestEvent):
+    """``record_auth_with_password_request``: ``e.record`` is None when no identity matched."""
+
+    def __init__(
+        self, request_event: Any, collection: dict[str, Any], record: Any, identity: str, identity_field: str, password: str
+    ) -> None:
+        super().__init__(request_event, collection, record)
+        self.identity, self.identity_field, self.password = identity, identity_field, password
+
+
 class RecordsListRequestEvent(_CollectionEvent):
     def __init__(self, request_event: Any, collection: dict[str, Any], records: list[Any], result: dict[str, Any]) -> None:
         self.request_event, self.collection, self.records, self.result = request_event, collection, records, result
@@ -91,6 +111,9 @@ RECORD_HOOKS = (
     "record_create_request",
     "record_update_request",
     "record_delete_request",
+    "record_auth_request",
+    "record_auth_with_password_request",
+    "record_auth_refresh_request",
 )
 
 

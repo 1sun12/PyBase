@@ -9,6 +9,8 @@ from starlette.types import ASGIApp
 
 from pybase.apis.collection import bind_collection_api
 from pybase.apis.health import bind_health_api
+from pybase.apis.middlewares import load_auth_token
+from pybase.apis.record_auth import bind_record_auth_api
 from pybase.apis.record_crud import bind_record_crud_api
 from pybase.apis.router import RequestEvent, Router, build_asgi
 
@@ -21,8 +23,9 @@ def new_router() -> Router:
     bind_health_api(router)
     bind_collection_api(router)
     bind_record_crud_api(router)
+    bind_record_auth_api(router)
     return router
 
 
 def new_asgi(app: Any, router: Router | None = None, load_auth: Callable[[RequestEvent], None] | None = None) -> ASGIApp:
-    return build_asgi(app, router or new_router(), load_auth)
+    return build_asgi(app, router or new_router(), load_auth or load_auth_token)

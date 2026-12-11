@@ -2,6 +2,16 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.1.3 (M6)
+
+- Auth tokens: HS256 JWTs signed with the record's `tokenKey` plus the collection secret, so a password or email change logs out earlier sessions. An invalid or expired token is treated as a guest, never an error.
+- The `Authorization` header (raw token or `Bearer <token>`) now authenticates every request. `e.auth` is the authenticated record.
+- Auth routes on every auth collection: `auth-with-password`, `auth-refresh` and `auth-methods`. The collection's `authRule` is checked on login.
+- New hooks: `on_record_auth_request`, `on_record_auth_with_password_request` and `on_record_auth_refresh_request`.
+- `pybase superuser upsert EMAIL PASSWORD` creates or updates a superuser. `--dir` picks the data directory.
+- The JS SDK test now logs in as a superuser and a user, and sets up its collections through the API.
+- New runtime dependency: `PyJWT`.
+
 ## 0.1.2 (M5)
 
 - Records:

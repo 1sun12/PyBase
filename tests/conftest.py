@@ -1,20 +1,13 @@
-"""Shared fixtures. Until M6 adds real tokens, a test-only stub maps the Authorization header to a record."""
+"""Shared fixtures. Accounts are made per test with random emails and passwords: the repo holds no credentials."""
+
+import secrets
 
 import pytest
 from starlette.testclient import TestClient
 
 from pybase.apis import new_asgi
 from pybase.core.app import App
-
-STUB_AUTH = {
-    "superuser": {"id": "su", "collectionId": "pbc_3142635823", "collectionName": "_superusers"},
-    "user": {"id": "user00000000001", "collectionId": "_pb_users_auth_", "collectionName": "users"},
-}
-
-
-def stub_load_auth(e):
-    e.auth = STUB_AUTH.get(e.request.headers.get("authorization", ""))
-
+from pybase.core.tokens import new_auth_token
 
 @pytest.fixture
 def app(tmp_path):
@@ -26,10 +19,21 @@ def app(tmp_path):
 
 @pytest.fixture
 def client(app):
-    with TestClient(new_asgi(app, load_auth=stub_load_auth)) as c:
+    with TestClient(new_asgi(app)) as c:
         yield c
 
 
+def make_auth(app, collection, **data):
+    """A fresh auth record with a random email and password, and its Authorization header."""
+    rec = app.records(collection).create({"email": f"{secrets.token_hex(6)}@example.com", "password": secrets.token_hex(8), **data})
+    return {"Authorization": new_auth_token(rec)}
+
+
 @pytest.fixture
-def su():
-    return {"Authorization": "superuser"}
+def su(app):
+    return make_auth(app, "_superusers")
+
+
+@pytest.fixture
+def user_auth(app):
+    return make_auth(app, "users", id="user00000000001")
