@@ -2,6 +2,17 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.2.3 (M10)
+
+- **Email:** set up an SMTP server in the settings (`smtp`), and test it with `POST /api/settings/test/email`. The connection is encrypted whenever the server supports it, and the SMTP password is never sent unencrypted to another machine.
+- **Verification, password reset and email change** for every auth collection: the `request-*` and `confirm-*` routes the JS SDK uses. Requests answer the same whether or not the account exists, and the same email isn't sent twice within 2 minutes.
+- **Login alerts:** a login from a new device emails the owner, if `authAlert` is enabled on the collection and SMTP is set up. Changing the password forgets the known devices.
+- A small page at `/_/` handles the links in the default emails, so they work without a frontend. Change the collection's templates to use your own pages.
+- From Python: `app.send_mail(Message(...))`, with `Message` from `pybase.tools.mailer`.
+- New hooks: `on_mailer_send`, one `on_mailer_record_*_send` per kind of email, and one for each of the six new routes.
+- **Security:** an `authRule` now sees `@request.context = "password"` and the request body on password logins. Before, a rule using them could let in a login it should refuse.
+- **Security:** emails, ids, names and pattern-checked text no longer accept a trailing line break. It allowed a second account with the same address.
+
 ## 0.2.2 (M9)
 
 - **Files:** file fields accept uploads (multipart), with size, count and content type checks. `field+`, `+field` and `field-` add and remove files. Replaced files, and the files of deleted records and collections, are removed once the change is committed. A failed save leaves no files behind. Files are kept in `pb_data/storage`, on local disk only.

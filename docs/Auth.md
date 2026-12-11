@@ -77,7 +77,7 @@ The response always includes the record's own email. `expand` and `fields` query
 | 400 `Failed to authenticate.` | Wrong identity or password (deliberately the same message for both). |
 | 400 `An error occurred while validating the submitted data.` | `identity` or `password` missing, or an `identityField` that isn't allowed. |
 | 403 `The collection is not configured to allow password authentication.` | `passwordAuth.enabled` is `false`. |
-| 403 `The request doesn't satisfy the collection requirements to authenticate.` | The record doesn't match the collection's `authRule`. |
+| 403 `The request doesn't satisfy the collection requirements to authenticate.` | The record doesn't match the collection's `authRule`. In that rule, `@request.context` is `password`. |
 
 ## Refresh a token
 
@@ -113,3 +113,5 @@ curl -X POST http://127.0.0.1:8090/api/collections/users/records \
 ```
 
 Passwords must be 8 to 71 characters.
+
+To verify addresses and let users reset their password, see [Email](Email.md).
