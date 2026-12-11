@@ -1,0 +1,690 @@
+"""Collections: model, validation, persistence and record-table sync.
+
+A collection is a plain dict with the
+``_collections`` row's columns; ``fields``, ``indexes`` and ``options`` hold decoded JSON.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import sqlite3
+from typing import Any
+
+from pybase.core.fields import column_type, crc32, is_multiple, new_field, normalize, validate_settings
+from pybase.tools.dbutils import find_single_column_unique_index, parse_index
+from pybase.tools.security import random_string
+from pybase.tools.types import datetime_now
+from pybase.tools.validation import ValidationError, ValidationErrors, collect, length, required
+
+__all__ = [
+    "BindError",
+    "add_field",
+    "add_index",
+    "bind",
+    "delete",
+    "find",
+    "find_all",
+    "from_row",
+    "has_table",
+    "new_collection",
+    "references",
+    "save",
+    "to_json",
+]
+
+TYPES = ("base", "auth", "view")
+_RECORD_ID_PATTERN = "^[a-z0-9]+$"
+_RULES = ("listRule", "viewRule", "createRule", "updateRule", "deleteRule")
+_NAME_CHARS = re.compile(r"^\w+$", re.ASCII)
+
+# --- defaults -------------------------------------------------------------------------------
+
+_AUTH_ALERT_BODY = (
+    "<p>Hello,</p>\n<p>We noticed a login to your {APP_NAME} account from a new location:</p>\n"
+    "<p><em>{ALERT_INFO}</em></p>\n<p><strong>If this wasn't you, you should immediately change your "
+    "{APP_NAME} account password to revoke access from all other locations.</strong></p>\n"
+    "<p>If this was you, you may disregard this email.</p>\n<p>\n  Thanks,<br/>\n  {APP_NAME} team\n</p>"
+)
+_OTP_BODY = (
+    "<p>Hello,</p>\n<p>Your one-time password is: <strong>{OTP}</strong></p>\n"
+    "<p><i>If you didn't ask for the one-time password, you can ignore this email.</i></p>\n"
+    "<p>\n  Thanks,<br/>\n  {APP_NAME} team\n</p>"
+)
+
+
+def _action_template(subject: str, intro: str, path: str, button: str, ignore: str) -> dict[str, str]:
+    body = (
+        f"<p>Hello,</p>\n{intro}"
+        f'<p>\n  <a class="btn" href="{{APP_URL}}/_/#/auth/{path}/{{TOKEN}}" target="_blank" rel="noopener">{button}</a>\n</p>\n'
+        f"<p><i>{ignore}</i></p>\n<p>\n  Thanks,<br/>\n  {{APP_NAME}} team\n</p>"
+    )
+    return {"subject": subject, "body": body}
+
+
+_TOKENS = {"authToken": 432000, "passwordResetToken": 1800, "emailChangeToken": 1800, "verificationToken": 86400, "fileToken": 180}
+
+
+def _auth_options() -> dict[str, Any]:
+    """Defaults from ``setDefaultAuthOptions`` (collection_model_auth_options.go), in its key order."""
+    return {
+        "authRule": "",
+        "manageRule": None,
+        "authAlert": {"enabled": True, "emailTemplate": {"subject": "Login from a new location", "body": _AUTH_ALERT_BODY}},
+        "oauth2": {"providers": [], "mappedFields": {"id": "", "name": "", "username": "", "avatarURL": ""}, "enabled": False},
+        "passwordAuth": {"enabled": True, "identityFields": ["email"]},
+        "mfa": {"enabled": False, "duration": 600, "rule": ""},
+        "otp": {"enabled": False, "duration": 180, "length": 8, "emailTemplate": {"subject": "OTP for {APP_NAME}", "body": _OTP_BODY}},
+        **{k: {"secret": random_string(50), "duration": d} for k, d in _TOKENS.items()},
+        "verificationTemplate": _action_template(
+            "Verify your {APP_NAME} email",
+            "<p>Thank you for joining us at {APP_NAME}.</p>\n<p>Click on the button below to verify your email address.</p>\n",
+            "confirm-verification",
+            "Verify",
+            "If you didn't recently register, please ignore this email.",
+        ),
+        "resetPasswordTemplate": _action_template(
+            "Reset your {APP_NAME} password",
+            "<p>Click on the button below to reset your password.</p>\n",
+            "confirm-password-reset",
+            "Reset password",
+            "If you didn't ask to reset your password, please ignore this email.",
+        ),
+        "confirmEmailChangeTemplate": _action_template(
+            "Confirm your {APP_NAME} new email address",
+            "<p>Click on the button below to confirm your new email address.</p>\n",
+            "confirm-email-change",
+            "Confirm new email",
+            "If you didn't ask to change your email address, please ignore this email.",
+        ),
+    }
+
+
+_AUTH_OPTION_KEYS = tuple(_auth_options())
+
+
+def new_collection(type: str, name: str, id: str | None = None) -> dict[str, Any]:
+    """A new collection with the type's default fields, indexes and options (``NewCollection``).
+
+    An unknown type falls back to "base".
+    """
+    type = type if type in TYPES else "base"
+    col: dict[str, Any] = {
+        "id": id or "pbc_" + crc32(type + name),
+        "system": False,
+        "type": type,
+        "name": name,
+        "fields": [],
+        "indexes": [],
+        **dict.fromkeys(_RULES),
+        "options": _auth_options() if type == "auth" else ({"viewQuery": ""} if type == "view" else {}),
+        "created": "",
+        "updated": "",
+    }
+    init_default_fields(col)
+    return col
+
+
+def _get(col: dict[str, Any], name: str, type: str) -> dict[str, Any] | None:
+    return next((f for f in col["fields"] if f["name"] == name and f["type"] == type), None)
+
+
+def init_default_fields(col: dict[str, Any]) -> None:
+    """Add missing system fields and enforce their flags (``initDefaultFields``)."""
+    if col["type"] == "view":
+        return
+    f = _get(col, "id", "text")
+    if f is None:
+        f = new_field(
+            "text", "id", system=True, primaryKey=True, required=True, min=15, max=15,
+            pattern=_RECORD_ID_PATTERN, autogeneratePattern="[a-z0-9]{15}",
+        )  # fmt: skip
+        f["id"] = "text" + crc32("id")
+        col["fields"].insert(0, f)
+    else:
+        f.update(system=True, required=True, primaryKey=True, hidden=False)
+        f["pattern"] = f["pattern"] or _RECORD_ID_PATTERN
+    if col["type"] != "auth":
+        return
+    specs = [
+        ("password", "password", {"hidden": True, "required": True, "min": 8}, {"hidden": True, "required": True}),
+        ("tokenKey", "text", {"hidden": True, "required": True, "min": 30, "max": 60, "autogeneratePattern": "[a-zA-Z0-9]{50}"},
+         {"hidden": True, "required": True}),
+        ("email", "email", {"required": True}, {"hidden": False}),
+        ("emailVisibility", "bool", {}, {}),
+        ("verified", "bool", {}, {}),
+    ]  # fmt: skip
+    for name, type, defaults, enforced in specs:
+        f = _get(col, name, type)
+        if f is None:
+            add_field(col, new_field(type, name, system=True, **defaults))
+        else:
+            f.update(system=True, **enforced)
+        if name == "tokenKey" and not find_single_column_unique_index(col["indexes"], "tokenKey"):
+            col["indexes"].append(f"CREATE UNIQUE INDEX `{_field_index_name(col, 'tokenKey')}` ON `{col['name']}` (`tokenKey`)")
+        if name == "email" and not find_single_column_unique_index(col["indexes"], "email"):
+            col["indexes"].append(
+                f"CREATE UNIQUE INDEX `{_field_index_name(col, 'email')}` ON `{col['name']}` (`email`) WHERE `email` != ''"
+            )
+
+
+def _field_index_name(col: dict[str, Any], field: str) -> str:
+    return f"idx_{field}_{col['id'] or col['name'] or random_string(10)}"[:64]
+
+
+def add_field(col: dict[str, Any], field: dict[str, Any]) -> None:
+    """Add or replace a field, like ``FieldsList.Add``.
+
+    With an id, it replaces the field with that id. Without one, it replaces the field with
+    the same name (keeping its id) or appends with id type + crc32(name), suffixed if taken.
+    """
+    fields = col["fields"]
+    for i, existing in enumerate(fields):
+        if (field["id"] and existing["id"] == field["id"]) or (not field["id"] and existing["name"] == field["name"]):
+            fields[i] = field | {"id": field["id"] or existing["id"]}
+            return
+    if not field["id"]:
+        base = field["type"] + crc32(field["name"])
+        taken = {f["id"] for f in fields}
+        field = field | {"id": next(c for c in [base, *(f"{base}{i}" for i in range(2, 1000))] if c not in taken)}
+    fields.append(field)
+
+
+def add_index(col: dict[str, Any], name: str, unique: bool, columns: str, where: str = "") -> None:
+    """Append a ``CREATE INDEX`` statement in ``Collection.AddIndex``'s exact format."""
+    sql = f"CREATE {'UNIQUE ' if unique else ''}INDEX `{name}` ON `{col['name']}` ({columns})"
+    col["indexes"].append(sql + (f" WHERE {where}" if where else ""))
+
+
+# --- JSON in and out -----------------------------------------------------------------------
+
+
+class BindError(ValueError):
+    """The request body doesn't fit the collection's shape (unmarshal errors)."""
+
+
+def _check_type(key: str, value: Any, types: tuple[type, ...]) -> None:
+    if not isinstance(value, types) or (bool not in types and isinstance(value, bool)):
+        raise BindError(f"invalid type for {key!r}")
+
+
+def _merge(target: dict[str, Any], patch: dict[str, Any], path: str) -> None:
+    """Unmarshal ``patch`` into ``target`` like Go: nested objects merge, other values replace."""
+    for k, v in patch.items():
+        if k not in target:
+            continue  # unknown keys are ignored
+        if isinstance(target[k], dict):
+            _check_type(f"{path}.{k}", v, (dict,))
+            _merge(target[k], v, f"{path}.{k}")
+        else:
+            target[k] = v
+
+
+def bind(col: dict[str, Any], body: dict[str, Any]) -> None:
+    """Apply a JSON body to a collection, like ``json.Unmarshal`` over the model."""
+    if not isinstance(body, dict):
+        raise BindError("the body must be an object")
+    for key in ("id", "name", "type", "created", "updated"):
+        if key in body:
+            _check_type(key, body[key], (str,))
+            col[key] = body[key]
+    if "system" in body:
+        _check_type("system", body["system"], (bool,))
+        col["system"] = body["system"]
+    for key in _RULES:
+        if key in body:
+            _check_type(key, body[key], (str, type(None)))
+            col[key] = body[key]
+    if "indexes" in body:
+        value = body["indexes"] or []
+        _check_type("indexes", value, (list,))
+        for item in value:
+            _check_type("indexes", item, (str,))
+        col["indexes"] = list(value)
+    if "fields" in body:
+        value = body["fields"] or []
+        _check_type("fields", value, (list,))
+        col["fields"] = []
+        for item in value:
+            _check_type("fields", item, (dict,))
+            try:
+                field = normalize(item)
+            except ValidationError as e:
+                raise BindError(f"missing or unknown field type in {json.dumps(item)}") from e
+            add_field(col, field)
+    # Options are flattened into the top level of the JSON.
+    if col["type"] == "auth" or any(k in body for k in _AUTH_OPTION_KEYS):
+        options = col["options"] if col["type"] == "auth" else _auth_options()
+        _merge(options, {k: body[k] for k in _AUTH_OPTION_KEYS if k in body}, "")
+        if col["type"] == "auth":
+            col["options"] = options
+    if col["type"] == "view" and "viewQuery" in body:
+        _check_type("viewQuery", body["viewQuery"], (str,))
+        col["options"]["viewQuery"] = body["viewQuery"]
+
+
+def to_json(col: dict[str, Any]) -> dict[str, Any]:
+    """The API shape: fixed key order, options flattened, token secrets removed."""
+    out = {k: col[k] for k in ("id", *_RULES, "name", "type")}
+    out["fields"] = [dict(sorted(f.items())) for f in col["fields"]]
+    out |= {"indexes": col["indexes"], "created": col["created"], "updated": col["updated"], "system": col["system"]}
+    if col["type"] == "auth":
+        options = copy.deepcopy(col["options"])
+        for key in _TOKENS:
+            options.get(key, {}).pop("secret", None)
+        for provider in options.get("oauth2", {}).get("providers") or []:
+            provider.pop("clientSecret", None)
+        out |= options
+    elif col["type"] == "view":
+        out["viewQuery"] = col["options"].get("viewQuery", "")
+    return out
+
+
+# --- queries ---------------------------------------------------------------------------------
+
+
+def from_row(row: sqlite3.Row) -> dict[str, Any]:
+    col = dict(row)
+    col["system"] = bool(col["system"])
+    for key in ("fields", "indexes", "options"):
+        col[key] = json.loads(col[key]) if col[key] else ([] if key != "options" else {})
+    return col
+
+
+def find(conn: sqlite3.Connection, id_or_name: str) -> dict[str, Any] | None:
+    """``FindCollectionByNameOrId``: match the id, or the name ignoring case."""
+    row = conn.execute(
+        "SELECT * FROM `_collections` WHERE `id` = ? OR LOWER(`name`) = ? LIMIT 1", (id_or_name, id_or_name.lower())
+    ).fetchone()
+    return from_row(row) if row else None
+
+
+def find_all(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return [from_row(r) for r in conn.execute("SELECT * FROM `_collections` ORDER BY `rowid`")]
+
+
+def has_table(conn: sqlite3.Connection, name: str) -> bool:
+    sql = "SELECT 1 FROM sqlite_schema WHERE type IN ('table', 'view') AND LOWER(name) = LOWER(?)"
+    return conn.execute(sql, (name,)).fetchone() is not None
+
+
+def references(conn: sqlite3.Connection, col: dict[str, Any]) -> list[str]:
+    """Names of other collections with a relation field pointing at ``col``."""
+    return [
+        c["name"]
+        for c in find_all(conn)
+        if c["id"] != col["id"] and any(f["type"] == "relation" and f.get("collectionId") == col["id"] for f in c["fields"])
+    ]
+
+
+# --- save ------------------------------------------------------------------------------------
+
+
+def _prepare(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, Any] | None, auto_id: bool) -> None:
+    """``onCollectionSave``: timestamps, default fields, generated ids and index table names."""
+    col["type"] = col["type"] or "base"
+    now = datetime_now()
+    if original is None:
+        col["created"] = now
+        if auto_id or not col["id"]:
+            old_id, base = col["id"], "pbc_" + crc32(col["type"] + col["name"])
+            taken = {r[0] for r in conn.execute("SELECT id FROM `_collections`")}
+            col["id"] = next(c for c in [base, *(f"{base}{i}" for i in range(2, 1000))] if c not in taken)
+            if old_id and old_id != col["id"]:
+                col["indexes"] = [sql.replace(old_id, col["id"]) for sql in col["indexes"]]
+    col["updated"] = now
+    init_default_fields(col)
+    if col["type"] == "auth":
+        mapped = col["options"]["oauth2"]["mappedFields"]
+        names = {f["name"] for f in col["fields"]}
+        for key, value in mapped.items():
+            if value and value not in names:
+                mapped[key] = ""
+    rewritten = []
+    for sql in col["indexes"]:
+        idx = parse_index(sql)
+        if idx.table_name and idx.table_name != col["name"]:
+            idx.table_name = col["name"]
+            sql = idx.build() or sql
+        rewritten.append(sql)
+    col["indexes"] = rewritten
+
+
+def _check_rule(conn: sqlite3.Connection, col: dict[str, Any], rule: Any) -> None:
+    """A rule must compile against the collection (``checkRule``); empty and nil always pass."""
+    if rule is None or rule == "":
+        return
+    if not isinstance(rule, str):
+        raise ValidationError("validation_invalid_rule", "Invalid rule.")
+    from pybase.core.record_field_resolver import RecordFieldResolver  # circular: the resolver reads collections
+    from pybase.tools.search.filter import build_filter
+
+    try:
+        build_filter(rule, RecordFieldResolver(conn, col, None, True))
+    except Exception as err:
+        raise ValidationError("validation_invalid_rule", f"Invalid rule. Raw error: {err}") from None
+
+
+def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, Any] | None) -> ValidationErrors:
+    """``collectionValidator``: every rule, keyed like its JSON (first failure per key)."""
+    is_new = original is None
+    old = original or new_collection(col["type"], "")
+
+    def check_id() -> None:
+        required(col["id"])
+        if is_new:
+            length(col["id"], 1, 100)
+            if not _NAME_CHARS.match(col["id"]):
+                raise ValidationError("validation_match_invalid", "must be in a valid format")
+            if conn.execute("SELECT 1 FROM `_collections` WHERE `id` = ?", (col["id"],)).fetchone():
+                raise ValidationError("validation_invalid_or_existing_id", "The model id is invalid or already exists.")
+        elif col["id"] != old["id"]:
+            raise ValidationError("validation_values_mismatch", "Values don't match.")
+
+    def check_system() -> None:
+        if not is_new and col["system"] != old["system"]:
+            raise ValidationError("validation_collection_system_flag_change", "System collection state cannot be changed.")
+
+    def check_type() -> None:
+        required(col["type"])
+        if col["type"] not in TYPES:
+            raise ValidationError("validation_in_invalid", "must be a valid value")
+        if not is_new and col["type"] != old["type"]:
+            raise ValidationError("validation_collection_type_change", "Collection type cannot be changed.")
+        if col["type"] == "view":  # shortcut: view collections are a v3 feature
+            raise ValidationError("validation_view_not_supported", "View collections are not supported yet.")
+
+    def check_name() -> None:
+        name = col["name"]
+        required(name)
+        length(name, 1, 255)
+        if "_via_" in name.lower():
+            raise ValidationError("validation_found_via", 'The value cannot contain "_via_".')
+        if not _NAME_CHARS.match(name):
+            raise ValidationError("validation_match_invalid", "must be in a valid format")
+        if not is_new and old["system"] and name != old["name"]:
+            raise ValidationError("validation_collection_system_name_change", "System collection name cannot be changed.")
+        if conn.execute("SELECT 1 FROM `_collections` WHERE LOWER(`name`) = LOWER(?) AND `id` != ?", (name, old["id"])).fetchone():
+            raise ValidationError("validation_collection_name_exists", "Collection name must be unique (case insensitive).")
+        if conn.execute("SELECT 1 FROM `_collections` WHERE `id` = ? AND `id` != ?", (name, old["id"])).fetchone():
+            raise ValidationError("validation_collection_name_id_duplicate", "The name must not match an existing collection id.")
+        if (is_new or name.lower() != old["name"].lower()) and has_table(conn, name):
+            raise ValidationError("validation_collection_name_invalid", "The name shouldn't match with an existing internal table.")
+
+    def check_fields() -> None:
+        fields = col["fields"]
+        seen_ids, seen_names = set(), set()
+        for i, f in enumerate(fields):
+            if f["id"] in seen_ids:
+                raise ValidationErrors({str(i): ValidationErrors({"id": ValidationError(
+                    "validation_duplicated_field_id", f"Duplicated or invalid field id {json.dumps(f['id'])}"
+                )})})  # fmt: skip
+            if f["name"].lower() in seen_names:
+                raise ValidationErrors({str(i): ValidationErrors({"name": ValidationError(
+                    "validation_duplicated_field_name", "Duplicated or invalid field name {{.fieldName}}", {"fieldName": f["name"]}
+                )})})  # fmt: skip
+            seen_ids.add(f["id"])
+            seen_names.add(f["name"].lower())
+        required(fields)
+        pk = _get(col, "id", "text")
+        if pk is None or not pk.get("primaryKey"):
+            raise ValidationError("validation_missing_primary_key", 'Missing or invalid "id" PK field.')
+        if col["type"] == "auth":
+            for name, type, hidden in [
+                ("password", "password", True), ("tokenKey", "text", True), ("email", "email", False),
+                ("emailVisibility", "bool", False), ("verified", "bool", False),
+            ]:  # fmt: skip
+                f = _get(col, name, type)
+                if f is None:
+                    raise ValidationError(f"validation_missing_{name}_field", f'System "{name}" field is required.')
+                if not f.get("system") or (hidden and not f.get("hidden")):
+                    code, msg = (
+                        ("validation_must_be_system_and_hidden", 'The field must be marked as "System" and "Hidden".')
+                        if hidden
+                        else ("validation_must_be_system", 'The field must be marked as "System".')
+                    )
+                    raise ValidationErrors({name: ValidationError(code, msg)})
+        by_id = {f["id"]: f for f in fields}
+        if not is_new:
+            for o in old["fields"]:
+                if o.get("system") and (o["id"] not in by_id or by_id[o["id"]]["name"] != o["name"]):
+                    raise ValidationError("validation_system_field_change", "System fields cannot be deleted or renamed.")
+        old_by_id = {o["id"]: o for o in old["fields"]}
+        for i, f in enumerate(fields):
+            if f["id"] in old_by_id and old_by_id[f["id"]]["type"] != f["type"]:
+                raise ValidationErrors({str(i): ValidationError("validation_field_type_change", "Field type cannot be changed.")})
+        if col["type"] == "auth":
+            for i, f in enumerate(fields):
+                if f["name"] in ("passwordConfirm", "oldPassword"):
+                    raise ValidationErrors({str(i): ValidationErrors({"name": ValidationError(
+                        "validation_reserved_field_name", "The field name is reserved and cannot be used."
+                    )})})  # fmt: skip
+        errs = {}
+        for i, f in enumerate(fields):
+            e = validate_settings(f, col, original, lambda x: find(conn, x))
+            if e:
+                errs[str(i)] = e
+        if errs:
+            raise ValidationErrors(errs)
+
+    def check_rule(key: str) -> Any:
+        def check() -> None:
+            if col["type"] == "view" and key in ("createRule", "updateRule", "deleteRule") and col[key] is not None:
+                raise ValidationError("validation_nil", "must be blank")
+            _check_rule(conn, col, col[key])
+            if not is_new and old["system"] and col[key] != old[key]:
+                raise ValidationError("validation_collection_system_rule_change", "System collection API rule cannot be changed.")
+
+        return check
+
+    def check_indexes() -> None:
+        names, definitions = set(), set()
+        for i, sql in enumerate(col["indexes"]):
+            idx = parse_index(sql)
+            idx.table_name = "validator"
+            if not idx.is_valid():
+                raise ValidationErrors({str(i): ValidationError("validation_invalid_index_expression", "Invalid CREATE INDEX expression.")})
+            name = idx.index_name.lower()
+            if name in names:
+                raise ValidationErrors({str(i): ValidationError("validation_duplicated_index_name", "The index name already exists.")})
+            names.add(name)
+            row = conn.execute("SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND LOWER(name) = ?", (name,)).fetchone()
+            if row and row[0].lower() not in (old["name"].lower(), col["name"].lower()):
+                raise ValidationErrors({str(i): ValidationError(
+                    "validation_existing_index_name", "The index name is already used in {{.usedTableName}} collection.",
+                    {"usedTableName": row[0]},
+                )})  # fmt: skip
+            idx.schema_name = idx.index_name = "validator"
+            definition = idx.build()
+            if definition in definitions:
+                raise ValidationErrors({str(i): ValidationError("validation_duplicated_index_definition", "The index definition already exists.")})
+            definitions.add(definition)
+        if col["type"] == "auth":
+            for name in ("tokenKey", "email"):
+                if not find_single_column_unique_index(col["indexes"], name):
+                    raise ValidationError(
+                        "validation_missing_required_unique_index",
+                        'Missing required unique index for field "{{.fieldName}}".',
+                        {"fieldName": name},
+                    )
+
+    rules = {
+        "id": check_id,
+        "system": check_system,
+        "type": check_type,
+        "name": check_name,
+        "fields": check_fields,
+        **{key: check_rule(key) for key in _RULES},
+        "indexes": check_indexes,
+    }
+    if col["type"] == "auth":
+        opts = col["options"]
+
+        def manage_rule() -> None:
+            if opts.get("manageRule") == "":
+                raise ValidationError("validation_nil_or_not_empty_required", "cannot be blank")
+            _check_rule(conn, col, opts.get("manageRule"))
+
+        def password_auth() -> None:
+            for name in opts["passwordAuth"].get("identityFields") or []:
+                if not any(f["name"] == name for f in col["fields"]):
+                    err = ValidationError("validation_missing_field", f"Invalid or missing field {name}.")
+                elif not find_single_column_unique_index(col["indexes"], name):
+                    err = ValidationError("validation_missing_unique_constraint", f"The field {name} doesn't have a UNIQUE constraint.")
+                else:
+                    continue
+                raise ValidationErrors({"identityFields": err})
+
+        def template(key: str) -> Any:
+            def check() -> None:
+                t = opts.get(key) or {}
+                errs = collect({"subject": lambda: required(t.get("subject")), "body": lambda: required(t.get("body"))})
+                if errs:
+                    raise errs
+
+            return check
+
+        # shortcut: nested option configs (token durations, mfa, otp, oauth2) aren't validated yet
+        rules |= {
+            "authRule": lambda: _check_rule(conn, col, opts.get("authRule")),
+            "manageRule": manage_rule,
+            "passwordAuth": password_auth,
+            **{k: template(k) for k in ("verificationTemplate", "resetPasswordTemplate", "confirmEmailChangeTemplate")},
+        }
+    return collect(rules)
+
+
+def save(conn: sqlite3.Connection, col: dict[str, Any], *, auto_id: bool = False) -> None:
+    """Validate and persist a collection, then sync its record table. Runs in the caller's transaction.
+
+    A collection with an empty ``created`` is new (``IsNew``); otherwise the stored
+    row with the same id is updated. ``auto_id`` means the id came from the scaffold, so it's
+    recomputed from the final type and name. Raises ``ValidationErrors`` when it's invalid.
+    """
+    original = None
+    if col["created"]:
+        row = conn.execute("SELECT * FROM `_collections` WHERE `id` = ?", (col["id"],)).fetchone()
+        if row is None:
+            raise LookupError(f"collection {col['id']!r} doesn't exist")
+        original = from_row(row)
+    _prepare(conn, col, original, auto_id)
+    errors = validate(conn, col, original)
+    if errors:
+        raise errors
+    if original and col["type"] == "auth" and col["options"].get("authRule") != original["options"].get("authRule"):
+        col["options"]["authToken"]["secret"] = random_string(50)
+    row = col | {k: json.dumps(col[k], separators=(",", ":")) for k in ("fields", "indexes", "options")}
+    names = list(row)
+    if original is None:
+        conn.execute(
+            f"INSERT INTO `_collections` ({', '.join(f'`{k}`' for k in names)}) VALUES ({', '.join('?' * len(names))})",
+            [row[k] for k in names],
+        )
+    else:
+        sets = ", ".join(f"`{k}` = ?" for k in names)
+        conn.execute(f"UPDATE `_collections` SET {sets} WHERE `id` = ?", [row[k] for k in names] + [original["id"]])
+    sync_table(conn, col, original)
+
+
+# --- record table sync ---------------------------------------------------------------------
+
+
+def _create_indexes(conn: sqlite3.Connection, col: dict[str, Any]) -> None:
+    errs = {}
+    for i, sql in enumerate(col["indexes"]):
+        idx = parse_index(sql)
+        idx.table_name = col["name"]
+        if not idx.is_valid():
+            errs[str(i)] = ValidationError("validation_invalid_index_expression", "Invalid CREATE INDEX expression.")
+            continue
+        try:
+            conn.execute(idx.build())
+        except sqlite3.Error as e:
+            errs[str(i)] = ValidationError("validation_invalid_index_expression", f"Failed to create index {idx.index_name} - {e}.")
+    if errs:
+        raise ValidationErrors({"indexes": ValidationErrors(errs)})
+
+
+def sync_table(conn: sqlite3.Connection, new: dict[str, Any], old: dict[str, Any] | None) -> None:
+    """``SyncRecordTableSchema``: create the record table, or alter it to match ``new``."""
+    if new["type"] == "view":
+        return
+    if old is None or not has_table(conn, old["name"]):
+        cols = ", ".join(f"`{f['name']}` {column_type(f)}" for f in sorted(new["fields"], key=lambda f: f["name"]))
+        conn.execute(f"CREATE TABLE `{new['name']}` ({cols})")
+        _create_indexes(conn, new)
+        return
+
+    table = new["name"]
+    renamed = old["name"].lower() != table.lower()  # like strings.EqualFold: case-only renames keep the table
+    dumps = lambda v: json.dumps(v, sort_keys=True)  # noqa: E731
+    indexes_changed = renamed or dumps(old["fields"]) != dumps(new["fields"]) or old["indexes"] != new["indexes"]
+    if indexes_changed:
+        for sql in old["indexes"]:
+            name = parse_index(sql).index_name
+            if not name:
+                raise ValueError(f"failed to drop index - missing index name: {sql}")
+            conn.execute(f"DROP INDEX IF EXISTS `{name}`")
+    if renamed:
+        conn.execute(f"ALTER TABLE `{old['name']}` RENAME TO `{table}`")
+
+    new_ids = {f["id"] for f in new["fields"]}
+    for f in old["fields"]:
+        if f["id"] not in new_ids:
+            conn.execute(f"ALTER TABLE `{table}` DROP COLUMN `{f['name']}`")
+
+    old_by_id = {f["id"]: f for f in old["fields"]}
+    pending = []
+    for f in new["fields"]:
+        o = old_by_id.get(f["id"])
+        tmp = f["name"] + random_string(5)
+        if o is None:
+            conn.execute(f"ALTER TABLE `{table}` ADD `{tmp}` {column_type(f)}")
+        elif o["name"] != f["name"]:
+            conn.execute(f"ALTER TABLE `{table}` RENAME COLUMN `{o['name']}` TO `{tmp}`")
+        else:
+            continue
+        pending.append((tmp, f["name"]))
+    for tmp, name in pending:
+        conn.execute(f"ALTER TABLE `{table}` RENAME COLUMN `{tmp}` TO `{name}`")
+
+    for f in new["fields"]:
+        o = old_by_id.get(f["id"])
+        if is_multiple(f) == (is_multiple(o) if o else False):
+            continue
+        # shortcut: views should be dropped and recreated around this; there are no views until v3
+        tmp = "_" + f["name"] + random_string(5)
+        conn.execute(f"ALTER TABLE `{table}` RENAME COLUMN `{f['name']}` TO `{tmp}`")
+        conn.execute(f"ALTER TABLE `{table}` ADD `{f['name']}` {column_type(f)}")
+        if is_multiple(f):
+            expr = (
+                f"CASE WHEN COALESCE(`{tmp}`, '') = '' THEN '[]' ELSE (CASE WHEN json_valid(`{tmp}`) AND "
+                f"json_type(`{tmp}`) == 'array' THEN `{tmp}` ELSE json_array(`{tmp}`) END) END"
+            )
+        else:
+            expr = (
+                f"CASE WHEN COALESCE(`{tmp}`, '[]') = '[]' THEN '' ELSE (CASE WHEN json_valid(`{tmp}`) AND "
+                f"json_type(`{tmp}`) == 'array' THEN COALESCE(json_extract(`{tmp}`, '$[#-1]'), '') ELSE `{tmp}` END) END"
+            )
+        conn.execute(f"UPDATE `{table}` SET `{f['name']}` = ({expr})")
+        conn.execute(f"ALTER TABLE `{table}` DROP COLUMN `{tmp}`")
+
+    if indexes_changed:
+        _create_indexes(conn, new)
+    conn.execute("PRAGMA optimize")
+
+
+# --- delete ----------------------------------------------------------------------------------
+
+
+def delete(conn: sqlite3.Connection, col: dict[str, Any]) -> None:
+    """Delete a collection and drop its table. Refuses system and referenced collections."""
+    if col["system"]:
+        raise ValueError(f"[{col['name']}] system collections cannot be deleted")
+    refs = references(conn, col)
+    if refs:
+        raise ValueError(f"[{col['name']}] failed to delete due to existing relation references: {', '.join(refs)}")
+    conn.execute(f"DROP {'VIEW' if col['type'] == 'view' else 'TABLE'} IF EXISTS `{col['name']}`")
+    conn.execute("DELETE FROM `_collections` WHERE `id` = ?", (col["id"],))
+

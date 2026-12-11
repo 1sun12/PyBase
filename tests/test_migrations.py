@@ -1,0 +1,116 @@
+"""System migrations compared with the reference pb_data in tests/fixtures."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from pybase.core import migrations
+from pybase.core.db import DB
+from pybase.migrations import SYSTEM, run_system
+
+FIXTURE = Path(__file__).parent / "fixtures" / "pb_data_v0406" / "data.db"
+
+
+@pytest.fixture
+def fresh(tmp_path):
+    db = DB(tmp_path / "data.db")
+    run_system(db)
+    yield db
+    db.close()
+
+
+@pytest.fixture
+def reference(tmp_path):
+    path = tmp_path / "pb" / "data.db"
+    path.parent.mkdir()
+    shutil.copy(FIXTURE, path)
+    db = DB(path)
+    yield db
+    db.close()
+
+
+def collections(db):
+    """``_collections`` rows keyed by name, with timestamps and token secrets removed."""
+    out = {}
+    for row in db.reader().execute("SELECT * FROM _collections"):
+        col = dict(row)
+        for key in ("fields", "indexes", "options"):
+            col[key] = json.loads(col[key])
+        del col["created"], col["updated"]
+        for opt in col["options"].values():
+            if isinstance(opt, dict):
+                opt.pop("secret", None)
+        out[col["name"]] = col
+    return out
+
+
+def table_columns(db, table):
+    return [tuple(r) for r in db.reader().execute(f"PRAGMA table_info(`{table}`)")]
+
+
+def test_collections_match_reference(fresh, reference):
+    ours, theirs = collections(fresh), collections(reference)
+    assert list(ours) == list(theirs)
+    for name in theirs:
+        assert ours[name] == theirs[name], name
+
+
+def test_record_tables_match_reference(fresh, reference):
+    for name in ["_params", "_collections", "_migrations", *collections(reference)]:
+        assert table_columns(fresh, name) == table_columns(reference, name), name
+
+
+def test_indexes_match_reference(fresh, reference):
+    q = "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_autoindex%' ORDER BY name"
+    assert fresh.reader().execute(q).fetchall() == reference.reader().execute(q).fetchall()
+
+
+def test_auth_secrets_are_random_and_long(fresh):
+    rows = fresh.reader().execute("SELECT options FROM _collections WHERE type = 'auth'").fetchall()
+    secrets = [opt["secret"] for (raw,) in rows for opt in json.loads(raw).values() if isinstance(opt, dict) and "secret" in opt]
+    assert len(secrets) == 10 and len(set(secrets)) == 10
+    assert all(len(s) == 50 and s.isalnum() for s in secrets)
+
+
+def test_migrations_recorded_like_reference(fresh, reference):
+    q = "SELECT file FROM _migrations ORDER BY file"
+    assert fresh.reader().execute(q).fetchall() == reference.reader().execute(q).fetchall()
+
+
+def test_opening_reference_data_runs_nothing(reference):
+    before = collections(reference)
+    assert run_system(reference) == []
+    assert collections(reference) == before
+    assert reference.reader().execute("SELECT count(*) FROM users").fetchone()[0] == 0  # the fixture holds no accounts
+
+
+def test_rerun_is_a_noop(fresh):
+    assert run_system(fresh) == []
+
+
+def test_older_reference_data_is_refused(reference):
+    with reference.write() as tx:
+        tx.execute("DELETE FROM _migrations WHERE file = '1778828400_normalize_indexes.go'")
+    with pytest.raises(RuntimeError, match="older data format"):
+        run_system(reference)
+
+
+def test_failed_migration_rolls_back_and_is_not_recorded(tmp_path):
+    db = DB(tmp_path / "data.db")
+
+    def broken(tx):
+        tx.execute("CREATE TABLE half (x)")
+        raise ValueError("boom")
+
+    with pytest.raises(ValueError):
+        migrations.run(db, [("1_ok.go", lambda tx: tx.execute("CREATE TABLE ok (x)")), ("2_broken.go", broken)])
+    names = {r[0] for r in db.reader().execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert "ok" in names and "half" not in names
+    assert [r[0] for r in db.reader().execute("SELECT file FROM _migrations")] == ["1_ok.go"]
+    db.close()
+
+
+def test_system_list_matches_reference_names():
+    assert [n for n, _ in SYSTEM] == sorted(n for n, _ in SYSTEM)

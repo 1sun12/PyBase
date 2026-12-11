@@ -1,0 +1,59 @@
+// Drives a running PyBase server with the official JS SDK (pinned in package.json).
+// Usage: node smoke.mjs http://127.0.0.1:PORT   (pytest's tests/test_sdk.py starts the server)
+import assert from "node:assert/strict";
+import Client from "pocketbase";
+
+const pb = new Client(process.argv[2]);
+const notes = pb.collection("notes");
+
+// --- health
+const health = await pb.health.check();
+assert.equal(health.code, 200);
+
+// --- create, view, update
+const created = await notes.create({ title: "first", rank: 1, tags: ["a"] });
+assert.equal(created.title, "first");
+assert.equal(created.collectionName, "notes"); // the SDK's authStore sync relies on these
+assert.ok(created.collectionId.startsWith("pbc_"));
+assert.equal(created.id.length, 15);
+
+const viewed = await notes.getOne(created.id);
+assert.deepEqual(viewed, created);
+
+const updated = await notes.update(created.id, { "rank+": 4, "tags+": "b" });
+assert.equal(updated.rank, 5);
+assert.deepEqual(updated.tags, ["a", "b"]);
+
+// --- lists: filter (with pb.filter escaping), sort, paging, skipTotal
+for (let i = 0; i < 25; i++) await notes.create({ title: `n${i}`, rank: i });
+const page = await notes.getList(2, 10, { filter: pb.filter("rank >= {:min}", { min: 3 }), sort: "-rank" });
+assert.equal(page.page, 2);
+assert.equal(page.perPage, 10);
+assert.equal(page.totalItems, 23); // ranks 3..24 plus "first" (rank 5)
+assert.equal(page.items[0].rank, 14);
+
+const skipped = await notes.getList(1, 5, { skipTotal: true });
+assert.equal(skipped.totalItems, -1);
+assert.equal(skipped.totalPages, -1);
+
+const all = await notes.getFullList({ batch: 7, sort: "rank" }); // loops until a short page
+assert.equal(all.length, 26);
+
+const first = await notes.getFirstListItem(pb.filter("title = {:t}", { t: "n7" }));
+assert.equal(first.rank, 7);
+
+const picked = await notes.getOne(created.id, { fields: "id,title" });
+assert.deepEqual(Object.keys(picked).sort(), ["id", "title"]);
+
+// --- errors the SDK surfaces
+await assert.rejects(notes.getFirstListItem('title = "missing"'), (e) => e.status === 404);
+await assert.rejects(notes.getOne("doesnotexist123"), (e) => e.status === 404);
+await assert.rejects(notes.create({ rank: 1 }), (e) => e.status === 400 && e.response.data.title.code === "validation_required");
+await assert.rejects(pb.collection("locked").getList(), (e) => e.status === 403);
+await assert.rejects(notes.getList(1, 10, { filter: "nope = 1" }), (e) => e.status === 400);
+
+// --- delete
+await notes.delete(created.id);
+await assert.rejects(notes.getOne(created.id), (e) => e.status === 404);
+
+console.log("sdk smoke: ok");

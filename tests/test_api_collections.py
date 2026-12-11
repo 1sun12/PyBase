@@ -1,0 +1,136 @@
+"""HTTP tests for the app skeleton and the collections API, checked against the expected responses."""
+
+import pytest
+
+
+def test_health(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.text == '{"message":"API is healthy.","code":200,"data":{}}'
+
+
+def test_security_headers_and_cors(client):
+    r = client.get("/api/health", headers={"Origin": "http://example.com"})
+    assert r.headers["access-control-allow-origin"] == "*"
+    assert r.headers["x-frame-options"] == "SAMEORIGIN"
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-xss-protection"] == "1; mode=block"
+    assert r.headers["cross-origin-opener-policy"] == "same-origin"
+
+
+def test_cors_preflight(client):
+    r = client.options(
+        "/api/collections",
+        headers={"Origin": "http://x.com", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization"},
+    )
+    assert r.status_code == 204
+    assert r.headers["access-control-allow-methods"] == "GET,HEAD,PUT,PATCH,POST,DELETE"
+    assert r.headers["access-control-allow-headers"] == "authorization"
+
+
+def test_unknown_route_and_method_are_404(client):
+    expected = {"data": {}, "message": "The requested resource wasn't found.", "status": 404}
+    assert client.get("/api/nope").json() == expected
+    r = client.put("/api/health")
+    assert (r.status_code, r.json()) == (404, expected)
+
+
+def test_body_limit(client, su):
+    r = client.post("/api/collections", headers=su | {"Content-Length": str(33 << 20)}, content=b"{}")
+    assert r.status_code == 413
+    assert r.json() == {"data": {}, "message": "Request entity too large.", "status": 413}
+
+
+@pytest.mark.parametrize(
+    "method, path",
+    [
+        ("GET", "/api/collections"),
+        ("POST", "/api/collections"),
+        ("GET", "/api/collections/users"),
+        ("PATCH", "/api/collections/users"),
+        ("DELETE", "/api/collections/users"),
+        ("DELETE", "/api/collections/users/truncate"),
+        ("GET", "/api/collections/meta/scaffolds"),
+    ],
+)
+def test_superuser_guard(client, method, path):
+    r = client.request(method, path)
+    assert (r.status_code, r.json()["message"]) == (401, "The request requires valid record authorization token.")
+    r = client.request(method, path, headers={"Authorization": "user"})
+    assert (r.status_code, r.json()["message"]) == (403, "The authorized record is not allowed to perform this action.")
+    assert r.json()["data"] == {}
+
+
+def test_list_and_view(client, su):
+    r = client.get("/api/collections", headers=su, params={"perPage": 2, "sort": "-name"})
+    body = r.json()
+    assert list(body) == ["items", "page", "perPage", "totalItems", "totalPages"]
+    assert (body["page"], body["perPage"], body["totalItems"], body["totalPages"]) == (1, 2, 6, 3)
+    assert [c["name"] for c in body["items"]] == ["users", "_superusers"]
+    body = client.get("/api/collections", headers=su, params={"skipTotal": 1, "perPage": 5000}).json()
+    assert (body["perPage"], body["totalItems"], body["totalPages"]) == (1000, -1, -1)
+    assert client.get("/api/collections", headers=su, params={"sort": "fields"}).status_code == 400
+    assert client.get("/api/collections", headers=su, params={"page": "x"}).status_code == 400
+
+    users = client.get("/api/collections/users", headers=su).json()
+    assert users["id"] == "_pb_users_auth_" and "secret" not in users["authToken"]
+    assert client.get("/api/collections/_pb_users_auth_", headers=su).json()["name"] == "users"
+    assert client.get("/api/collections/missing", headers=su).status_code == 404
+
+
+def test_create_update_delete(client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "posts", "fields": [{"type": "text", "name": "title"}]})
+    assert r.status_code == 200
+    posts = r.json()
+    assert posts["id"].startswith("pbc_") and [f["name"] for f in posts["fields"]] == ["id", "title"]
+
+    r = client.patch("/api/collections/posts", headers=su, json={"listRule": "", "name": "articles"})
+    assert (r.status_code, r.json()["listRule"], r.json()["name"]) == (200, "", "articles")
+
+    assert client.delete("/api/collections/articles/truncate", headers=su).status_code == 204
+    assert client.delete("/api/collections/articles", headers=su).status_code == 204
+    assert client.get("/api/collections/articles", headers=su).status_code == 404
+
+
+def test_create_validation_error_shape(client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "users"})
+    assert r.status_code == 400
+    assert r.json() == {
+        "data": {"name": {"code": "validation_collection_name_exists", "message": "Collection name must be unique (case insensitive)."}},
+        "message": "Failed to create collection.",
+        "status": 400,
+    }
+
+
+def test_bad_bodies(client, su):
+    r = client.post("/api/collections", headers=su, content=b"{nope", )
+    assert r.json()["message"] == "Failed to load the collection type data due to invalid formatting."
+    r = client.post("/api/collections", headers=su, json={"name": "x", "fields": "nope"})
+    assert r.json()["message"] == "Failed to load the submitted data due to invalid formatting."
+    r = client.patch("/api/collections/users", headers=su, json={"listRule": 5})
+    assert r.json()["message"] == "Failed to load the submitted data due to invalid formatting."
+
+
+def test_delete_errors(client, su):
+    assert client.delete("/api/collections/_superusers", headers=su).json()["message"] == "Failed to delete collection."
+    client.post("/api/collections", headers=su, json={"name": "a"})
+    a = client.get("/api/collections/a", headers=su).json()
+    client.post("/api/collections", headers=su, json={"name": "b", "fields": [{"type": "relation", "name": "r", "collectionId": a["id"]}]})
+    r = client.delete("/api/collections/a", headers=su)
+    assert r.json()["message"] == "Failed to delete collection probably due to existing reference in b."
+
+
+def test_scaffolds(client, su):
+    body = client.get("/api/collections/meta/scaffolds", headers=su).json()
+    assert list(body) == ["auth", "base", "view"]
+    assert body["base"]["id"] == "" and body["base"]["name"] == ""
+    assert [f["id"] for f in body["base"]["fields"]] == ["text3208210256"]
+    assert body["view"]["fields"] == [] and body["view"]["viewQuery"] == ""
+    assert len(body["auth"]["indexes"]) == 2 and "ON ``" in body["auth"]["indexes"][0]
+
+
+def test_list_filter(client, su):
+    body = client.get("/api/collections", headers=su, params={"filter": "system = false && name ~ 'user'"}).json()
+    assert [c["name"] for c in body["items"]] == ["users"]
+    assert client.get("/api/collections", headers=su, params={"filter": "fields ~ 'x'"}).status_code == 400  # not filterable
+    assert client.get("/api/collections", headers=su, params={"filter": "name ="}).status_code == 400

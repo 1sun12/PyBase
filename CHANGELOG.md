@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
+
+## 0.1.2 (M5)
+
+- Records:
+  - The Record model, with field modifiers (`views+`, `tags+`, `+tags`, `tags-`).
+  - The save and delete pipeline with every record hook, in a fixed order. Success hooks wait for the outer transaction to commit.
+  - Relation cascades on delete.
+- The record API: list, view, create, update and delete under `/api/collections/{collection}/records`.
+  - Rule semantics: 403 when a rule is nil, 404 when a view, update or delete rule doesn't match, 400 when the create rule fails.
+  - Hidden fields are kept from non-superusers, and auth records get the password confirmation checks.
+  - `?fields=` picks which keys a response contains, including `:excerpt`.
+- `app.records("posts")` runs the same pipeline from Python, and `@app.on_record_create("posts")`-style decorators bind hooks.
+- The official JS SDK (0.29.0) now runs against PyBase in the test suite.
+- New runtime dependency: `bcrypt`. It also reads `$2a$` password hashes written by Go servers.
+
+## 0.1.1
+
+- Version renumbered from 0.0.4 at the maintainer's request. No code changes.
+
+## 0.0.4 (M4)
+
+- The filter language: a port of the fexpr parser that passes its upstream tests, and the filter-to-SQL rules. That includes the `?` any-match operators, NULL and empty string treated as equal, LIKE escaping, the `@now`-style macros, and `strftime` and `geoDistance`. Every value is a bound parameter.
+- Sorting (including `@random` and `@rowid`) and pagination with the standard limits.
+- The record field resolver for filters and API rules:
+  - relation paths (`author.name`), multi relations with all-match and any-match semantics, and back relations (`comments_via_post`);
+  - `:each`, `:length`, `:lower`, `:isset` and `:changed`;
+  - `@request.auth`, `@request.body`, `@request.query` and `@request.headers`;
+  - `@collection` joins, with the list rules of joined collections applied.
+- Collection API rules are checked when a collection is saved. `GET /api/collections` now supports `filter`.
+
+## 0.0.3 (M3)
+
+- All 14 field types, with the API's validation error codes and messages.
+- Collections: create, update and delete, with the full validation rules and record table sync (added, dropped and renamed columns, single and multiple value changes, indexes).
+- The HTTP layer on Starlette: the API error format, CORS, security headers, a 32 MiB body limit and `GET /api/health`.
+- The collections API (`/api/collections`): list (sort and pagination; filter comes in 0.0.4), view, create, update, delete, truncate and `meta/scaffolds`. Superuser login arrives in 0.0.6.
+- New runtime dependencies: `starlette` and `uvicorn`.
+
+## 0.0.2 (M2)
+
+- `pybase.core.db`: SQLite with the standard pragmas, one locked writer and a reader per thread. Requires SQLite 3.38 or newer.
+- System migrations that write the v0.40.6 `data.db` schema: `_params`, `_collections`, `_migrations`, `_superusers`, `users`, `_mfas`, `_otps`, `_externalAuths` and `_authOrigins`.
+- PyBase opens an existing v0.40.6 `pb_data` without migrating it. Data in an older format is refused with a message to upgrade it first.
+
+## 0.0.1 (M0 + M1)
+
+- Project scaffold, packaging and CI.
+- `pybase.tools.hook`: the hook engine (priority ordering, `e.next()` chains, tag filtering).

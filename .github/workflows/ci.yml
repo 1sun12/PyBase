@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+      - run: npm ci --ignore-scripts --prefix tests/sdk  # the JS SDK for tests/test_sdk.py
+      - run: uv run --frozen pytest -q
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv build
+      - name: sdist must not ship reference/, docs/ or tests/
+        run: "! tar tzf dist/*.tar.gz | grep -E '/(reference|docs|tests)/'"
+      - run: uv run --isolated --no-project --with dist/*.whl pybase --version

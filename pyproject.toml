@@ -1,0 +1,53 @@
+[project]
+name = "pybase-server"
+version = "0.1.2"
+description = "A backend you extend in Python: REST API, auth, realtime and hooks."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES"]
+authors = [{ name = "1sun12" }]
+requires-python = ">=3.12"
+dependencies = [
+    "bcrypt>=5.1.0",
+    "starlette>=1.10.0",
+    "uvicorn>=0.56.0",
+]
+keywords = ["backend", "sqlite", "realtime", "rest-api", "baas"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Framework :: AsyncIO",
+    "Topic :: Database",
+    "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/1sun12/PyBase"
+Repository = "https://github.com/1sun12/PyBase"
+Issues = "https://github.com/1sun12/PyBase/issues"
+Changelog = "https://github.com/1sun12/PyBase/blob/main/CHANGELOG.md"
+
+[project.scripts]
+pybase = "pybase.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.16,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "pybase"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

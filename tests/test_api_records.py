@@ -1,0 +1,133 @@
+"""HTTP tests for /api/collections/{c}/records with the API rule semantics."""
+
+import secrets
+
+import pytest
+
+PASSWORD = secrets.token_hex(8)  # random per run: the repo holds no credentials
+
+USER = {"Authorization": "user"}  # stub auth: users record "user00000000001" until M6
+
+
+@pytest.fixture
+def posts(client, su, app):
+    client.post("/api/collections", headers=su, json={
+        "name": "posts",
+        "listRule": "public = true || owner = @request.auth.id",
+        "viewRule": "public = true || owner = @request.auth.id",
+        "createRule": "@request.auth.id != '' && owner = @request.auth.id",
+        "updateRule": "owner = @request.auth.id",
+        "deleteRule": None,
+        "fields": [
+            {"type": "text", "name": "title", "required": True},
+            {"type": "bool", "name": "public"},
+            {"type": "text", "name": "owner"},
+            {"type": "text", "name": "secret", "hidden": True},
+            {"type": "editor", "name": "body"},
+        ],
+    })  # fmt: skip
+    app.records("users").create({"id": "user00000000001", "email": "u1@x.co", "password": PASSWORD})
+    a = app.records("posts").create({"title": "A", "public": True, "owner": "u2", "secret": "s"})
+    b = app.records("posts").create({"title": "B", "public": False, "owner": "user00000000001"})
+    c = app.records("posts").create({"title": "C", "public": False, "owner": "u2"})
+    return {"a": a.id, "b": b.id, "c": c.id}
+
+
+def titles(r):
+    return sorted(i["title"] for i in r.json()["items"])
+
+
+def test_list_applies_rule(client, su, posts):
+    url = "/api/collections/posts/records"
+    assert titles(client.get(url)) == ["A"]
+    assert titles(client.get(url, headers=USER)) == ["A", "B"]
+    assert titles(client.get(url, headers=su)) == ["A", "B", "C"]
+    body = client.get(url, params={"filter": "title != 'A'", "sort": "-title"}, headers=su).json()
+    assert [i["title"] for i in body["items"]] == ["C", "B"] and body["totalItems"] == 2
+    assert client.get(url, params={"filter": "@request.auth.id != ''"}).status_code == 403
+    assert client.get(url, params={"filter": "nope = 1"}).status_code == 400
+
+
+def test_hidden_fields(client, su, posts):
+    url = f"/api/collections/posts/records/{posts['a']}"
+    assert "secret" not in client.get(url).json()
+    assert client.get(url, headers=su).json()["secret"] == "s"
+    assert client.get("/api/collections/posts/records", params={"filter": "secret = 's'"}).status_code == 400
+
+
+def test_view_rule_miss_is_404(client, posts):
+    assert client.get(f"/api/collections/posts/records/{posts['a']}").status_code == 200
+    r = client.get(f"/api/collections/posts/records/{posts['c']}")
+    assert (r.status_code, r.json()["message"]) == (404, "The requested resource wasn't found.")
+    assert client.get("/api/collections/nope/records").json()["message"] == "Missing collection context."
+
+
+def test_record_json_shape(client, posts):
+    rec = client.get(f"/api/collections/posts/records/{posts['a']}").json()
+    assert rec["collectionName"] == "posts" and rec["collectionId"].startswith("pbc_")
+    assert list(rec) == sorted(rec) and "expand" not in rec
+    picked = client.get(f"/api/collections/posts/records/{posts['a']}", params={"fields": "id,title"}).json()
+    assert picked == {"id": posts["a"], "title": "A"}
+
+
+def test_create_rule(client, su, posts):
+    url = "/api/collections/posts/records"
+    r = client.post(url, json={"title": "X", "owner": "user00000000001"})
+    assert (r.status_code, r.json()["message"]) == (400, "Failed to create record.")  # guest fails the rule
+    r = client.post(url, headers=USER, json={"title": "X", "owner": "someone-else"})
+    assert r.status_code == 400
+    r = client.post(url, headers=USER, json={"title": "X", "owner": "user00000000001", "secret": "ignored"})
+    assert r.status_code == 200 and r.json()["title"] == "X"
+    assert client.get(f"{url}/{r.json()['id']}", headers=su).json()["secret"] == ""  # hidden fields are dropped
+    r = client.post(url, headers=USER, json={"owner": "user00000000001"})
+    assert r.json()["data"]["title"]["code"] == "validation_required"
+
+
+def test_update_rule(client, posts):
+    url = "/api/collections/posts/records"
+    assert client.patch(f"{url}/{posts['a']}", headers=USER, json={"title": "no"}).status_code == 404
+    r = client.patch(f"{url}/{posts['b']}", headers=USER, json={"title": "B2"})
+    assert (r.status_code, r.json()["title"]) == (200, "B2")
+    r = client.patch(f"{url}/{posts['b']}", headers=USER, json={"title": ""})
+    assert (r.status_code, r.json()["message"]) == (400, "Failed to update record.")
+
+
+def test_delete_is_superuser_only(client, su, posts):
+    url = f"/api/collections/posts/records/{posts['b']}"
+    r = client.delete(url, headers=USER)
+    assert (r.status_code, r.json()["message"]) == (403, "Only superusers can perform this action.")
+    assert client.delete(url, headers=su).status_code == 204
+    assert client.get(url, headers=su).status_code == 404
+
+
+def test_request_hooks(client, app, posts):
+    @app.on_records_list_request("posts")
+    def only_first(e):
+        e.records = e.records[:1]
+        e.next()
+
+    assert len(client.get("/api/collections/posts/records", headers=USER).json()["items"]) == 1
+
+
+def test_auth_collection_form(client, su, app):
+    url = "/api/collections/users/records"
+    r = client.post(url, json={"email": "n@x.co", "password": PASSWORD})
+    assert r.json()["data"]["passwordConfirm"]["code"] == "validation_required"
+    r = client.post(url, json={"email": "n@x.co", "password": PASSWORD, "passwordConfirm": "nope"})
+    assert r.json()["data"]["passwordConfirm"]["code"] == "validation_values_mismatch"
+    r = client.post(url, json={"email": "n@x.co", "password": PASSWORD, "passwordConfirm": PASSWORD, "verified": True})
+    assert r.json()["data"]["verified"]["code"] == "validation_values_mismatch"  # needs manage access
+    r = client.post(url, json={"email": "n@x.co", "password": PASSWORD, "passwordConfirm": PASSWORD})
+    assert r.status_code == 200
+    created = r.json()
+    assert "email" not in created and "password" not in created  # emailVisibility is off for strangers
+    r = client.get(f"{url}/{created['id']}", headers=su).json()
+    assert r["email"] == "n@x.co"  # superusers see it
+    r = client.post(url, headers=su, json={"email": "v@x.co", "password": PASSWORD, "passwordConfirm": PASSWORD, "verified": True})
+    assert r.json()["verified"] is True
+
+
+def test_modifiers_over_http(client, su):
+    client.post("/api/collections", headers=su, json={"name": "c", "fields": [{"type": "number", "name": "n"}]})
+    rid = client.post("/api/collections/c/records", headers=su, json={"n": 1}).json()["id"]
+    assert client.patch(f"/api/collections/c/records/{rid}", headers=su, json={"n+": 5}).json()["n"] == 6

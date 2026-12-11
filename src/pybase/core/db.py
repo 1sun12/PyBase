@@ -1,0 +1,121 @@
+"""SQLite access.
+
+There is one writer connection behind a lock, and a read connection per thread.
+Writes go through ``DB.write()``, which runs a transaction. Nested ``write()``
+calls on the same thread join the outer transaction.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+__all__ = ["DB", "MIN_SQLITE_VERSION", "connect"]
+
+MIN_SQLITE_VERSION = (3, 38, 0)  # JSON functions and DROP COLUMN
+
+# Same pragmas and order as db_connect.go: busy_timeout must come before WAL.
+PRAGMAS = (
+    "busy_timeout = 10000",
+    "journal_mode = WAL",
+    "journal_size_limit = 200000000",
+    "synchronous = NORMAL",
+    "foreign_keys = ON",
+    "temp_store = MEMORY",
+    "cache_size = -32000",
+)
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    """Open a connection with the standard pragmas. Transactions are explicit (autocommit on)."""
+    if sqlite3.sqlite_version_info < MIN_SQLITE_VERSION:
+        need = ".".join(map(str, MIN_SQLITE_VERSION))
+        raise RuntimeError(f"PyBase needs SQLite >= {need}, but Python is linked against {sqlite3.sqlite_version}.")
+    conn = sqlite3.connect(path, autocommit=True, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)  # defensive mode
+    for pragma in PRAGMAS:
+        conn.execute(f"PRAGMA {pragma}")
+    return conn
+
+
+class DB:
+    """A ``data.db`` handle: one locked writer, one reader per thread."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = str(path)
+        self._writer = connect(self.path)
+        self._lock = threading.RLock()
+        self._depth = 0
+        self._owner: int | None = None
+        self._after: list[tuple[Callable[[], None], Callable[[BaseException], None] | None]] = []
+        self._local = threading.local()
+        self._readers: list[sqlite3.Connection] = []
+        self._readers_lock = threading.Lock()
+
+    def reader(self) -> sqlite3.Connection:
+        """This thread's read connection. Inside ``write()``, use the connection it yields instead."""
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._local.conn = connect(self.path)
+            with self._readers_lock:
+                self._readers.append(conn)
+        return conn
+
+    def conn(self) -> sqlite3.Connection:
+        """The writer if this thread is inside ``write()``, else this thread's reader."""
+        if self._depth and self._owner == threading.get_ident():
+            return self._writer
+        return self.reader()
+
+    def after_commit(self, on_success: Callable[[], None], on_error: Callable[[BaseException], None] | None = None) -> None:
+        """Run ``on_success`` once the outermost transaction commits (``on_error`` if it rolls back).
+
+        Outside a transaction, ``on_success`` runs right away.
+        """
+        if self._depth and self._owner == threading.get_ident():
+            self._after.append((on_success, on_error))
+        else:
+            on_success()
+
+    @contextmanager
+    def write(self) -> Iterator[sqlite3.Connection]:
+        """Run a write transaction. It commits on success and rolls back on any exception."""
+        with self._lock:
+            if self._depth:  # nested call on this thread: join the outer transaction
+                self._depth += 1
+                try:
+                    yield self._writer
+                finally:
+                    self._depth -= 1
+                return
+            # shortcut: no retry loop like db_retry.go, busy_timeout covers lock waits; add one if SQLITE_BUSY shows up
+            self._writer.execute("BEGIN IMMEDIATE")
+            self._depth, self._owner, self._after = 1, threading.get_ident(), []
+            error: BaseException | None = None
+            try:
+                yield self._writer
+            except BaseException as e:
+                error = e
+                self._writer.execute("ROLLBACK")
+                raise
+            else:
+                self._writer.execute("COMMIT")
+            finally:
+                self._depth, self._owner = 0, None
+                callbacks, self._after = self._after, []
+                for on_success, on_error in callbacks:
+                    if error is None:
+                        on_success()
+                    elif on_error is not None:
+                        on_error(error)
+
+    def close(self) -> None:
+        with self._readers_lock:
+            for conn in self._readers:
+                conn.close()
+            self._readers.clear()
+        self._writer.close()

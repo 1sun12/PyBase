@@ -1,0 +1,327 @@
+"""Record persistence: queries, the save and delete pipelines, and their system hooks.
+
+Ports ``core/db.go`` (save/delete), ``record_model.go`` (system record hooks,
+``onRecordValidate``, ``onRecordSaveExecute``, ``cascadeRecordDelete``) and the field
+interceptors. The hook order:
+
+    create:  record_create (system -99: ids) → record_validate (user, then system 99)
+             → record_create_execute (user, then system 99: autodate, auth checks, INSERT)
+             → record_after_create_success, after the outermost transaction commits
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+from pybase.core import collection as C
+from pybase.core.events import RecordErrorEvent, RecordEvent
+from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, to_unique_strings, validate_value
+from pybase.core.record import PasswordValue, Record, random_from_pattern
+from pybase.tools.dbx import SelectQuery
+from pybase.tools.hook import Handler
+from pybase.tools.types import datetime_now
+from pybase.tools.validation import ValidationError, ValidationErrors, required
+
+__all__ = ["delete", "find_by_id", "find_many", "register_system_hooks", "save", "validate"]
+
+SYSTEM_HOOK_ID = "__pbRecordSystemHook__"
+_AUTH_REF_TABLES = ("_mfas", "_otps", "_authOrigins", "_externalAuths")
+_LAST_AUTODATE = "@pbInternal_last_autodate_"
+
+
+class RecordError(ValueError):
+    """A save or delete was refused for a reason that isn't a field validation error."""
+
+
+# --- queries -------------------------------------------------------------------------------
+
+
+def find_by_id(app: Any, collection: dict[str, Any] | str, record_id: str, conn: sqlite3.Connection | None = None) -> Record:
+    """Load one record. Raises ``LookupError`` if it doesn't exist."""
+    col = C.find(conn or app.db.conn(), collection) if isinstance(collection, str) else collection
+    if col is None:
+        raise LookupError("missing collection")
+    conn = conn or app.db.conn()
+    row = conn.execute(f"SELECT * FROM `{col['name']}` WHERE `id` = ? LIMIT 1", (record_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"record {record_id!r} not found")
+    return Record.from_row(col, row)
+
+
+def find_many(app: Any, collection: dict[str, Any], q: SelectQuery, conn: sqlite3.Connection | None = None) -> list[Record]:
+    return [Record.from_row(collection, row) for row in q.all(conn or app.db.conn())]
+
+
+def record_query(collection: dict[str, Any]) -> SelectQuery:
+    name = collection["name"]
+    return SelectQuery(name, select=[f"[[{name}.*]]"])
+
+
+# --- validation ------------------------------------------------------------------------------
+
+
+def _autogenerate(rec: Record) -> None:
+    """Text fields with an autogenerate pattern get a value on create (the id and tokenKey)."""
+    if not rec.is_new:
+        return
+    for f in rec.collection["fields"]:
+        if f["type"] == "text" and f.get("autogeneratePattern") and not rec.get_raw(f["name"]):
+            rec.set_raw(f["name"], random_from_pattern(f["autogeneratePattern"]))
+
+
+def _validate_fields(app: Any, rec: Record) -> ValidationErrors:
+    conn = app.db.conn()
+    errors: dict[str, ValidationError | ValidationErrors] = {}
+    for f in rec.collection["fields"]:
+        name = f["name"]
+        value = rec.get_raw(name)
+        try:
+            if f["type"] == "password":
+                pv = value if isinstance(value, PasswordValue) else PasswordValue(hash=str(value or ""))
+                if f.get("required"):
+                    required(pv.hash)
+                if pv.plain:
+                    validate_value(f | {"required": False}, pv.plain)
+                continue
+            if f["type"] == "text" and f.get("primaryKey"):
+                if not rec.is_new:
+                    if value != rec.last_saved_pk:
+                        raise ValidationError("validation_pk_change", "The record primary key cannot be changed.")
+                    continue
+                if f.get("pattern") != DEFAULT_ID_PATTERN and value:
+                    sql = f"SELECT (1) FROM `{rec.collection['name']}` WHERE `id` = ? COLLATE NOCASE LIMIT 1"
+                    if conn.execute(sql, (value,)).fetchone():
+                        raise ValidationError("validation_pk_invalid", "The record primary key is invalid or already exists.")
+            validate_value(f, value)
+            if f["type"] == "relation":
+                ids = to_unique_strings(value)
+                if ids:
+                    rel = C.find(conn, f.get("collectionId", ""))
+                    if rel is None:
+                        raise ValidationError("validation_missing_rel_collection", "Relation connection is missing or cannot be accessed")
+                    marks = ", ".join("?" * len(ids))
+                    total = conn.execute(f"SELECT count(*) FROM `{rel['name']}` WHERE `id` IN ({marks})", ids).fetchone()[0]
+                    if total != len(ids):
+                        raise ValidationError("validation_missing_rel_records", "Failed to find all relation records with the provided ids")
+        except (ValidationError, ValidationErrors) as e:
+            errors[name] = e
+    return ValidationErrors(errors)
+
+
+def validate(app: Any, rec: Record) -> None:
+    """Fire ``record_validate``; the system handler raises ``ValidationErrors`` for bad fields."""
+    app.hooks.record_validate.trigger(RecordEvent(app, rec, "validate"))
+
+
+# --- save ------------------------------------------------------------------------------------
+
+
+def _unique_error(err: sqlite3.IntegrityError, rec: Record) -> BaseException:
+    """``NormalizeUniqueIndexError``: a UNIQUE failure becomes ``validation_not_unique`` per field."""
+    message = str(err).lower()
+    if "unique constraint failed" not in message:
+        return err
+    table = rec.collection["name"].lower()
+    errors = {
+        f["name"]: ValidationError("validation_not_unique", "Value must be unique")
+        for f in rec.collection["fields"]
+        if f"{table}.{f['name'].lower()}" in message
+    }
+    return ValidationErrors(errors) if errors else err
+
+
+def _write(app: Any, rec: Record, kind: str) -> None:
+    conn = app.db.conn()
+    export = rec.db_export()
+    if not export.get("id"):
+        raise RecordError("empty primary key is not allowed when using the DBExporter interface")
+    table = rec.collection["name"]
+    cols = list(export)
+    try:
+        if kind == "create":
+            marks = ", ".join("?" * len(cols))
+            conn.execute(f"INSERT INTO `{table}` ({', '.join(f'`{c}`' for c in cols)}) VALUES ({marks})", [export[c] for c in cols])
+        else:
+            if export["id"] != rec.last_saved_pk:
+                raise RecordError("primary key change is not allowed")
+            sets = ", ".join(f"`{c}` = ?" for c in cols)
+            conn.execute(f"UPDATE `{table}` SET {sets} WHERE `id` = ?", [export[c] for c in cols] + [rec.last_saved_pk])
+    except sqlite3.IntegrityError as err:
+        raise _unique_error(err, rec) from err
+    rec.mark_as_not_new()
+
+
+def save(app: Any, rec: Record, *, validate_fields: bool = True) -> None:
+    """Create or update a record with the full hook pipeline (``app.Save``)."""
+    kind = "create" if rec.is_new else "update"
+    hooks = app.hooks
+
+    def run(e: RecordEvent) -> None:
+        if validate_fields:
+            validate(app, rec)
+        hooks[f"record_{kind}_execute"].trigger(RecordEvent(app, rec, kind), lambda _: _write(app, rec, kind))
+
+    def on_error(err: BaseException) -> None:
+        if kind == "create":
+            rec.mark_as_new()
+        hooks[f"record_after_{kind}_error"].trigger(RecordErrorEvent(app, rec, kind, err))
+
+    try:
+        with app.db.write():
+            hooks[f"record_{kind}"].trigger(RecordEvent(app, rec, kind), run)
+            app.db.after_commit(lambda: hooks[f"record_after_{kind}_success"].trigger(RecordEvent(app, rec, kind)), on_error)
+    except BaseException as err:
+        on_error(err)
+        raise
+
+
+# --- delete ----------------------------------------------------------------------------------
+
+
+def delete(app: Any, rec: Record) -> None:
+    """Delete a record, cascading to records that reference it (``app.Delete``)."""
+    hooks = app.hooks
+
+    def run(e: RecordEvent) -> None:
+        if not rec.last_saved_pk:
+            raise RecordError("the model can be deleted only if it is existing and has a non-empty primary key")
+        hooks.record_delete_execute.trigger(RecordEvent(app, rec, "delete"), lambda _: _delete_row(app, rec))
+
+    def on_error(err: BaseException) -> None:
+        hooks.record_after_delete_error.trigger(RecordErrorEvent(app, rec, "delete", err))
+
+    try:
+        with app.db.write():
+            hooks.record_delete.trigger(RecordEvent(app, rec, "delete"), run)
+            app.db.after_commit(lambda: hooks.record_after_delete_success.trigger(RecordEvent(app, rec, "delete")), on_error)
+    except BaseException as err:
+        on_error(err)
+        raise
+
+
+def _delete_row(app: Any, rec: Record) -> None:
+    app.db.conn().execute(f"DELETE FROM `{rec.collection['name']}` WHERE `id` = ?", (rec.last_saved_pk,))
+
+
+def _cascade(app: Any, rec: Record) -> None:
+    """``cascadeRecordDelete``: clear or delete the records that reference ``rec``."""
+    conn = app.db.conn()
+    refs = [c for c in C.find_all(conn) if c["type"] != "view"]
+    for col in sorted(refs, key=lambda c: c["name"]):
+        for f in col["fields"]:
+            if f["type"] != "relation" or f.get("collectionId") != rec.collection["id"]:
+                continue
+            table, name = col["name"], f["name"]
+            if is_multiple(f):
+                cond = f"EXISTS (SELECT 1 FROM json_each(`{table}`.`{name}`) je WHERE je.value = ?)"
+            else:
+                cond = f"`{table}`.`{name}` = ?"
+            if col["id"] == rec.collection["id"]:
+                cond += f" AND `{table}`.`id` != ?"
+            args = [rec.id, rec.id] if col["id"] == rec.collection["id"] else [rec.id]
+            ids = [r[0] for r in conn.execute(f"SELECT `{table}`.`id` FROM `{table}` WHERE {cond}", args)]
+            for ref_id in ids:
+                try:
+                    ref = find_by_id(app, col, ref_id, conn)
+                except LookupError:
+                    continue
+                remaining = to_unique_strings(ref.get(name))
+                if rec.id in remaining:
+                    remaining.remove(rec.id)
+                if f.get("cascadeDelete") and not remaining:
+                    delete(app, ref)
+                elif f.get("required") and not remaining:
+                    raise RecordError(
+                        f"the record cannot be deleted because it is part of a required reference in record {ref.id} ({table} collection)"
+                    )
+                else:
+                    ref.set(name, remaining)
+                    save(app, ref, validate_fields=False)
+
+
+# --- system hooks ----------------------------------------------------------------------------
+
+
+def register_system_hooks(app: Any) -> None:
+    """Bind the system record handlers at their priorities."""
+    hooks = app.hooks
+
+    def bind(hook_name: str, priority: int, func: Any) -> None:
+        hooks[hook_name].bind(Handler(func, id=SYSTEM_HOOK_ID, priority=priority))
+
+    def on_create(e: RecordEvent) -> Any:
+        _autogenerate(e.record)
+        return e.next()
+
+    def on_validate(e: RecordEvent) -> Any:
+        _autogenerate(e.record)
+        errors = _validate_fields(app, e.record)
+        if errors:
+            raise errors
+        return e.next()
+
+    def on_execute(e: RecordEvent) -> Any:
+        rec, kind = e.record, e.type
+        for f in rec.collection["fields"]:
+            if f["type"] == "autodate" and f.get("onCreate" if kind == "create" else "onUpdate"):
+                key = _LAST_AUTODATE + f["name"]
+                last = rec.get_raw(key) or rec.original.get(f["name"], "")
+                if rec.get_raw(f["name"]) == last or (kind == "create" and not rec.get_raw(f["name"])):
+                    now = datetime_now()
+                    rec.set_raw(f["name"], now)
+                    rec.set_raw(key, now)
+        col = rec.collection
+        if col["name"] == "_superusers":
+            rec.set_raw("verified", True)
+        if col["type"] == "auth":
+            conn = app.db.conn()
+            if kind == "update":
+                saved = find_by_id(app, col, rec.last_saved_pk, conn)
+                same_key = saved.get_raw("tokenKey") == rec.get_raw("tokenKey")
+                if same_key and (rec.get("password") or saved.get_raw("email") != rec.get_raw("email")):
+                    rec.refresh_token_key()
+            for other in C.find_all(conn):
+                if other["type"] == "auth" and other["id"] != col["id"]:
+                    if conn.execute(f"SELECT 1 FROM `{other['name']}` WHERE `id` = ?", (rec.id,)).fetchone():
+                        raise ValidationErrors({"id": ValidationError("validation_invalid_auth_id", "Invalid or duplicated auth record id.")})
+        return e.next()
+
+    def on_after_success(e: RecordEvent) -> Any:
+        for f in e.record.collection["fields"]:
+            value = e.record.get_raw(f["name"])
+            if f["type"] == "password" and isinstance(value, PasswordValue):
+                value.plain = ""  # the plain password is only kept until the save completes
+        return e.next()
+
+    def on_delete(e: RecordEvent) -> Any:
+        col = e.record.collection
+        if col["type"] == "view":
+            raise RecordError("view records cannot be deleted")
+        if col["name"] == "_superusers":
+            if app.db.conn().execute("SELECT count(*) FROM `_superusers`").fetchone()[0] == 1:
+                from pybase.apis.errors import bad_request
+
+                raise bad_request("You can't delete the only existing superuser")
+        return e.next()
+
+    def on_delete_execute(e: RecordEvent) -> Any:
+        result = e.next()
+        _cascade(app, e.record)
+        if e.record.collection["type"] == "auth":
+            conn = app.db.conn()
+            for table in _AUTH_REF_TABLES:
+                conn.execute(
+                    f"DELETE FROM `{table}` WHERE `collectionRef` = ? AND `recordRef` = ?", (e.record.collection["id"], e.record.id)
+                )
+        return result
+
+    bind("record_create", -99, on_create)
+    bind("record_validate", 99, on_validate)
+    bind("record_create_execute", 99, on_execute)
+    bind("record_update_execute", 99, on_execute)
+    bind("record_after_create_success", -99, on_after_success)
+    bind("record_after_update_success", -99, on_after_success)
+    bind("record_delete", -99, on_delete)
+    bind("record_delete_execute", 99, on_delete_execute)
+

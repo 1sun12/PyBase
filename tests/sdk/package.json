@@ -1,0 +1,9 @@
+{
+  "name": "pybase-sdk-smoke",
+  "private": true,
+  "type": "module",
+  "description": "Runs the official JS SDK against a PyBase server.",
+  "dependencies": {
+    "pocketbase": "0.29.0"
+  }
+}
