@@ -1,6 +1,6 @@
 # PyBase API documentation
 
-This is the reference for the PyBase HTTP API: every endpoint a client can call, what it expects, and what it returns. It applies to PyBase 0.2.0.
+This is the reference for the PyBase HTTP API: every endpoint a client can call, what it expects, and what it returns. It applies to PyBase 0.2.2.
 
 ## Pages
 
@@ -12,6 +12,9 @@ This is the reference for the PyBase HTTP API: every endpoint a client can call,
 | [Filters](Filters.md) | The filter and sort syntax used by queries, API rules and realtime |
 | [Auth](Auth.md) | Password login, token refresh, auth methods, superusers |
 | [Realtime](Realtime.md) | Live record changes over Server-Sent Events |
+| [Files](Files.md) | Uploading, downloading, thumbnails and protected files |
+| [Batch](Batch.md) | Several record changes in one transaction |
+| [Settings](Settings.md) | The app's settings (superusers only) |
 
 ## Endpoint index
 
@@ -35,6 +38,11 @@ This is the reference for the PyBase HTTP API: every endpoint a client can call,
 | POST | `/api/collections/{collection}/auth-refresh` | [Auth](Auth.md#refresh-a-token) |
 | GET | `/api/realtime` | [Realtime](Realtime.md#connect) |
 | POST | `/api/realtime` | [Realtime](Realtime.md#set-subscriptions) |
+| GET | `/api/files/{collection}/{recordId}/{filename}` | [Files](Files.md#download) |
+| POST | `/api/files/token` | [Files](Files.md#protected-files) |
+| POST | `/api/batch` | [Batch](Batch.md#send-a-batch) |
+| GET | `/api/settings` | [Settings](Settings.md#view-the-settings) |
+| PATCH | `/api/settings` | [Settings](Settings.md#update-the-settings) |
 
 `{collection}` is always a collection name or id.
 
@@ -44,4 +52,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-File uploads and downloads, batch requests, email flows (verification, password reset, email change), OTP, MFA, OAuth2, impersonation, view collections, settings, logs, backups and crons. These routes return 404 until they are added.
+Email flows (verification, password reset, email change), OTP, MFA, OAuth2, impersonation, view collections, importing collections, logs, backups and crons. These routes return 404 until they are added.

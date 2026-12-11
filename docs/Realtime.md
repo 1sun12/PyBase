@@ -85,7 +85,7 @@ The event name is the **exact topic string** you subscribed with, options includ
 { "action": "create", "record": { "id": "ra0f8kqh2m1x9vb", "collectionName": "posts", "title": "Hello", "...": "..." } }
 ```
 
-`action` is `create`, `update` or `delete`. Events are only sent after the change is committed to the database, so a change that fails or is rolled back is never announced.
+`action` is `create`, `update` or `delete`. Events are only sent after the change is committed to the database, so a change that fails or is rolled back is never announced. If a record is changed twice at nearly the same moment, the two events can arrive in either order, or both show the newer version.
 
 ## Auth changes
 

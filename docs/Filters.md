@@ -57,11 +57,11 @@ tags ?= "news"     // at least one tag is "news"
 | Identifier | Value |
 |---|---|
 | `@request.auth.*` | The logged-in record, e.g. `@request.auth.id`, `@request.auth.collectionName`, `@request.auth.verified`. Empty for guests: `@request.auth.id != ""` means "logged in". |
-| `@request.body.*` | A value from the submitted body (create and update). |
+| `@request.body.*` | A value from the submitted body (create and update). An uploaded file has `name`, `originalName` and `size`, e.g. `@request.body.avatar.size < 100000`. |
 | `@request.query.*` | A query parameter. |
 | `@request.headers.*` | A request header, name lowercased with `-` replaced by `_`, e.g. `@request.headers.x_token`. |
 | `@request.method` | `GET`, `POST`, ... |
-| `@request.context` | `default` for normal requests, `realtime` for realtime events, `expand` while loading expanded records. |
+| `@request.context` | `default` for normal requests, `realtime` for realtime events, `expand` while loading expanded records, `batch` inside a batch, `protectedFile` when a protected file is downloaded. |
 | `@collection.{name}.*` | A field of **any** record in another collection, e.g. `@collection.members.user ?= @request.auth.id`. Add `:alias` to join the same collection twice. |
 
 In a client's `filter` or `sort`, `@request.*` and `@collection.*` are for superusers only.
