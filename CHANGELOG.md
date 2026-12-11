@@ -2,6 +2,11 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.2.0
+
+- The first complete draft: collections, records, filters and API rules, auth, realtime, expand, multipart bodies, `pybase serve` and Python hooks.
+- A full README with a quickstart, a hooks example and an architecture diagram.
+
 ## 0.1.5 (M8)
 
 - `?expand=` on record lists, views, auth responses and realtime events: single and multiple relations, nested paths (`post.author`) and back relations (`comments_via_post`), up to 6 levels. Each related record must pass its collection's view rule.

@@ -1,15 +1,117 @@
 # PyBase
 
+[![CI](https://github.com/1sun12/PyBase/actions/workflows/ci.yml/badge.svg)](https://github.com/1sun12/PyBase/actions/workflows/ci.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-orange)
+
 **A backend you extend in Python.**
 
-> Status: pre-alpha. The full README arrives with the first release.
+PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and hooks written in Python, from a single command. It implements an existing, widely used backend API (see [Credits](#credits)), so clients written for that API, including its official JavaScript SDK, work against PyBase unchanged.
 
-The goal is that `pip install pybase-server`, then `pybase serve`, gives you:
+> PyBase is pre-alpha (0.2.0). Expect breaking changes before 1.0.
 
-- a REST API generated from collections you define at runtime,
-- auth (`_superusers` and auth collections),
-- realtime subscriptions over SSE,
-- hooks and custom routes written in Python.
+## Features
+
+- **Collections at runtime.** Define collections and their fields through the API. 14 field types, with validation.
+- **REST API.** List, view, create, update and delete records. Filtering, sorting, pagination, `expand` and `fields` are included.
+- **API rules.** Each collection has list, view, create, update and delete rules, written in the same filter language as queries.
+- **Auth.** Password login, token refresh and superusers. Tokens are JWTs that expire when the password changes.
+- **Realtime.** Server-Sent Events push record changes to subscribers, filtered by the same rules.
+- **Python hooks.** Hook into every step of a record's life, and add your own routes.
+
+## Install
+
+PyBase is not on PyPI yet. Install it from source:
+
+```sh
+pip install git+https://github.com/1sun12/PyBase
+```
+
+It needs Python 3.12 or newer.
+
+## Quickstart
+
+Create a superuser, then start the server:
+
+```sh
+pybase superuser upsert EMAIL PASSWORD
+pybase serve
+```
+
+The API is now at `http://127.0.0.1:8090/api/`. Data is kept in `./pb_data`. Change it with `--dir`, and the address with `--http`.
+
+Log in, create a collection and read it back:
+
+```sh
+TOKEN=$(curl -s -X POST http://127.0.0.1:8090/api/collections/_superusers/auth-with-password \
+  -H "Content-Type: application/json" -d '{"identity":"EMAIL","password":"PASSWORD"}' | jq -r .token)
+
+curl -X POST http://127.0.0.1:8090/api/collections -H "Authorization: $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"posts","listRule":"","viewRule":"","fields":[{"type":"text","name":"title","required":true}]}'
+
+curl http://127.0.0.1:8090/api/collections/posts/records
+```
+
+An empty rule (`""`) means anyone may use that operation. A missing rule (`null`) means only superusers may.
+
+## Extend it in Python
+
+Put a `main.py` next to your data. `pybase serve` loads it and uses the `app` it defines:
+
+```python
+from pybase import PyBase
+
+app = PyBase()
+
+
+@app.on_record_create("posts")
+def slugify(e):
+    e.record.set("slug", e.record.get("title").lower().replace(" ", "-"))
+    e.next()  # continue the save; skip it to stop the save, or raise to fail it
+
+
+@app.router.get("/api/hello/{name}")
+def hello(e):
+    return e.json(200, {"hello": e.request.path_params["name"]})
+
+
+if __name__ == "__main__":
+    app.start()  # the same as `pybase serve`
+```
+
+Hooks run in priority order. Code before `e.next()` runs before the action, and code after it runs once the action is done. `app.records("posts")` gives you the same create, update and delete pipeline from Python, hooks and validation included.
+
+## How it works
+
+```mermaid
+flowchart LR
+    client["Client app or JS SDK"] -->|HTTP| router["Router and middleware<br/>auth, CORS, body limit"]
+    client <-->|SSE| realtime["Realtime broker"]
+    router --> api["Record, auth and<br/>collection APIs"]
+    api --> rules["Filters and API rules"]
+    api --> hooks["Your Python hooks"]
+    hooks --> core["Record pipeline"]
+    rules --> db[("SQLite<br/>pb_data/data.db")]
+    core --> db
+    core -->|after commit| realtime
+```
+
+PyBase runs as a single process. SQLite has one writer and a reader per thread, and the realtime broker lives in memory.
+
+## Not supported yet
+
+File uploads, batch requests, email flows (verification, password reset), OTP, MFA and OAuth2, view collections, settings, logs, backups, and an admin dashboard. These are planned for later versions.
+
+## Development
+
+```sh
+uv run pytest                                 # the test suite
+npm ci --ignore-scripts --prefix tests/sdk    # optional: enables the JS SDK test (Node 22.3+)
+```
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Credits
 
