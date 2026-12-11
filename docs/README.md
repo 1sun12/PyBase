@@ -1,6 +1,6 @@
 # PyBase API documentation
 
-This is the reference for the PyBase HTTP API: every endpoint a client can call, what it expects, and what it returns. It applies to PyBase 0.2.4.
+This is the reference for the PyBase HTTP API: every endpoint a client can call, what it expects, and what it returns. It applies to PyBase 0.2.5.
 
 ## Pages
 
@@ -10,7 +10,8 @@ This is the reference for the PyBase HTTP API: every endpoint a client can call,
 | [Collections](Collections.md) | Creating and changing collections and their fields (superusers only) |
 | [Records](Records.md) | Listing, viewing, creating, updating and deleting records; `expand` and `fields` |
 | [Filters](Filters.md) | The filter and sort syntax used by queries, API rules and realtime |
-| [Auth](Auth.md) | Password login, token refresh, auth methods, superusers |
+| [Auth](Auth.md) | Password login, one-time codes, MFA, token refresh, impersonation, superusers |
+| [OAuth2](OAuth2.md) | Log in with Google, GitHub or OpenID Connect |
 | [Email](Email.md) | SMTP setup, email verification, password reset, email change, login alerts |
 | [Realtime](Realtime.md) | Live record changes over Server-Sent Events |
 | [Files](Files.md) | Uploading, downloading, thumbnails and protected files |
@@ -36,7 +37,13 @@ This is the reference for the PyBase HTTP API: every endpoint a client can call,
 | DELETE | `/api/collections/{collection}/records/{id}` | [Records](Records.md#delete-a-record) |
 | GET | `/api/collections/{collection}/auth-methods` | [Auth](Auth.md#auth-methods) |
 | POST | `/api/collections/{collection}/auth-with-password` | [Auth](Auth.md#log-in-with-a-password) |
+| POST | `/api/collections/{collection}/request-otp` | [Auth](Auth.md#one-time-codes) |
+| POST | `/api/collections/{collection}/auth-with-otp` | [Auth](Auth.md#one-time-codes) |
+| POST | `/api/collections/{collection}/auth-with-oauth2` | [OAuth2](OAuth2.md#log-in) |
+| GET, POST | `/api/oauth2-redirect` | [OAuth2](OAuth2.md#redirect-urls) |
+| GET | `/api/collections/meta/oauth2-providers` | [OAuth2](OAuth2.md#providers) |
 | POST | `/api/collections/{collection}/auth-refresh` | [Auth](Auth.md#refresh-a-token) |
+| POST | `/api/collections/{collection}/impersonate/{id}` | [Auth](Auth.md#impersonate) |
 | POST | `/api/collections/{collection}/request-verification` | [Email](Email.md#verify-an-email) |
 | POST | `/api/collections/{collection}/confirm-verification` | [Email](Email.md#verify-an-email) |
 | POST | `/api/collections/{collection}/request-password-reset` | [Email](Email.md#reset-a-password) |
@@ -60,4 +67,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-OTP, MFA, OAuth2, impersonation, view collections, importing collections, logs, backups and crons. These routes return 404 until they are added.
+View collections, importing collections, logs, backups and crons. These routes return 404 until they are added.

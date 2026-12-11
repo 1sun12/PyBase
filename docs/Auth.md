@@ -30,7 +30,7 @@ Which login methods the collection allows. Public.
 }
 ```
 
-The last three keys are kept for older clients. OAuth2, MFA and OTP are not supported yet.
+`oauth2.providers` lists what a client needs to start an [OAuth2 login](OAuth2.md#log-in). The last three keys are kept for older clients.
 
 Errors: 404 `Missing or invalid collection context.` if the collection doesn't exist; 404 `Missing or invalid auth collection context.` if it isn't an auth collection.
 
@@ -79,6 +79,52 @@ The response always includes the record's own email. `expand` and `fields` query
 | 403 `The collection is not configured to allow password authentication.` | `passwordAuth.enabled` is `false`. |
 | 403 `The request doesn't satisfy the collection requirements to authenticate.` | The record doesn't match the collection's `authRule`. In that rule, `@request.context` is `password`. |
 
+If the collection requires [MFA](#mfa), the answer is 401 with an `mfaId` instead.
+
+## One-time codes
+
+Users can log in with a code sent to their email address. Turn it on for the collection with `{"otp": {"enabled": true}}`, and [set up SMTP](Email.md#set-up-smtp).
+
+```http
+POST /api/collections/{collection}/request-otp
+```
+
+```json
+{ "email": "ann@example.com" }
+```
+
+Returns `{"otpId": "..."}`, whether or not the account exists. Then log in with the code:
+
+```http
+POST /api/collections/{collection}/auth-with-otp
+```
+
+```json
+{ "otpId": "...", "password": "12345678" }
+```
+
+Returns the same shape as a password login.
+
+- A code is valid for `otp.duration` seconds (180 by default) and works once. It has `otp.length` digits (8 by default).
+- After 5 attempts, a code is refused with 429, and a new one is needed.
+- A record can have 10 valid codes. After that, requests return the newest one without sending more mail.
+- Logging in with a code proves who owns the address, so the record becomes verified. If it wasn't before, and MFA is off, its old password stops working, because someone else may have set it.
+- A wrong, used or expired code returns 400 `Invalid or expired OTP.`
+
+## MFA
+
+With multi-factor authentication, a login needs two different methods, for example a password and a one-time code. Turn it on with `{"mfa": {"enabled": true}}`. At least two of password, one-time codes and OAuth2 must be enabled.
+
+1. The first login returns **401** with an id instead of a token:
+
+   ```json
+   { "mfaId": "..." }
+   ```
+
+2. Log in with another method, and send that `mfaId` in the body or as a query parameter. The answer is a normal login.
+
+The first step is valid for `mfa.duration` seconds (600 by default) and works once. To require MFA only for some records, set `mfa.rule` to a [filter](Filters.md), such as `role = "admin"`. Records that don't match it log in with one method.
+
 ## Refresh a token
 
 ```http
@@ -92,6 +138,18 @@ Requires a valid token from a record of the same collection. Returns the same sh
 | 401 | No valid token. |
 | 403 `The request requires auth record from {name} collection.` | The token belongs to a different collection (the message names the token's collection). |
 
+## Impersonate
+
+```http
+POST /api/collections/{collection}/impersonate/{id}
+```
+
+```json
+{ "duration": 3600 }
+```
+
+Superusers only. Returns a login for another record, for example to see what that user sees, or to give a script its own access. `duration` is in seconds, and `0` or nothing uses the collection's own. The token can't be refreshed. It stops working when the record's password or email changes.
+
 ## Superusers
 
 Superusers log in like any other record, through `/api/collections/_superusers/auth-with-password`. To create the first one, or reset a password, use the command line on the server:
@@ -101,6 +159,12 @@ pybase superuser upsert EMAIL PASSWORD
 ```
 
 If no superuser exists, `pybase serve` prints this hint when it starts.
+
+For two-step login, turn on one-time codes for `_superusers`. That turns on MFA too, so every superuser then needs a password and a code. If email doesn't work, create a code on the server:
+
+```sh
+pybase superuser otp EMAIL
+```
 
 ## Creating users
 

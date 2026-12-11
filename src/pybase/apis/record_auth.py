@@ -14,15 +14,17 @@ from pybase.apis.errors import bad_request, forbidden, not_found
 from pybase.apis.middlewares import require_auth, token_from_request
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, enrich, request_info
-from pybase.apis.router import RequestEvent, Router, bind_body
+from pybase.apis.router import RequestEvent, Router, bind_body, json_response
 from pybase.core import collection as C
 from pybase.core import mails, records
 from pybase.core.events import RecordAuthRequestEvent, RecordAuthWithPasswordRequestEvent, RecordRequestEvent
 from pybase.core.fields import _EMAIL
+from pybase.core.otps import create_mfa, cutoff
 from pybase.core.record import Record
-from pybase.core.record_field_resolver import can_access_record
+from pybase.core.record_field_resolver import RequestInfo, can_access_record
 from pybase.core.tokens import new_auth_token
-from pybase.tools.security import parse_unverified_jwt
+from pybase.tools.oauth2 import PROVIDERS, new_provider, s256
+from pybase.tools.security import parse_unverified_jwt, random_string
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, collect, length, required
 
@@ -72,10 +74,38 @@ def _auth_alert(e: RequestEvent, rec: Record) -> None:
         app.send_in_background("auth alert", rec, lambda a, r: mails.send_auth_alert(a, r, info))
 
 
-def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_method: str = "") -> Response:
+def _check_mfa(e: RequestEvent, rec: Record, info: RequestInfo, method: str) -> str:
+    """With MFA on, a first login returns the id of a session, and a second one with another method completes it."""
+    col, config = rec.collection, rec.collection["options"].get("mfa") or {}
+    if not config.get("enabled") or not method:
+        return ""
+    try:
+        if config.get("rule") and not can_access_record(e.app.db.conn(), col, rec.id, info, config["rule"]):
+            return ""  # this record doesn't need it
+    except Exception as err:
+        raise bad_request("Failed to authenticate.") from err  # a broken rule must not switch MFA off
+    mfa_id = e.request.query_params.get("mfaId") or (e.body_data or {}).get("mfaId") or ""
+    if not mfa_id:
+        return create_mfa(e.app, rec, method).id
+    if not isinstance(mfa_id, str):
+        raise bad_request("Failed to read MFA Id.")
+    with e.app.db.write() as tx:
+        row = tx.execute("SELECT * FROM `_mfas` WHERE `id` = ? AND `created` > ?", (mfa_id, cutoff(config["duration"]))).fetchone()
+        if row is None:
+            raise bad_request("Invalid or expired MFA session.")
+        if (row["collectionRef"], row["recordRef"]) != (col["id"], rec.id):
+            raise bad_request("Invalid MFA session.")
+        if row["method"] == method:
+            raise bad_request("A different authentication method is required.")
+        tx.execute("DELETE FROM `_mfas` WHERE `id` = ?", (mfa_id,))
+    return ""
+
+
+def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_method: str = "", meta: Any = None) -> Response:
     """``RecordAuthResponse``: check the auth rule, fire ``record_auth_request``, return ``{token, record}``.
 
-    shortcut: no MFA, superuser IP list or ``meta``; add them with OTP/MFA/OAuth2.
+    ``auth_method`` names how the user logged in. Leave it empty to skip MFA and login alerts.
+    shortcut: no superuser IP list; add it with the operations milestone.
     """
     col = rec.collection
     info = request_info(e)
@@ -84,6 +114,10 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
     event = RecordAuthRequestEvent(e, col, rec, token or new_auth_token(rec), auth_method)
 
     def respond(ev: RecordAuthRequestEvent) -> None:
+        mfa_id = _check_mfa(e, ev.record, info, ev.auth_method)
+        if mfa_id:
+            ev.response = json_response(401, {"mfaId": mfa_id})
+            return
         own = dataclasses.replace(info, auth=auth_export(ev.record))  # enrich as the record itself
         enrich(e.app, [ev.record], own)
         ev.record.ignore_email_visibility = True
@@ -92,9 +126,21 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
                 _auth_alert(e, ev.record)
             except Exception:  # noqa: BLE001 - a login never fails because of its alert
                 log.warning("failed to record or alert about a login", exc_info=True)
-        ev.response = e.json(200, {"record": ev.record.public_export(), "token": ev.token})
+        ev.response = e.json(200, {"record": ev.record.public_export(), "token": ev.token} | ({"meta": meta} if meta is not None else {}))
 
     return run_request_hook(e.app.hooks.record_auth_request, event, respond)
+
+
+def _provider_info(config: dict[str, Any]) -> dict[str, Any]:
+    """What a client needs to send the user to the provider. The state and PKCE values are new each time."""
+    provider = new_provider(config)
+    verifier = random_string(43) if provider.pkce else ""
+    state, challenge = random_string(30), s256(verifier) if verifier else ""
+    url = provider.build_auth_url(state, challenge)
+    return {
+        "name": provider.name, "displayName": provider.display_name, "logo": "", "state": state, "authURL": url, "authUrl": url,
+        "codeVerifier": verifier, "codeChallenge": challenge, "codeChallengeMethod": "S256" if verifier else "",
+    }  # fmt: skip
 
 
 def _find_by_identity(app: Any, col: dict[str, Any], field: str, value: str) -> Record | None:
@@ -123,13 +169,14 @@ def bind_record_auth_api(router: Router) -> None:
         pw = opts.get("passwordAuth") or {}
         fields = list(pw.get("identityFields") or []) if pw.get("enabled") else []
         mfa, otp = opts.get("mfa") or {}, opts.get("otp") or {}
-        # shortcut: OAuth2 is always reported disabled; providers arrive with OAuth2 support
+        oauth2 = opts.get("oauth2") or {}
+        providers = [_provider_info(p) for p in oauth2.get("providers") or [] if p.get("name") in PROVIDERS] if oauth2.get("enabled") else []
         return e.json(200, {
             "password": {"enabled": bool(pw.get("enabled")), "identityFields": fields},
-            "oauth2": {"enabled": False, "providers": []},
+            "oauth2": {"enabled": bool(oauth2.get("enabled")), "providers": providers},
             "mfa": {"enabled": bool(mfa.get("enabled")), "duration": mfa.get("duration", 0) if mfa.get("enabled") else 0},
             "otp": {"enabled": bool(otp.get("enabled")), "duration": otp.get("duration", 0) if otp.get("enabled") else 0},
-            "authProviders": [],
+            "authProviders": providers,
             "usernamePassword": bool(pw.get("enabled")) and "username" in fields,
             "emailPassword": bool(pw.get("enabled")) and "email" in fields,
         })  # fmt: skip

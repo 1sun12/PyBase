@@ -75,7 +75,7 @@ curl -X PATCH http://127.0.0.1:8090/api/settings \
 | `/api/batch` | One path, every method |
 | `/api/` | Every path that starts with it (it must end with `/`) |
 
-The actions are `list`, `view`, `create`, `update`, `delete`, `file`, `auth` (every way to log in), `authWithPassword`, `authRefresh`, `listAuthMethods`, `requestPasswordReset`, `confirmPasswordReset`, `requestVerification`, `confirmVerification`, `requestEmailChange` and `confirmEmailChange`.
+The actions are `list`, `view`, `create`, `update`, `delete`, `file`, `auth` (every way to log in), `authWithPassword`, `authWithOTP`, `authWithOAuth2`, `requestOTP`, `authRefresh`, `listAuthMethods`, `requestPasswordReset`, `confirmPasswordReset`, `requestVerification`, `confirmVerification`, `requestEmailChange` and `confirmEmailChange`.
 
 Only the most specific matching rule applies, in the order of the table. Superusers and the addresses in `rateLimits.excludedIPs` (single IPs, or subnets like `10.0.0.0/8`) are never limited. The items of a batch are counted one by one. Counters are kept in memory, so a restart clears them.
 

@@ -23,6 +23,7 @@ _TEST_EMAILS = {
     "verification": mails.send_verification,
     "password-reset": mails.send_password_reset,
     "email-change": lambda app, rec: mails.send_email_change(app, rec, rec.get("email")),
+    "otp": lambda app, rec: mails.send_otp(app, rec, "_PB_TEST_OTP_ID_", "123456"),
     "login-alert": lambda app, rec: mails.send_auth_alert(app, rec, f"{datetime_now()} - TEST_IP TEST_USER_AGENT"),
 }
 

@@ -22,7 +22,17 @@ function collectionOf(token) {
   }
 }
 
+const RESULTS = {
+  "#/auth/oauth2-redirect-success": ["You are logged in", "You can close this window and go back to the app."],
+  "#/auth/oauth2-redirect-failure": ["The login failed", "Close this window, go back to the app and try again."],
+};
+
 function show() {
+  if (Object.hasOwn(RESULTS, location.hash)) {
+    [$("title").textContent, $("text").textContent] = RESULTS[location.hash];
+    window.close(); // only works in a popup, and leaves the text otherwise
+    return;
+  }
   const [, action, token] = location.hash.match(/^#\/auth\/([a-z-]+)\/([\w.-]+)$/) || [];
   const page = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   if (!page) return;

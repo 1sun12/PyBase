@@ -12,7 +12,7 @@ from pybase.core.record import Record
 from pybase.core.tokens import new_token
 from pybase.tools.mailer import Message
 
-__all__ = ["send_auth_alert", "send_email_change", "send_password_reset", "send_verification"]
+__all__ = ["send_auth_alert", "send_email_change", "send_otp", "send_password_reset", "send_verification"]
 
 _PLACEHOLDER = re.compile(r"\{[A-Z_]+(?::\w+)?\}")
 _LAYOUT = """<!DOCTYPE html>
@@ -54,10 +54,12 @@ def _resolve(app: Any, rec: Record, template: dict[str, str], values: dict[str, 
     return fill(template["subject"], str), _LAYOUT % fill(template["body"], html.escape)
 
 
-def _send(app: Any, hook: str, rec: Record, to: str, template: dict[str, str], values: dict[str, str], meta: dict[str, Any]) -> None:
+def _send(app: Any, hook: str, rec: Record, to: str, template: dict[str, str], values: dict[str, str], meta: dict[str, Any]) -> str:
+    """Returns the address it was sent to, which a hook may have changed."""
     subject, body = _resolve(app, rec, template, values)
     event = MailerRecordEvent(app, rec, Message(to=[to], subject=subject, html=body), meta)
     app.hooks[hook].trigger(event, lambda e: app.send_mail(e.message))
+    return event.message.to[0] if event.message.to else ""
 
 
 def send_verification(app: Any, rec: Record) -> None:
@@ -82,3 +84,17 @@ def send_email_change(app: Any, rec: Record, new_email: str) -> None:
 def send_auth_alert(app: Any, rec: Record, info: str) -> None:
     template = rec.collection["options"]["authAlert"]["emailTemplate"]
     _send(app, "mailer_record_auth_alert_send", rec, rec.get("email"), template, {"ALERT_INFO": html.escape(info)}, {"info": info})
+
+
+def send_otp(app: Any, rec: Record, otp_id: str, code: str) -> None:
+    """Send a one-time code, and note where it went. A code that can't be sent is deleted."""
+    template = rec.collection["options"]["otp"]["emailTemplate"]
+    try:
+        to = _send(app, "mailer_record_otp_send", rec, rec.get("email"), template, {"OTP": code, "OTP_ID": otp_id}, {"otpId": otp_id, "password": code})
+    except Exception:
+        with app.db.write() as tx:
+            tx.execute("DELETE FROM `_otps` WHERE `id` = ?", (otp_id,))
+        raise
+    if to:
+        with app.db.write() as tx:
+            tx.execute("UPDATE `_otps` SET `sentTo` = ? WHERE `id` = ? AND `sentTo` = ''", (to, otp_id))

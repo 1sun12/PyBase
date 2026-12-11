@@ -1,6 +1,6 @@
 # Email
 
-PyBase can send emails to the records of `auth` collections: to verify an address, reset a password, change an address, and warn about logins from new devices.
+PyBase can send emails to the records of `auth` collections: to verify an address, reset a password, change an address, log in with a [one-time code](Auth.md#one-time-codes), and warn about logins from new devices.
 
 ## Set up SMTP
 
@@ -36,7 +36,7 @@ POST /api/settings/test/email
 { "email": "you@example.com", "template": "verification", "collection": "users" }
 ```
 
-`template` is `verification`, `password-reset`, `email-change` or `login-alert`. `collection` is the auth collection whose template is used (`_superusers` by default). Returns 204, or 400 with the mail server's error.
+`template` is `verification`, `password-reset`, `email-change`, `otp` or `login-alert`. `collection` is the auth collection whose template is used (`_superusers` by default). Returns 204, or 400 with the mail server's error.
 
 ## How the links work
 
@@ -127,7 +127,7 @@ Superusers are always verified and change their email directly, so for `_superus
 
 ## Login alerts
 
-When a record logs in with its password from a new combination of IP address and browser, its owner gets an email. The first login is never reported. PyBase remembers the last 5 devices of each record, and forgets them when the password changes.
+When a record logs in from a new combination of IP address and browser, its owner gets an email. The first login is never reported. PyBase remembers the last 5 devices of each record, and forgets them when the password changes.
 
 Alerts are on by default and need SMTP. Turn them off with `"authAlert": {"enabled": false}` on the collection.
 
@@ -138,7 +138,8 @@ Each auth collection has its own templates ([auth options](Collections.md#auth-o
 | Placeholder | Value |
 |---|---|
 | `{APP_NAME}`, `{APP_URL}` | From the settings |
-| `{TOKEN}` | The token (not in login alerts) |
+| `{TOKEN}` | The token (not in login alerts and one-time codes) |
+| `{OTP}`, `{OTP_ID}` | The code and its id (only in one-time codes, `otp.emailTemplate`) |
 | `{ALERT_INFO}` | The time, IP address and browser (only in login alerts) |
 | `{RECORD:field}` | A field of the record, e.g. `{RECORD:name}`. Hidden fields are not available. |
 

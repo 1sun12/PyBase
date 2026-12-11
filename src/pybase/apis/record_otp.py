@@ -1,0 +1,111 @@
+"""One-time codes by email, and impersonation (``apis/record_auth_{otp_request,with_otp,impersonate}.go``)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import bcrypt
+from starlette.responses import Response
+
+from pybase.apis.errors import ApiError, bad_request, forbidden, not_found
+from pybase.apis.middlewares import require_superuser
+from pybase.apis.record_auth import auth_collection, auth_response
+from pybase.apis.record_crud import run_request_hook
+from pybase.apis.record_email import check, check_email, form
+from pybase.apis.router import RequestEvent, Router, bind_body
+from pybase.core import mails, records
+from pybase.core.events import RecordOTPRequestEvent
+from pybase.core.otps import create_otp, new_code, recent_otps
+from pybase.core.tokens import new_auth_token
+from pybase.tools.security import random_string
+from pybase.tools.validation import length, required
+
+__all__ = ["bind_record_otp_api"]
+
+ATTEMPTS = 5  # wrong guesses per code; the code is worthless after that
+MAX_ACTIVE = 10
+_INVALID = "Invalid or expired OTP"
+
+
+def bind_record_otp_api(router: Router) -> None:
+    base = "/api/collections/{collection}"
+
+    @router.post(base + "/request-otp")
+    def request_otp(e: RequestEvent) -> Response:
+        col = auth_collection(e)
+        if not col["options"]["otp"].get("enabled"):
+            raise forbidden("The collection is not configured to allow OTP authentication.")
+        (email,) = form(e, "email")
+        check({"email": lambda: check_email(email)})
+        rec = records.find_by_unique_field(e.app, col, "email", email)
+        event = RecordOTPRequestEvent(e, col, rec, password=new_code(col))
+
+        def respond(ev: RecordOTPRequestEvent) -> None:
+            if ev.record is None:
+                bcrypt.hashpw(b"x", bcrypt.gensalt(8))  # as slow as storing a real code
+                ev.response = e.json(200, {"otpId": random_string(15, "abcdefghijklmnopqrstuvwxyz0123456789")})
+                return
+            active = recent_otps(e.app, ev.record)
+            if len(active) >= MAX_ACTIVE:  # no more mail for now: the newest code still works
+                ev.response = e.json(200, {"otpId": active[0]})
+                return
+            otp, code = create_otp(e.app, ev.record, ev.password), ev.password
+            e.app.send_in_background("OTP", ev.record, lambda app, r: mails.send_otp(app, r, otp.id, code))
+            ev.response = e.json(200, {"otpId": otp.id})
+
+        return run_request_hook(e.app.hooks.record_request_otp_request, event, respond)
+
+    @router.post(base + "/auth-with-otp")
+    def auth_with_otp(e: RequestEvent) -> Response:
+        col = auth_collection(e)
+        if not col["options"]["otp"].get("enabled"):
+            raise forbidden("The collection is not configured to allow OTP authentication.")
+        otp_id, password = form(e, "otpId", "password")
+        check({
+            "otpId": lambda: (required(otp_id), length(otp_id, 1, 255)),
+            "password": lambda: (required(password), length(password, 1, 71)),
+        })  # fmt: skip
+        e.info_context, e.body_data = "otp", bind_body(e, "")
+        try:
+            otp = records.find_by_id(e.app, "_otps", otp_id)
+            rec = records.find_by_id(e.app, col, otp.get("recordRef"))
+        except LookupError:
+            raise bad_request(_INVALID) from None
+        if otp.get("collectionRef") != col["id"] or otp.id not in recent_otps(e.app, rec):
+            raise bad_request(_INVALID)
+        # counted per code and not per address, so guessing from many places doesn't help
+        if not e.app.limiter.allow(("otp", otp.id), ATTEMPTS, 86400):
+            raise ApiError(429, "Too many attempts, please try again later with a new OTP.")
+        hashed = otp.get("password:hash")
+        if not hashed or not otp.validate_password(password):
+            raise bad_request(_INVALID)
+
+        def respond(ev: RecordOTPRequestEvent) -> None:
+            with e.app.db.write() as tx:
+                if tx.execute("DELETE FROM `_otps` WHERE `id` = ?", (otp.id,)).rowcount != 1:
+                    raise bad_request(_INVALID)  # used by another request at the same moment
+                if not ev.record.get("verified") and otp.get("sentTo") and otp.get("sentTo") == ev.record.get("email"):
+                    ev.record.set("verified", True)  # the code proves who owns the address
+                    if not col["options"]["mfa"].get("enabled"):
+                        # whoever signed up first may not be the owner, so their password must not survive
+                        ev.record.set("password", random_string(50))
+                    e.app.save(ev.record)
+            ev.response = auth_response(e, ev.record, auth_method="otp")
+
+        return run_request_hook(e.app.hooks.record_auth_with_otp_request, RecordOTPRequestEvent(e, col, rec, otp=otp), respond)
+
+    @router.post(base + "/impersonate/{id}")
+    def impersonate(e: RequestEvent) -> Response:
+        require_superuser(e)
+        col = auth_collection(e)
+        try:
+            rec = records.find_by_id(e.app, col, e.request.path_params["id"])
+        except LookupError:
+            raise not_found() from None
+        body: Any = bind_body(e, "An error occurred while loading the submitted data.")
+        seconds = body.get("duration") or 0 if isinstance(body, dict) else None
+        if not isinstance(seconds, int) or isinstance(seconds, bool):
+            raise bad_request("An error occurred while loading the submitted data.")
+        if not 0 <= seconds <= 94670856:  # about 3 years, like the collection's own tokens
+            raise bad_request("An error occurred while validating the submitted data.")
+        return auth_response(e, rec, new_auth_token(rec, refreshable=False, seconds=seconds))
