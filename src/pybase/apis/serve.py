@@ -28,7 +28,7 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
         print(f"Server started at {base}\n└─ REST API:  {base}/api/", flush=True)
         if not app.db.reader().execute("SELECT 1 FROM `_superusers` LIMIT 1").fetchone():
             print("You can create your first superuser by running: pybase superuser upsert EMAIL PASS", flush=True)
-        uvicorn.run(asgi, host=host or "127.0.0.1", port=int(port), log_level="warning")
+        uvicorn.run(asgi, host=host or "127.0.0.1", port=int(port), log_level="warning", proxy_headers=False)  # see RequestEvent.ip
 
     try:
         app.hooks.serve.trigger(AppEvent(app, router), run)

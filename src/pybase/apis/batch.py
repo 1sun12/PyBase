@@ -11,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request, forbidden, to_api_error
+from pybase.apis.rate_limit import check_rate_limit
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import records
@@ -82,6 +83,7 @@ def _run_one(e: RequestEvent, router: Router, item: dict[str, Any], files: dict[
     }
     sub = RequestEvent(e.app, Request(scope), b"")
     sub.auth, sub.info_context, sub.body_data, sub._files = e.auth, "batch", item["body"], files
+    check_rate_limit(sub, route)  # a batch must not be a way around the limits
     response = handler(sub)
     return {"body": json.loads(response.body) if response.body else None, "status": response.status_code}
 

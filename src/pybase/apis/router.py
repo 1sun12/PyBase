@@ -7,6 +7,7 @@ thread pool, because the database is synchronous. A handler returns a ``Response
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import re
@@ -57,6 +58,12 @@ _FORM_TYPES = ("multipart/form-data", "application/x-www-form-urlencoded")
 _NUMBER_CHARS = re.compile(r"^[\-\.\d]+$")
 
 
+def _plain_ip(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """Parse an IP; an IPv4 address written as IPv6 becomes plain IPv4."""
+    ip = ipaddress.ip_address(text)
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
 class RequestEvent:
     """What a handler gets: the app, the request, its body and the authenticated record."""
 
@@ -70,6 +77,24 @@ class RequestEvent:
         self.info_context = "default"  # what API rules see as @request.context
         self.body_data: dict[str, Any] | None = None  # an already parsed body (batch requests)
         self._files: dict[str, list[File]] | None = None
+
+    @property
+    def ip(self) -> str:
+        """The client's IP: from a ``trustedProxy`` header if one is set up, else the connection's."""
+        config = self.app.settings["trustedProxy"]
+        for name in config["headers"]:
+            values = self.request.headers.getlist(name)
+            parts = values[-1].split(",") if values else []  # the last header is the one the proxy wrote
+            for part in parts if config["useLeftmostIP"] else reversed(parts):
+                try:
+                    return str(_plain_ip(part.strip()))
+                except ValueError:
+                    continue
+        host = self.request.client.host if self.request.client else ""
+        try:
+            return str(_plain_ip(host))
+        except ValueError:
+            return host
 
     @property
     def files(self) -> dict[str, list[File]]:
@@ -145,19 +170,24 @@ def error_response(exc: BaseException) -> Response:
 def build_asgi(
     app: Any,
     router: Router,
-    load_auth: Callable[[RequestEvent], None] | None = None,
+    before: Callable[[RequestEvent, str], None] | None = None,
     body_limit: Callable[[str, str], int] | None = None,
 ) -> ASGIApp:
-    """The ASGI app: routes, the API error handling, CORS, security headers and body limit."""
+    """The ASGI app: routes, the API error handling, CORS, security headers and body limit.
 
-    def endpoint(handler: Handler) -> Callable[[Request], Any]:
+    ``before(e, route)`` runs ahead of every handler, and before the body is read.
+    """
+
+    def endpoint(handler: Handler, route: str) -> Callable[[Request], Any]:
         async def run(request: Request) -> Response:
-            e = None
+            e = RequestEvent(app, request, b"")
             try:
+                if before is not None:
+                    await run_in_threadpool(before, e, route)
                 content_type = request.headers.get("content-type", "").lower()
                 # a multipart body is streamed: its files go to temporary files, not to memory
-                body = b"" if content_type.startswith("multipart/form-data") else await request.body()
-                e = RequestEvent(app, request, body)
+                if not content_type.startswith("multipart/form-data"):
+                    e.raw_body = await request.body()
                 if content_type.startswith(_FORM_TYPES):
                     try:
                         e.form = await request.form(max_part_size=DEFAULT_MAX_BODY_SIZE)
@@ -165,19 +195,17 @@ def build_asgi(
                         raise
                     except Exception as err:  # noqa: BLE001 - reported by bind_body as a bad request
                         e.form_error = err
-                if load_auth is not None:
-                    await run_in_threadpool(load_auth, e)
                 response = await run_in_threadpool(handler, e)
                 return response if response is not None else Response(status_code=204)
             except Exception as exc:  # noqa: BLE001 - every error becomes an API-shaped response
                 return error_response(exc)
             finally:
-                if e is not None and e.form is not None:
+                if e.form is not None:
                     await e.form.close()
 
         return run
 
-    routes = [Route(path, endpoint(handler), methods=[method]) for method, path, handler in router.routes]
+    routes = [Route(path, endpoint(handler, path), methods=[method]) for method, path, handler in router.routes]
 
     async def http_error(request: Request, exc: Exception) -> Response:
         # unknown routes and unregistered methods are both 404

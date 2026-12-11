@@ -52,7 +52,7 @@ def require_same_collection(e: RequestEvent, col: dict[str, Any]) -> None:
 def _auth_alert(e: RequestEvent, rec: Record) -> None:
     """Remember the device of this login, and email the owner when it's a new one (``authAlert``)."""
     app = e.app
-    ip, agent = e.request.client.host if e.request.client else "", e.request.headers.get("user-agent", "")
+    ip, agent = e.ip, e.request.headers.get("user-agent", "")
     agent = agent if len(agent) <= 200 else agent[:200] + "..."
     fingerprint = hashlib.md5((ip + agent).encode(), usedforsecurity=False).hexdigest()
     origins = app.find_collection("_authOrigins")

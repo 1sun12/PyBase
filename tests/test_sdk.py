@@ -46,6 +46,7 @@ def free_port() -> int:
 def server(tmp_path):
     app = App(tmp_path / "pb_data")
     app.bootstrap()
+    app.save_settings({"rateLimits": {"enabled": False}})
     creds = {"SU_EMAIL": f"{secrets.token_hex(6)}@example.com", "SU_PASSWORD": secrets.token_hex(8)}
     superuser_upsert(app, creds["SU_EMAIL"], creds["SU_PASSWORD"])
     port = free_port()

@@ -13,6 +13,7 @@ from pybase.core.tokens import new_auth_token
 def app(tmp_path):
     a = App(tmp_path / "pb_data")
     a.bootstrap()
+    a.save_settings({"rateLimits": {"enabled": False}})  # tests send many requests from one address
     yield a
     a.close()
 
