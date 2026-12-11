@@ -48,7 +48,7 @@ def bind_realtime_api(router: Router) -> None:
     @router.get("/api/realtime")
     def connect(e: RequestEvent) -> Response:
         app = e.app
-        client = Client(e.request.client.host if e.request.client else "")
+        client = Client(e.ip)
 
         async def stream() -> Any:
             loop = asyncio.get_running_loop()
@@ -90,8 +90,7 @@ def bind_realtime_api(router: Router) -> None:
         client = e.app.subscriptions.client(client_id)
         if client is None:
             raise not_found("Missing or invalid client id.")
-        ip = e.request.client.host if e.request.client else ""
-        if client.ip and client.ip != ip:
+        if client.ip and client.ip != e.ip:
             raise bad_request("Invalid realtime client.")
         if client.auth is not None and not _same_auth(client.auth, e.auth):
             raise forbidden("The current and the previous request authorization don't match.")

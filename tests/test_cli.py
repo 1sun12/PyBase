@@ -59,7 +59,7 @@ def test_serve_loads_hooks_file(tmp_path, monkeypatch, capsys):
 
     ran = {}
 
-    def fake_run(asgi, host, port, log_level):
+    def fake_run(asgi, host, port, log_level, proxy_headers):
         ran.update(host=host, port=port)
         with TestClient(asgi) as c:
             ran["hello"] = c.get("/api/hello/ann").json()

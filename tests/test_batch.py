@@ -38,7 +38,7 @@ def test_settings(client, su, user_auth, app):
 
 @pytest.mark.parametrize("body, path", [
     ({"meta": {"appName": ""}}, ("meta", "appName")), ({"batch": {"enabled": True, "maxRequests": 0}}, ("batch", "maxRequests")),
-    ({"meta": {"senderAddress": "nope"}}, ("meta", "senderAddress")), ({"rateLimits": {"enabled": True}}, ("rateLimits", "enabled")),
+    ({"meta": {"senderAddress": "nope"}}, ("meta", "senderAddress")), ({"rateLimits": {"rules": [{"label": "x y"}]}}, ("rateLimits", "rules", "0", "label")),
     ({"s3": {"enabled": True}}, ("s3", "enabled")), ({"backups": {"s3": {"enabled": True}}}, ("backups", "s3", "enabled")),
     ({"superuserIPs": ["127.0.0.1"]}, ("superuserIPs",)),
 ])  # fmt: skip

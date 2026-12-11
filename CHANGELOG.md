@@ -2,6 +2,14 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.2.4
+
+- **Rate limits**, set in `rateLimits` in the settings: rules per action (`*:auth`, `posts:create`), path or path prefix, for everyone, guests or logged-in users. Too many requests get 429. Superusers and `excludedIPs` aren't limited. The items of a batch count one by one, and an IPv6 /64 counts as one client.
+- **They are on by default for new installations.** Existing ones keep what they have, so turn them on yourself: `PATCH /api/settings` with `{"rateLimits": {"enabled": true}}`.
+- **Security:** a user can ask for at most 5 email changes per hour, whatever the settings say. Before, the endpoint could be used to send mail to any number of addresses.
+- **Behind a proxy:** set `trustedProxy.headers`, for example to `["X-Forwarded-For"]`. PyBase no longer trusts that header on its own, because a client could fake its address with it. Without the setting, all visitors of a proxy share one limit.
+- Logins and rate limits are checked before the request body is read.
+
 ## 0.2.3 (M10)
 
 - **Email:** set up an SMTP server in the settings (`smtp`), and test it with `POST /api/settings/test/email`. The connection is encrypted whenever the server supports it, and the SMTP password is never sent unencrypted to another machine.

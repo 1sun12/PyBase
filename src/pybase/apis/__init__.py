@@ -12,6 +12,7 @@ from pybase.apis.collection import bind_collection_api
 from pybase.apis.file import bind_file_api, body_limit
 from pybase.apis.health import bind_health_api
 from pybase.apis.middlewares import load_auth_token
+from pybase.apis.rate_limit import check_rate_limit
 from pybase.apis.realtime import bind_realtime_api, bind_realtime_events
 from pybase.apis.record_auth import bind_record_auth_api
 from pybase.apis.record_crud import bind_record_crud_api
@@ -41,4 +42,10 @@ def new_router() -> Router:
 
 def new_asgi(app: Any, router: Router | None = None, load_auth: Callable[[RequestEvent], None] | None = None) -> ASGIApp:
     bind_realtime_events(app)
-    return build_asgi(app, router or new_router(), load_auth or load_auth_token, lambda method, path: body_limit(app, method, path))
+    load = load_auth or load_auth_token
+
+    def before(e: RequestEvent, route: str) -> None:
+        load(e)
+        check_rate_limit(e, route)
+
+    return build_asgi(app, router or new_router(), before, lambda method, path: body_limit(app, method, path))

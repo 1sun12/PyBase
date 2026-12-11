@@ -100,7 +100,7 @@ POST /api/collections/{collection}/request-email-change
 { "newEmail": "new@example.com" }
 ```
 
-The link is sent to the **new** address. Unlike the other two requests, this one waits for the email and returns 400 if it can't be sent. To confirm, the password is needed too:
+The link is sent to the **new** address. Unlike the other two requests, this one waits for the email and returns 400 if it can't be sent. Each user can ask 5 times per hour, then gets 429. To confirm, the password is needed too:
 
 ```http
 POST /api/collections/{collection}/confirm-email-change

@@ -18,6 +18,7 @@ from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks, MailerEve
 from pybase.core.record import Record
 from pybase.migrations import run_system
 from pybase.tools.filesystem import LocalStorage
+from pybase.tools.limiter import RateLimiter
 from pybase.tools.mailer import MailError, Message, send_smtp
 from pybase.tools.subscriptions import Broker
 
@@ -43,6 +44,7 @@ class App:
         self.settings: dict[str, Any] = {}  # loaded by bootstrap; change it with save_settings
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
+        self.limiter = RateLimiter()  # in memory (one process only)
         self._sent: dict[tuple[str, str, str], float] = {}  # (kind, collection, record) -> when it may be sent again
         self._sent_lock = threading.Lock()
         self._mail_threads: ThreadPoolExecutor | None = None
@@ -60,9 +62,9 @@ class App:
             if self.db is not None:
                 self.db.close()
             self.db = DB(self.data_dir / "data.db")
-            run_system(self.db)
+            created = run_system(self.db)
             with self.db.write() as tx:
-                self.settings = S.load(tx)
+                self.settings = S.load(tx, new_install=bool(created))
 
         self.hooks.bootstrap.trigger(AppEvent(self), run)
 

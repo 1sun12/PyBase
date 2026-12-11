@@ -54,6 +54,7 @@ Every error has the same shape. `data` is always an object. For validation error
 | 403 | The caller isn't allowed to do this (for example, a `null` API rule and a non-superuser). |
 | 404 | The resource doesn't exist, or the caller's API rule hides it. |
 | 413 | The request body is too large. |
+| 429 | Too many requests. See [rate limits](Settings.md#rate-limits). |
 | 500 | An internal error the server couldn't recover from. |
 
 ## API rules

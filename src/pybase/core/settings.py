@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import copy
+import ipaddress
 import json
 import logging
 import re
 import sqlite3
 from typing import Any
 
-from pybase.core.collection import merge
+from pybase.core.collection import BindError, merge
 from pybase.core.fields import _EMAIL, _URL, MAX_SAFE_INT
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, ValidationErrors, collect, length, max_value, min_value, required
@@ -18,6 +19,8 @@ __all__ = ["DEFAULTS", "load", "save", "to_json", "updated"]
 
 log = logging.getLogger("pybase.settings")
 
+_RULE = {"label": "", "audience": "", "duration": 0, "maxRequests": 0}
+_LABEL = re.compile(r"\w+ /[\w/-]*|/[\w/-]*|\w+:\w+|\*:\w+|\w+", re.ASCII)
 _HOST = re.compile(r"[A-Za-z0-9._:-]{1,255}")
 _S3 = {"enabled": False, "bucket": "", "region": "", "endpoint": "", "accessKey": "", "secret": "", "forcePathStyle": False}
 
@@ -48,8 +51,7 @@ DEFAULTS: dict[str, Any] = {
 }  # fmt: skip
 _SECRETS = (("smtp", "password"), ("s3", "secret"), ("backups", "s3", "secret"))
 # Settings whose feature doesn't exist yet. They can't be turned on, so nobody relies on protection that isn't there.
-_UNSUPPORTED = (("superuserIPs",), ("backups", "cron"), ("backups", "s3", "enabled"), ("s3", "enabled"),
-                ("rateLimits", "enabled"), ("trustedProxy", "headers"))  # fmt: skip
+_UNSUPPORTED = (("superuserIPs",), ("backups", "cron"), ("backups", "s3", "enabled"), ("s3", "enabled"))
 
 
 def _at(settings: dict[str, Any], path: tuple[str, ...]) -> Any:
@@ -62,14 +64,25 @@ def updated(current: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     """A copy of ``current`` with a JSON body applied. Raises ``BindError`` for a wrong shape."""
     new = copy.deepcopy(current)
     merge(new, copy.deepcopy(patch), DEFAULTS)
+    rules = []
+    for item in new["rateLimits"]["rules"]:
+        rule = _RULE | {k: v for k, v in item.items() if k in _RULE and v is not None}
+        if any(type(rule[k]) is not type(default) for k, default in _RULE.items()):
+            raise BindError("invalid rate limit rule")
+        rules.append(rule)
+    new["rateLimits"]["rules"] = rules
     return new
 
 
-def load(tx: sqlite3.Connection) -> dict[str, Any]:
-    """The stored settings over the defaults. The defaults are stored on the first start."""
+def load(tx: sqlite3.Connection, new_install: bool = False) -> dict[str, Any]:
+    """The stored settings over the defaults. The defaults are stored on the first start.
+
+    Rate limits start out on for a new installation only, so an upgrade never adds them by itself.
+    """
     row = tx.execute("SELECT `value` FROM `_params` WHERE `id` = 'settings'").fetchone()
     if row is None:
         settings = copy.deepcopy(DEFAULTS)
+        settings["rateLimits"]["enabled"] = new_install
         save(tx, settings)
         return settings
     try:
@@ -117,6 +130,42 @@ def validate(new: dict[str, Any], old: dict[str, Any]) -> ValidationErrors:
         if value and value not in allowed:
             raise ValidationError("validation_in_invalid", "must be a valid value")
 
+    def check_rules() -> None:
+        if limits["enabled"]:
+            required(limits["rules"])
+        seen: list[str] = []
+        errs: dict[str, Any] = {}
+        for i, r in enumerate(limits["rules"]):
+            key = f"{r['label']}@@{r['audience']}"
+            bad = collect({
+                "label": lambda r=r: (required(r["label"]), matches(_LABEL, r["label"], "validation_match_invalid", "must be in a valid format")),
+                "maxRequests": lambda r=r: (required(r["maxRequests"]), min_value(r["maxRequests"], 1)),
+                "duration": lambda r=r: (required(r["duration"]), min_value(r["duration"], 1)),
+                "audience": lambda r=r: in_list(r["audience"], "@guest", "@auth"),
+            })  # fmt: skip
+            if any(k.startswith(key) or key.startswith(k) for k in seen):
+                bad.errors["label"] = ValidationError(
+                    "validation_conflicting_rate_limit_rule",
+                    "Rate limit rule configuration with label {{.label}} already exists or conflicts with another rule.",
+                    {"label": r["label"]},
+                )
+            seen.append(key)
+            if bad:
+                errs[str(i)] = bad
+        if errs:
+            raise ValidationErrors(errs)
+
+    def check_ips(items: list[str]) -> None:
+        errs: dict[str, Any] = {}
+        for i, item in enumerate(items):
+            try:
+                ipaddress.ip_network(item, strict=False)
+            except ValueError:
+                errs[str(i)] = ValidationError("validation_invalid_ip_or_subnet", "Invalid IP or subnet.")
+        if errs:
+            raise ValidationErrors(errs)
+
+    limits = new["rateLimits"]
     meta, batch, logs, smtp = new["meta"], new["batch"], new["logs"], new["smtp"]
     bad_host = ("validation_is_host", "must be a valid IP address or DNS name")
     errors = collect({
@@ -136,6 +185,7 @@ def validate(new: dict[str, Any], old: dict[str, Any]) -> ValidationErrors:
             "authMethod": lambda: in_list(smtp["authMethod"], "PLAIN", "LOGIN"),
             "localName": lambda: matches(_HOST, smtp["localName"], *bad_host),
         }),
+        "rateLimits": section({"rules": check_rules, "excludedIPs": lambda: check_ips(limits["excludedIPs"])}),
         "batch": section({
             "maxRequests": lambda: (batch["enabled"] and required(batch["maxRequests"]), min_value(batch["maxRequests"], 0)),
             "timeout": lambda: (batch["enabled"] and required(batch["timeout"]), min_value(batch["timeout"], 0)),

@@ -25,6 +25,7 @@ from pybase.tools.validation import ValidationError, ValidationErrors, collect, 
 __all__ = ["bind_record_email_api"]
 
 RESEND_SECONDS = 120
+EMAIL_CHANGES_PER_HOUR = 5
 _SUPERUSERS = "_superusers"
 
 
@@ -194,6 +195,9 @@ def bind_record_email_api(router: Router) -> None:
                 raise ValidationError("validation_invalid_new_email", "Invalid new email address.")
 
         check({"newEmail": check_new})
+        # always on: this sends mail to an address the caller picks, so it must not be usable for spam
+        if not e.app.limiter.allow(("emailChange", col["id"], e.auth.id), EMAIL_CHANGES_PER_HOUR, 3600):
+            raise ApiError(429)
 
         def respond(ev: RecordEmailChangeRequestEvent) -> None:
             try:
