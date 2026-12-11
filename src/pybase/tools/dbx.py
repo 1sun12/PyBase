@@ -9,14 +9,30 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["Expr", "SelectQuery", "and_", "compile", "enclose", "not_", "or_", "quote_column", "quote_table"]
+__all__ = ["Expr", "SelectQuery", "and_", "compile", "enclose", "not_", "or_", "quote_column", "quote_table", "time_limit"]
+
+QUERY_SECONDS = 30
 
 _PLACEHOLDER = re.compile(r"\{:(\w+)\}")
 _COLUMN = re.compile(r"\[\[([^\]]+)\]\]")
 _TABLE = re.compile(r"\{\{([^}]+)\}\}")
+
+
+@contextmanager
+def time_limit(conn: sqlite3.Connection, seconds: float) -> Iterator[None]:
+    """Interrupt a SELECT that runs too long (``OperationalError: interrupted``). Not for writes: SQLite would roll them back."""
+    deadline = time.monotonic() + seconds
+    conn.set_progress_handler(lambda: time.monotonic() > deadline, 20_000)
+    try:
+        yield
+    finally:
+        conn.set_progress_handler(None, 0)
 
 
 def _quote_part(part: str) -> str:
@@ -138,9 +154,11 @@ class SelectQuery:
 
     def all(self, conn: sqlite3.Connection) -> list[sqlite3.Row]:
         sql, params = self.build()
-        return conn.execute(sql, params).fetchall()
+        with time_limit(conn, QUERY_SECONDS):
+            return conn.execute(sql, params).fetchall()
 
     def count(self, conn: sqlite3.Connection, column: str = "id") -> int:
         alias = self.table.split()[-1]
         sql, params = self.build([f"COUNT(DISTINCT [[{alias}.{column}]])"], paginate=False, order=False)
-        return conn.execute(sql, params).fetchone()[0]
+        with time_limit(conn, QUERY_SECONDS):
+            return conn.execute(sql, params).fetchone()[0]

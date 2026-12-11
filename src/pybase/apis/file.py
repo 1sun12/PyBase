@@ -15,7 +15,7 @@ from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, request_info
 from pybase.apis.router import DEFAULT_MAX_BODY_SIZE, RequestEvent, Router
 from pybase.core import collection as C
-from pybase.core import records
+from pybase.core import records, view
 from pybase.core.events import FileDownloadRequestEvent, FileTokenRequestEvent
 from pybase.core.fields import DEFAULT_FILE_SIZE, to_bool, to_files
 from pybase.core.record_field_resolver import can_access_record
@@ -81,14 +81,17 @@ def bind_file_api(router: Router) -> None:
         field = next((f for f in col["fields"] if f["type"] == "file" and name in to_files(rec.get_raw(f["name"]))), None)
         if field is None or (field.get("protected") and not _can_view_protected(e, rec)):
             raise not_found()
-        original = f"{rec.files_path}/{name}"
+        folder = view.files_path(e.app.db.conn(), col, field["name"], name) if col["type"] == "view" else rec.files_path
+        if folder is None:
+            raise not_found()
+        original = f"{folder}/{name}"
         if not storage.exists(original):
             raise not_found()
 
         path, served = original, name
         size = e.request.query_params.get("thumb", "")
         if size and (size == "100x100" or size in (field.get("thumbs") or [])) and storage.content_type(original) in _THUMB_TYPES:
-            thumb = f"{rec.files_path}/thumbs_{name}/{size}_{name}"
+            thumb = f"{folder}/thumbs_{name}/{size}_{name}"
             try:
                 if not storage.exists(thumb):
                     storage.create_thumb(original, thumb, size)

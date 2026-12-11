@@ -95,7 +95,7 @@ def test_bind_rejects_bad_shapes(db, body):
         ({"name": "USERS"}, ("name",), "validation_collection_name_exists"),
         ({"name": "_migrations"}, ("name",), "validation_collection_name_invalid"),
         ({"name": "pbc_3142635823"}, ("name",), "validation_collection_name_id_duplicate"),
-        ({"name": "x", "type": "view"}, ("type",), "validation_view_not_supported"),
+        ({"name": "x", "type": "view"}, ("viewQuery",), "validation_required"),
         ({"name": "x", "id": "bad id"}, ("id",), "validation_match_invalid"),
         ({"name": "x", "id": "_pb_users_auth_"}, ("id",), "validation_invalid_or_existing_id"),
         ({"name": "x", "fields": [{"type": "text", "name": "a"}, {"type": "bool", "name": "A"}]},
