@@ -28,6 +28,7 @@ __all__ = [
     "find_all",
     "from_row",
     "has_table",
+    "merge",
     "new_collection",
     "references",
     "save",
@@ -210,7 +211,7 @@ def _check_type(key: str, value: Any, types: tuple[type, ...]) -> None:
         raise BindError(f"invalid type for {key!r}")
 
 
-def _merge(target: dict[str, Any], patch: dict[str, Any], defaults: dict[str, Any], path: str = "") -> None:
+def merge(target: dict[str, Any], patch: dict[str, Any], defaults: dict[str, Any], path: str = "") -> None:
     """Unmarshal ``patch`` into ``target`` like Go: nested objects merge, other values replace.
 
     ``defaults`` gives the known keys and their types. ``null`` clears a list or a rule and leaves anything else as it is.
@@ -225,12 +226,12 @@ def _merge(target: dict[str, Any], patch: dict[str, Any], defaults: dict[str, An
         elif isinstance(default, list):
             _check_type(name, v or [], (list,))
             for item in v or []:
-                _check_type(name, item, (dict if k == "providers" else str,))
+                _check_type(name, item, (dict if k in ("providers", "rules") else str,))
             target[k] = v or []
         elif v is not None:
             _check_type(name, v, (type(default),))
             if isinstance(default, dict):
-                _merge(target.setdefault(k, {}), v, default, f"{name}.")
+                merge(target.setdefault(k, {}), v, default, f"{name}.")
             else:
                 target[k] = v
 
@@ -276,7 +277,7 @@ def bind(col: dict[str, Any], body: dict[str, Any]) -> None:
     # Options are flattened into the top level of the JSON.
     if col["type"] == "auth" or any(k in body for k in _AUTH_OPTION_KEYS):
         options = col["options"] if col["type"] == "auth" else _auth_options()
-        _merge(options, {k: body[k] for k in _AUTH_OPTION_KEYS if k in body}, _AUTH_DEFAULTS)
+        merge(options, {k: body[k] for k in _AUTH_OPTION_KEYS if k in body}, _AUTH_DEFAULTS)
         if col["type"] == "auth":
             col["options"] = options
     if col["type"] == "view" and "viewQuery" in body:

@@ -2,6 +2,20 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.2.2 (M9)
+
+- **Files:** file fields accept uploads (multipart), with size, count and content type checks. `field+`, `+field` and `field-` add and remove files. Replaced files, and the files of deleted records and collections, are removed once the change is committed. A failed save leaves no files behind. Files are kept in `pb_data/storage`, on local disk only.
+- `GET /api/files/{collection}/{record}/{name}` serves files, with range requests and `?download=1`. Only images, audio, video and PDFs are shown in the browser. Everything else is sent as a download.
+- Thumbnails with `?thumb=100x100`, or any size listed in the field's `thumbs`.
+- Protected files need a short-lived token from `POST /api/files/token` and follow the collection's view rule.
+- From Python: `record.set("doc", File.from_path("report.pdf"))`, with `File` from `pybase.tools.filesystem`.
+- **Batch:** `POST /api/batch` creates, updates, upserts and deletes records in one transaction, uploads included. It's off until you enable it in the settings.
+- **Settings:** `GET` and `PATCH /api/settings` for superusers. Secrets are never returned. Settings whose feature doesn't exist yet can't be turned on.
+- The body limit of a collection's record routes grows with its file fields. Form values over 1 MiB are accepted.
+- New hooks: `on_file_download_request`, `on_file_token_request` and `on_batch_request`.
+- A plain file name can no longer be written to a file field unless the record already has that file.
+- New runtime dependency: `Pillow`, for thumbnails.
+
 ## 0.2.1
 
 Security and data loss fixes. Upgrade if you run 0.2.0 or earlier.

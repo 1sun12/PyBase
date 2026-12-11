@@ -14,6 +14,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from pybase.tools.filesystem import File, file_name
 from pybase.tools.types import json_loads
 from pybase.tools.validation import (
     UNSUPPORTED,
@@ -33,6 +34,8 @@ __all__ = [
     "is_multiple",
     "new_field",
     "prepare_value",
+    "to_files",
+    "validate_files",
     "validate_settings",
     "validate_value",
 ]
@@ -40,6 +43,7 @@ __all__ = [
 MAX_SAFE_INT = (1 << 53) - 1
 RESERVED_NAMES = ("null", "true", "false", "_rowid_", "collectionId", "collectionName", "expand")
 DEFAULT_ID_PATTERN = "^[a-z0-9]+$"
+DEFAULT_FILE_SIZE = 5 << 20
 
 _COMMON = {"help": "", "hidden": False, "presentable": False, "required": False, "system": False}
 _DOMAINS = {"exceptDomains": [], "onlyDomains": []}
@@ -185,6 +189,14 @@ def to_unique_strings(raw: Any) -> list[str]:
     return out
 
 
+def to_files(raw: Any) -> list[str | File]:
+    """File field items: existing names and new ``File`` objects, without blanks and duplicates."""
+    items: list[str | File] = []
+    for item in raw if isinstance(raw, (list, tuple)) else [raw]:
+        items += [item] if isinstance(item, File) else to_unique_strings(item)
+    return list({file_name(i): i for i in items}.values())
+
+
 def _json_raw(raw: Any) -> str | None:
     if raw is None:
         return None
@@ -215,7 +227,7 @@ def prepare_value(field: dict[str, Any], raw: Any) -> Any:
     if t in ("date", "autodate"):
         return to_datetime(raw)
     if t in ("select", "relation", "file"):
-        values = to_unique_strings(raw)
+        values = to_files(raw) if t == "file" else to_unique_strings(raw)
         if is_multiple(field):
             return values
         return values[-1] if values else ""
@@ -377,6 +389,33 @@ def validate_value(field: dict[str, Any], value: Any) -> None:
             raise ValidationError("validation_invalid_latitude", "Latitude must be between -90 and 90 degrees.")
         if not -180 <= value["lon"] <= 180:
             raise ValidationError("validation_invalid_longitude", "Longitude must be between -180 and 180 degrees.")
+
+
+_LOOSE_FILE_NAME = re.compile(r"[^./\\][^/\\]+")
+
+
+def validate_files(field: dict[str, Any], value: Any, existing: set[str]) -> None:
+    """Check a file field's items. Plain names must already belong to the record: only uploads add files."""
+    items = to_files(value)
+    unknown = [i[:250] for i in items if isinstance(i, str) and i not in existing]
+    if unknown:
+        raise ValidationError("validation_invalid_file", "Invalid new files: {{.invalidFiles}}.", {"invalidFiles": unknown})
+    validate_value(field, value)  # required and maxSelect
+    limit, types = field.get("maxSize") or DEFAULT_FILE_SIZE, field.get("mimeTypes") or []
+    for f in items:
+        if not isinstance(f, File):
+            continue
+        length(f.name, 1, 150)
+        if not _LOOSE_FILE_NAME.fullmatch(f.name):
+            raise ValidationError("validation_match_invalid", "must be in a valid format")
+        if f.size > limit:
+            raise ValidationError(
+                "validation_file_size_limit",
+                "Failed to upload {{.file}} - the maximum allowed file size is {{.maxSize}} bytes.",
+                {"file": f.original_name[:300], "maxSize": limit},
+            )
+        if types and f.content_type not in {str(t).partition(";")[0].strip().lower() for t in types}:
+            raise ValidationError("validation_invalid_mime_type", f'"{f.name}" mime type must be one of: {", ".join(map(str, types))}.')
 
 
 # --- settings validation -------------------------------------------------------------------

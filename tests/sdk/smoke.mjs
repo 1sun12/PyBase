@@ -92,6 +92,50 @@ assert.deepEqual(methods.password, { enabled: true, identityFields: ["email"] })
 await assert.rejects(pb.collection("locked").getList(), (e) => e.status === 403);
 await assert.rejects(users.authWithPassword(userEmail, userPassword + "x"), (e) => e.status === 400);
 
+// --- files: upload, replace, fetch through the SDK's URLs, protected files
+const setup = new Client(process.argv[2]);
+await setup.collection("_superusers").authWithPassword(process.env.SU_EMAIL, process.env.SU_PASSWORD);
+await setup.collections.create({
+  name: "docs", type: "base", ...open, viewRule: "@request.auth.id != ''",
+  fields: [
+    { type: "text", name: "title" },
+    { type: "file", name: "files", maxSelect: 3 },
+    { type: "file", name: "secret", protected: true },
+  ],
+});
+const docs = setup.collection("docs");
+const blob = (text) => new File([text], "My Report.txt", { type: "text/plain" });
+const doc = await docs.create({ title: "d", files: [blob("one"), blob("two")], secret: blob("hidden") });
+assert.equal(doc.files.length, 2);
+assert.match(doc.files[0], /^my_report_[a-z0-9]{10}\.txt$/);
+assert.equal(await (await fetch(setup.files.getURL(doc, doc.files[1]))).text(), "two");
+const changed = await docs.update(doc.id, { "files+": blob("three"), "files-": doc.files[0] });
+assert.equal(changed.files.length, 2);
+assert.equal(changed.files[0], doc.files[1]);
+assert.equal((await fetch(setup.files.getURL(doc, doc.files[0]))).status, 404);
+assert.equal((await fetch(setup.files.getURL(doc, doc.secret))).status, 404);
+const token = await setup.files.getToken();
+assert.equal(await (await fetch(setup.files.getURL(doc, doc.secret, { token }))).text(), "hidden");
+
+// --- batch: off by default, then all or nothing
+const send = (...titles) => {
+  const batch = setup.createBatch();
+  for (const title of titles) batch.collection("notes").create({ title });
+  return batch;
+};
+await assert.rejects(send("b1").send(), (e) => e.status === 403);
+await setup.settings.update({ batch: { enabled: true } });
+const batch = send("b1");
+batch.collection("docs").create({ title: "from batch", files: [blob("in batch")] });
+batch.collection("docs").upsert({ id: doc.id, title: "upserted" });
+batch.collection("docs").delete(doc.id);
+const results = await batch.send();
+assert.deepEqual(results.map((r) => r.status), [200, 200, 200, 204]);
+assert.equal(results[2].body.title, "upserted");
+assert.equal(await (await fetch(setup.files.getURL(results[1].body, results[1].body.files[0]))).text(), "in batch");
+await assert.rejects(send("b2", "").send(), (e) => e.status === 400 && e.response.data.requests["1"].response.data.title.code === "validation_required");
+await assert.rejects(notes.getFirstListItem('title = "b2"'), (e) => e.status === 404);
+
 // --- realtime: a guest sees public changes as they happen, and nothing from a superuser-only collection
 pb.authStore.clear();
 const events = [];

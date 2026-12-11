@@ -23,7 +23,7 @@ from pybase.tools.search.filter import build_filter
 from pybase.tools.search.provider import Provider
 from pybase.tools.validation import ValidationErrors
 
-__all__ = ["bind_record_crud_api"]
+__all__ = ["bind_record_crud_api", "run_request_hook"]
 
 _SUPERUSERS_ONLY = "Only superusers can perform this action."
 
@@ -58,7 +58,7 @@ def _find_with_rule(e: RequestEvent, col: dict[str, Any], record_id: str, rule: 
     return found[0]
 
 
-def _run(hook: Any, event: Any, respond: Any) -> Response:
+def run_request_hook(hook: Any, event: Any, respond: Any) -> Response:
     """Trigger a request hook. The response is whatever the final handler stored on the event,
     so user hooks only need to call ``e.next()``; a hook that stops the chain may return its own."""
     event.response = None
@@ -103,7 +103,7 @@ def bind_record_crud_api(router: Router) -> None:
             enrich(e.app, ev.records, info)
             ev.response = e.json(200, {**ev.result, "items": [r.public_export() for r in ev.records]})
 
-        return _run(e.app.hooks.records_list_request, event, respond)
+        return run_request_hook(e.app.hooks.records_list_request, event, respond)
 
     @router.get(base + "/{id}")
     def view_record(e: RequestEvent) -> Response:
@@ -118,7 +118,7 @@ def bind_record_crud_api(router: Router) -> None:
             enrich(e.app, [ev.record], info)
             ev.response = e.json(200, ev.record.public_export())
 
-        return _run(e.app.hooks.record_view_request, RecordRequestEvent(e, col, rec), respond)
+        return run_request_hook(e.app.hooks.record_view_request, RecordRequestEvent(e, col, rec), respond)
 
     @router.post(base)
     def create_record(e: RequestEvent) -> Response:
@@ -153,7 +153,7 @@ def bind_record_crud_api(router: Router) -> None:
             enrich(e.app, [ev.record], info)
             ev.response = e.json(200, ev.record.public_export())
 
-        return _run(e.app.hooks.record_create_request, RecordRequestEvent(e, col, rec), respond)
+        return run_request_hook(e.app.hooks.record_create_request, RecordRequestEvent(e, col, rec), respond)
 
     @router.patch(base + "/{id}")
     def update_record(e: RequestEvent) -> Response:
@@ -186,7 +186,7 @@ def bind_record_crud_api(router: Router) -> None:
             enrich(e.app, [ev.record], info)
             ev.response = e.json(200, ev.record.public_export())
 
-        return _run(e.app.hooks.record_update_request, RecordRequestEvent(e, col, rec), respond)
+        return run_request_hook(e.app.hooks.record_update_request, RecordRequestEvent(e, col, rec), respond)
 
     @router.delete(base + "/{id}")
     def delete_record(e: RequestEvent) -> Response:
@@ -208,4 +208,4 @@ def bind_record_crud_api(router: Router) -> None:
                 raise bad_request("Failed to delete record. Make sure that the record is not part of a required relation reference.") from err
             ev.response = e.no_content()
 
-        return _run(e.app.hooks.record_delete_request, RecordRequestEvent(e, col, rec), respond)
+        return run_request_hook(e.app.hooks.record_delete_request, RecordRequestEvent(e, col, rec), respond)

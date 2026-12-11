@@ -16,10 +16,11 @@ from typing import Any
 
 from pybase.core import collection as C
 from pybase.core.events import RecordErrorEvent, RecordEvent
-from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, to_unique_strings, validate_value
+from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, prepare_value, to_files, to_unique_strings, validate_files, validate_value
 from pybase.core.record import PasswordValue, Record, random_from_pattern
 from pybase.tools.dbutils import find_single_column_unique_index
 from pybase.tools.dbx import Expr, SelectQuery
+from pybase.tools.filesystem import File, file_name
 from pybase.tools.hook import Handler
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, ValidationErrors, required
@@ -84,8 +85,21 @@ def _autogenerate(rec: Record) -> None:
             rec.set_raw(f["name"], random_from_pattern(f["autogeneratePattern"]))
 
 
+def _file_fields(rec: Record) -> list[dict[str, Any]]:
+    return [f for f in rec.collection["fields"] if f["type"] == "file"]
+
+
+def _stored_files(app: Any, rec: Record) -> dict[str, set[str]]:
+    """The file names the database holds for ``rec`` right now, by field."""
+    if rec.is_new or not _file_fields(rec):
+        return {}
+    saved = find_by_id(app, rec.collection, rec.last_saved_pk)
+    return {f["name"]: {file_name(v) for v in to_files(saved.get_raw(f["name"]))} for f in _file_fields(rec)}
+
+
 def _validate_fields(app: Any, rec: Record) -> ValidationErrors:
     conn = app.db.conn()
+    stored = _stored_files(app, rec)
     errors: dict[str, ValidationError | ValidationErrors] = {}
     for f in rec.collection["fields"]:
         name = f["name"]
@@ -107,6 +121,9 @@ def _validate_fields(app: Any, rec: Record) -> ValidationErrors:
                     sql = f"SELECT (1) FROM `{rec.collection['name']}` WHERE `id` = ? COLLATE NOCASE LIMIT 1"
                     if conn.execute(sql, (value,)).fetchone():
                         raise ValidationError("validation_pk_invalid", "The record primary key is invalid or already exists.")
+            if f["type"] == "file":
+                validate_files(f, value, stored.get(name, set()))
+                continue
             validate_value(f, value)
             if f["type"] == "relation":
                 ids = to_unique_strings(value)
@@ -164,6 +181,36 @@ def _write(app: Any, rec: Record, kind: str) -> None:
     except sqlite3.IntegrityError as err:
         raise _unique_error(err, rec) from err
     rec.mark_as_not_new()
+
+
+def _with_files(app: Any, rec: Record, write: Any) -> Any:
+    """Store new files before the row is written, and delete the replaced ones once it's committed.
+
+    If the write or its transaction fails, the new files are removed and the old ones are still there.
+    """
+    fields = _file_fields(rec)
+    if not fields:
+        return write()
+    old = set().union(*_stored_files(app, rec).values())
+    base, storage = rec.files_path, app.storage
+    new = [v for f in fields for v in to_files(rec.get_raw(f["name"])) if isinstance(v, File)]
+
+    def discard(_: BaseException | None = None) -> None:
+        for f in new:
+            storage.delete(f"{base}/{f.name}")
+
+    try:
+        for f in new:
+            storage.write(f"{base}/{f.name}", f.stream, f.content_type, f.original_name)
+        result = write()
+    except BaseException:
+        discard()
+        raise
+    for f in fields:
+        rec.set_raw(f["name"], prepare_value(f, [file_name(v) for v in to_files(rec.get_raw(f["name"]))]))
+    removed = old - {name for f in fields for name in to_files(rec.get_raw(f["name"]))}
+    app.db.after_commit(lambda: [storage.delete(f"{base}/{name}") for name in removed], discard)
+    return result
 
 
 def save(app: Any, rec: Record, *, validate_fields: bool = True) -> None:
@@ -305,7 +352,7 @@ def register_system_hooks(app: Any) -> None:
                 if other["type"] == "auth" and other["id"] != col["id"]:
                     if conn.execute(f"SELECT 1 FROM `{other['name']}` WHERE `id` = ?", (rec.id,)).fetchone():
                         raise ValidationErrors({"id": ValidationError("validation_invalid_auth_id", "Invalid or duplicated auth record id.")})
-        return e.next()
+        return _with_files(app, rec, e.next)
 
     def on_after_success(e: RecordEvent) -> Any:
         for f in e.record.collection["fields"]:
@@ -328,6 +375,8 @@ def register_system_hooks(app: Any) -> None:
     def on_delete_execute(e: RecordEvent) -> Any:
         result = e.next()
         _cascade(app, e.record)
+        files = e.record.files_path
+        app.db.after_commit(lambda: app.storage.delete_dir(files))
         if e.record.collection["type"] == "auth":
             conn = app.db.conn()
             for table in _AUTH_REF_TABLES:

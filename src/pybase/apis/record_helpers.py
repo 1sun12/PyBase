@@ -13,9 +13,11 @@ from pybase.apis.router import RequestEvent, bind_body
 from pybase.core import records
 from pybase.core.events import RecordEnrichEvent
 from pybase.core.expand import expand_records
+from pybase.core.fields import to_unique_strings
 from pybase.core.record import PasswordValue, Record
 from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, snakecase
 from pybase.tools.dbx import Expr, SelectQuery, compile
+from pybase.tools.filesystem import File
 from pybase.tools.search.provider import columnify
 from pybase.tools.security import random_string
 from pybase.tools.search.filter import build_filter
@@ -40,11 +42,19 @@ def auth_export(auth: Any) -> dict[str, Any] | None:
     return clone.public_export()
 
 
-def request_info(e: RequestEvent, body: dict[str, Any] | None = None, context: str = "default") -> RequestInfo:
+def _for_rules(value: Any) -> Any:
+    """Rules see a new file as ``{name, originalName, size}``."""
+    if isinstance(value, list):
+        return [_for_rules(v) for v in value]
+    return value.export() if isinstance(value, File) else value
+
+
+def request_info(e: RequestEvent, body: dict[str, Any] | None = None) -> RequestInfo:
     """``RequestInfo``: query and headers keep their first value; header names are snake_cased."""
     query = {k: e.request.query_params.get(k, "") for k in e.request.query_params}
     headers = {snakecase(k): v for k, v in e.request.headers.items()}
-    return RequestInfo(context, e.request.method, query, headers, body or {}, auth_export(e.auth))
+    body = {k: _for_rules(v) for k, v in (body or {}).items()}
+    return RequestInfo(e.info_context, e.request.method, query, headers, body, auth_export(e.auth))
 
 
 def record_data(e: RequestEvent, rec: Record, superuser: bool) -> dict[str, Any]:
@@ -55,6 +65,16 @@ def record_data(e: RequestEvent, rec: Record, superuser: bool) -> dict[str, Any]
     if not isinstance(body, dict):
         raise bad_request("Failed to read the submitted data.")
     data = rec.replace_modifiers(body)
+    uploads: dict[str, Any] = {}
+    for f in rec.collection["fields"]:
+        if f["type"] == "file":
+            for key in (f["name"], "+" + f["name"], f["name"] + "+"):
+                if files := e.files.get(key):
+                    # names sent next to the uploads are files to keep
+                    kept = to_unique_strings(body.get(key)) if key == f["name"] else []
+                    uploads[key] = [*kept, *files]
+    if uploads:
+        data = rec.replace_modifiers(data | uploads)
     if not superuser:
         is_auth = rec.collection["type"] == "auth"
         for f in rec.collection["fields"]:
