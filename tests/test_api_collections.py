@@ -53,10 +53,10 @@ def test_body_limit(client, su):
         ("GET", "/api/collections/meta/scaffolds"),
     ],
 )
-def test_superuser_guard(client, method, path):
+def test_superuser_guard(client, user_auth, method, path):
     r = client.request(method, path)
     assert (r.status_code, r.json()["message"]) == (401, "The request requires valid record authorization token.")
-    r = client.request(method, path, headers={"Authorization": "user"})
+    r = client.request(method, path, headers=user_auth)
     assert (r.status_code, r.json()["message"]) == (403, "The authorized record is not allowed to perform this action.")
     assert r.json()["data"] == {}
 

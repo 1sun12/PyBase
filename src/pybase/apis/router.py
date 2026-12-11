@@ -54,7 +54,7 @@ class RequestEvent:
         self.app = app
         self.request = request
         self.raw_body = body
-        self.auth: dict[str, Any] | None = None
+        self.auth: Any = None  # the authenticated Record, or None for guests
 
     def json_body(self) -> Any:
         """The parsed JSON body. An empty body is ``{}``; malformed JSON raises ``ValueError``."""

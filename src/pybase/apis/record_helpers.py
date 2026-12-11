@@ -23,17 +23,13 @@ __all__ = ["Form", "RuleTarget", "auth_export", "enrich", "has_manage_access", "
 
 
 def is_superuser(e: RequestEvent) -> bool:
-    auth = e.auth
-    if auth is None:
-        return False
-    name = auth.collection["name"] if isinstance(auth, Record) else auth.get("collectionName")
-    return name == "_superusers"
+    return e.auth is not None and e.auth.collection["name"] == "_superusers"
 
 
 def auth_export(auth: Any) -> dict[str, Any] | None:
     """The auth record as rules see it: every field visible, email included."""
-    if auth is None or isinstance(auth, dict):
-        return auth
+    if auth is None:
+        return None
     clone = auth.clone()
     clone.unhide(*(f["name"] for f in auth.collection["fields"]))
     clone.ignore_email_visibility = True

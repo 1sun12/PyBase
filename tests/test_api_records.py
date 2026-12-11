@@ -6,11 +6,8 @@ import pytest
 
 PASSWORD = secrets.token_hex(8)  # random per run: the repo holds no credentials
 
-USER = {"Authorization": "user"}  # stub auth: users record "user00000000001" until M6
-
-
 @pytest.fixture
-def posts(client, su, app):
+def posts(client, su, app, user_auth):
     client.post("/api/collections", headers=su, json={
         "name": "posts",
         "listRule": "public = true || owner = @request.auth.id",
@@ -26,7 +23,6 @@ def posts(client, su, app):
             {"type": "editor", "name": "body"},
         ],
     })  # fmt: skip
-    app.records("users").create({"id": "user00000000001", "email": "u1@x.co", "password": PASSWORD})
     a = app.records("posts").create({"title": "A", "public": True, "owner": "u2", "secret": "s"})
     b = app.records("posts").create({"title": "B", "public": False, "owner": "user00000000001"})
     c = app.records("posts").create({"title": "C", "public": False, "owner": "u2"})
@@ -37,10 +33,10 @@ def titles(r):
     return sorted(i["title"] for i in r.json()["items"])
 
 
-def test_list_applies_rule(client, su, posts):
+def test_list_applies_rule(client, su, posts, user_auth):
     url = "/api/collections/posts/records"
     assert titles(client.get(url)) == ["A"]
-    assert titles(client.get(url, headers=USER)) == ["A", "B"]
+    assert titles(client.get(url, headers=user_auth)) == ["A", "B"]
     assert titles(client.get(url, headers=su)) == ["A", "B", "C"]
     body = client.get(url, params={"filter": "title != 'A'", "sort": "-title"}, headers=su).json()
     assert [i["title"] for i in body["items"]] == ["C", "B"] and body["totalItems"] == 2
@@ -70,43 +66,43 @@ def test_record_json_shape(client, posts):
     assert picked == {"id": posts["a"], "title": "A"}
 
 
-def test_create_rule(client, su, posts):
+def test_create_rule(client, su, posts, user_auth):
     url = "/api/collections/posts/records"
     r = client.post(url, json={"title": "X", "owner": "user00000000001"})
     assert (r.status_code, r.json()["message"]) == (400, "Failed to create record.")  # guest fails the rule
-    r = client.post(url, headers=USER, json={"title": "X", "owner": "someone-else"})
+    r = client.post(url, headers=user_auth, json={"title": "X", "owner": "someone-else"})
     assert r.status_code == 400
-    r = client.post(url, headers=USER, json={"title": "X", "owner": "user00000000001", "secret": "ignored"})
+    r = client.post(url, headers=user_auth, json={"title": "X", "owner": "user00000000001", "secret": "ignored"})
     assert r.status_code == 200 and r.json()["title"] == "X"
     assert client.get(f"{url}/{r.json()['id']}", headers=su).json()["secret"] == ""  # hidden fields are dropped
-    r = client.post(url, headers=USER, json={"owner": "user00000000001"})
+    r = client.post(url, headers=user_auth, json={"owner": "user00000000001"})
     assert r.json()["data"]["title"]["code"] == "validation_required"
 
 
-def test_update_rule(client, posts):
+def test_update_rule(client, posts, user_auth):
     url = "/api/collections/posts/records"
-    assert client.patch(f"{url}/{posts['a']}", headers=USER, json={"title": "no"}).status_code == 404
-    r = client.patch(f"{url}/{posts['b']}", headers=USER, json={"title": "B2"})
+    assert client.patch(f"{url}/{posts['a']}", headers=user_auth, json={"title": "no"}).status_code == 404
+    r = client.patch(f"{url}/{posts['b']}", headers=user_auth, json={"title": "B2"})
     assert (r.status_code, r.json()["title"]) == (200, "B2")
-    r = client.patch(f"{url}/{posts['b']}", headers=USER, json={"title": ""})
+    r = client.patch(f"{url}/{posts['b']}", headers=user_auth, json={"title": ""})
     assert (r.status_code, r.json()["message"]) == (400, "Failed to update record.")
 
 
-def test_delete_is_superuser_only(client, su, posts):
+def test_delete_is_superuser_only(client, su, posts, user_auth):
     url = f"/api/collections/posts/records/{posts['b']}"
-    r = client.delete(url, headers=USER)
+    r = client.delete(url, headers=user_auth)
     assert (r.status_code, r.json()["message"]) == (403, "Only superusers can perform this action.")
     assert client.delete(url, headers=su).status_code == 204
     assert client.get(url, headers=su).status_code == 404
 
 
-def test_request_hooks(client, app, posts):
+def test_request_hooks(client, app, posts, user_auth):
     @app.on_records_list_request("posts")
     def only_first(e):
         e.records = e.records[:1]
         e.next()
 
-    assert len(client.get("/api/collections/posts/records", headers=USER).json()["items"]) == 1
+    assert len(client.get("/api/collections/posts/records", headers=user_auth).json()["items"]) == 1
 
 
 def test_auth_collection_form(client, su, app):
