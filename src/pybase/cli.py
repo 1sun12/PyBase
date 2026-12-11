@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import sys
+from pathlib import Path
 
 from pybase import __version__
 from pybase.core import records
@@ -29,19 +31,52 @@ def superuser_upsert(app: App, email: str, password: str) -> Record:
     return rec
 
 
+def load_app(path: str | None, data_dir: str | None) -> App:
+    """The ``app`` defined in the hooks file (``--app``, else ``./main.py`` if present), or a new one."""
+    file = Path(path or "main.py")
+    app = None
+    if path or file.exists():
+        spec = importlib.util.spec_from_file_location("main", file)
+        if spec is None or spec.loader is None:
+            raise ValueError(f"can't load {file}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["main"] = module
+        spec.loader.exec_module(module)
+        app = getattr(module, "app", None)
+    if not isinstance(app, App):
+        from pybase import PyBase
+
+        app = PyBase(data_dir or "pb_data")
+    elif data_dir:
+        app.data_dir = Path(data_dir)
+    return app
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pybase", description="PyBase: a backend you extend in Python.")
     parser.add_argument("--version", action="version", version=f"pybase {__version__}")
-    parser.add_argument("--dir", default="pb_data", help="the data directory (default: pb_data)")
+    parser.add_argument("--dir", help="the data directory (default: pb_data)")
     commands = parser.add_subparsers(dest="command")
+    # --dir works before or after the subcommand, like a global flag
+    data = argparse.ArgumentParser(add_help=False)
+    data.add_argument("--dir", default=argparse.SUPPRESS, help="the data directory (default: pb_data)")
+    serve = commands.add_parser("serve", help="start the web server", parents=[data])
+    serve.add_argument("--http", default="127.0.0.1:8090", help="host:port to listen on (default: 127.0.0.1:8090)")
+    serve.add_argument("--app", help="the Python file that defines `app` and its hooks (default: ./main.py if it exists)")
     superuser = commands.add_parser("superuser", help="manage superusers").add_subparsers(dest="action")
-    upsert = superuser.add_parser("upsert", help="create, or update if the email exists, a single superuser")
+    upsert = superuser.add_parser("upsert", help="create, or update if the email exists, a single superuser", parents=[data])
     upsert.add_argument("email")
     upsert.add_argument("password")
     args = parser.parse_args(argv)
 
+    if args.command == "serve":
+        from pybase.apis.serve import serve as run_server
+
+        app = load_app(args.app, args.dir)
+        run_server(app, getattr(app, "router", None), args.http)
+        return 0
     if args.command == "superuser" and args.action == "upsert":
-        app = App(args.dir)
+        app = App(args.dir or "pb_data")
         app.bootstrap()
         try:
             rec = superuser_upsert(app, args.email, args.password)
