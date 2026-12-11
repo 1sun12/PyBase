@@ -17,6 +17,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24  # global EventSource (behind --experimental-eventsource) for the realtime smoke test
       - run: npm ci --ignore-scripts --prefix tests/sdk  # the JS SDK for tests/test_sdk.py
       - run: uv run --frozen pytest -q
 

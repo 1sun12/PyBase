@@ -2,6 +2,14 @@
 
 All notable changes to PyBase (`pybase-server` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.1.4 (M7)
+
+- Realtime over Server-Sent Events: `GET /api/realtime` opens the stream, and `POST /api/realtime` sets a client's subscriptions (`posts/*`, `posts/RECORD_ID`, with optional `?options=` for `filter`, `fields`, query and headers).
+- Record creates, updates and deletes are broadcast after their transaction commits. Each client only gets records its subscription rule allows: the view rule for `posts/RECORD_ID`, the list rule for `posts/*`.
+- A client's auth is dropped when its record is deleted, its password or email changes, or its collection's token secret is rotated.
+- Connections close after 5 idle minutes or 30 minutes in total; the JS SDK reconnects on its own.
+- The JS SDK test now subscribes and checks live events. CI pins Node 24 for it.
+
 ## 0.1.3 (M6)
 
 - Auth tokens: HS256 JWTs signed with the record's `tokenKey` plus the collection secret, so a password or email change logs out earlier sessions. An invalid or expired token is treated as a guest, never an error.
