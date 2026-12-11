@@ -176,6 +176,6 @@ curl -X POST http://127.0.0.1:8090/api/collections/users/records \
   -d '{"email": "ann@example.com", "password": "a-long-password", "passwordConfirm": "a-long-password"}'
 ```
 
-Passwords must be 8 to 71 characters.
+Passwords must be 8 to 71 characters, and at most 72 bytes. Accented letters take 2 bytes and emoji 4.
 
 To verify addresses and let users reset their password, see [Email](Email.md).

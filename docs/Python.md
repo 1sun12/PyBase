@@ -141,7 +141,7 @@ recent = posts.all(filter="views > 10", sort="-created")
 
 `all()` loads every matching record. Never put text from a user into its filter.
 
-To save several things together, or not at all:
+To save several things together, or not at all. Records that you load inside the block can't be changed by anyone else until it ends, so this is also the way to change a counter safely:
 
 ```python
 with app.db.write():

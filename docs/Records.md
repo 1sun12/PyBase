@@ -77,7 +77,7 @@ To change the password of an auth record, send `password`, `passwordConfirm` and
 
 ### Modifiers
 
-Number, select, relation and file fields accept modifiers in the key, so you can change a value without reading it first:
+Number, select, relation and file fields accept modifiers in the key, so you can change a value without reading it first. Simultaneous changes to one record [can lose a step](Running.md#known-limits).
 
 | Key | Effect | Example |
 |---|---|---|
