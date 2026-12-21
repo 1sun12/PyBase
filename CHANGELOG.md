@@ -17,6 +17,7 @@ Catches up with the reference server's releases up to 0.43.3, and fixes the find
 - `HEAD` requests count as `GET` in rate limits. Realtime logins are ended correctly after a collection is renamed. Deleting an auth collection deletes its codes, MFA, devices and OAuth2 links. Provider responses and avatars must arrive within 30 seconds in total.
 - Hooks: `e.extra` is a dict the hooks of one event share. A list or dict changed in place on a record is saved.
 - Email without HTML is sent as plain text, without an empty HTML part.
+- A text field with a `pattern` accepts at most 255 characters.
 - The package is now `pybase-io` on PyPI. `import pybase` and the `pybase` command are unchanged.
 - Development: ruff and pyright run in CI.
 
