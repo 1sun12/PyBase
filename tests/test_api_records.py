@@ -145,3 +145,15 @@ def test_json_that_cannot_be_sent_back_never_breaks_the_list(client, su, body):
     assert listed.status_code == 200
     items = json.loads(listed.content, parse_constant=lambda c: pytest.fail(f"{c} is not JSON"))["items"]
     assert len(items) == (1 if created.status_code == 200 else 0)  # refused means not stored
+
+
+def test_generated_join_names_cant_clash_with_collection_names(client, su, app):
+    # the filter SQL names its joins after collections and fields; a collection could be named like one of them
+    for name, rule in (("posts", ""), ("__collection_posts", '@collection.posts.title ?= "a"')):
+        r = client.post("/api/collections", headers=su, json={"name": name, "listRule": rule, "fields": [{"type": "text", "name": "title"}]})
+        assert r.status_code == 200, r.text
+    app.records("posts").create({"title": "a"})
+    app.records("__collection_posts").create({"title": "z"})
+    r = client.get("/api/collections/__collection_posts/records")
+    assert r.status_code == 200, r.text
+    assert [i["title"] for i in r.json()["items"]] == ["z"]
