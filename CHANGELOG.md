@@ -10,12 +10,12 @@ Catches up with the reference server's releases up to 0.43.3, and fixes the find
 - **Security: a collection named like the server's internal query names** (for example `__collection_posts`) broke its own list. Those names now use a character that collection and field names can't contain.
 - **Security: files of a new record.** A new record whose id is taken, empty or invalid is refused before any of its files are written, also when validation is skipped. A stored file is never overwritten. Deleting a record and creating the same id in one batch no longer deletes the new record's files.
 - **A save writes only the fields it changed.** Before, an edit that overlapped another request wrote back everything it had loaded: it could undo a password change, and delete a file that the other request had added. Modifiers such as `{"views+": 1}` are now exact under load.
-- **Unknown or expired tokens get 401** on every endpoint, like the reference server. Before, they ran as a guest. A custom `load_auth` still runs first.
+- **Unknown or expired tokens get 401** on every `/api/` endpoint, like the reference server. Before, they ran as a guest. A custom `load_auth` still runs first, and your own routes outside `/api/` may use their own `Authorization` scheme.
 - **One-time codes:** when the newest code has used up its guesses, a new request sends a new code instead of the dead one. At most 20 codes are emailed per account per hour.
 - **OAuth2:** a popup that finishes the login from another IP address now asks the user to confirm, instead of failing (`POST /api/oauth2-redirect/confirm`).
 - **Realtime:** a subscription request may come from another address than the stream, as long as the login is the same. Superusers may filter on hidden fields.
 - `HEAD` requests count as `GET` in rate limits. Realtime logins are ended correctly after a collection is renamed. Deleting an auth collection deletes its codes, MFA, devices and OAuth2 links. Provider responses and avatars must arrive within 30 seconds in total.
-- Hooks: `e.extra` is a dict the hooks of one event share. `on_record_update_request` now runs while the database is locked for writing.
+- Hooks: `e.extra` is a dict the hooks of one event share. A list or dict changed in place on a record is saved.
 - Email without HTML is sent as plain text, without an empty HTML part.
 - The package is now `pybase-io` on PyPI. `import pybase` and the `pybase` command are unchanged.
 - Development: ruff and pyright run in CI.
