@@ -1,6 +1,6 @@
 # PyBase documentation
 
-Everything you need to use PyBase 0.2.6. New here? Start with [Getting started](GettingStarted.md).
+Everything you need to use PyBase 0.2.7. New here? Start with [Getting started](GettingStarted.md).
 
 ## Guides
 
@@ -54,6 +54,7 @@ Every endpoint a client can call, what it expects, and what it returns.
 | POST | `/api/collections/{collection}/auth-with-otp` | [Auth](Auth.md#one-time-codes) |
 | POST | `/api/collections/{collection}/auth-with-oauth2` | [OAuth2](OAuth2.md#log-in) |
 | GET, POST | `/api/oauth2-redirect` | [OAuth2](OAuth2.md#redirect-urls) |
+| POST | `/api/oauth2-redirect/confirm` | [OAuth2](OAuth2.md#redirect-urls) |
 | GET | `/api/collections/meta/oauth2-providers` | [OAuth2](OAuth2.md#providers) |
 | POST | `/api/collections/{collection}/auth-refresh` | [Auth](Auth.md#refresh-a-token) |
 | POST | `/api/collections/{collection}/impersonate/{id}` | [Auth](Auth.md#impersonate) |
