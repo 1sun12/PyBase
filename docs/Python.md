@@ -40,6 +40,7 @@ def slug(e):
 - Hooks run in the order they are defined. `priority=` changes it, and lower numbers run first: `@app.on_record_create("posts", priority=-10)`.
 - Hooks are plain functions. `async def` isn't allowed.
 - Hooks run in several threads, so protect your own shared variables with a lock.
+- `e.extra` is a dict that the hooks of one event share: an earlier hook can leave something there for a later one.
 
 ### Refuse something
 
@@ -89,7 +90,7 @@ An error in an after-success hook gives the client a 400, although the change is
 
 ### Request hooks
 
-They only run for API requests. Besides `e.record` and `e.collection`, they have `e.auth` (the logged-in record or `None`), `e.request` (a Starlette request) and `e.ip`.
+They only run for API requests. `on_record_update_request` runs while the database is locked for writing, so that `{"views+": 1}` starts from the latest value: keep it quick, and do slow work in an after-success hook. Besides `e.record` and `e.collection`, they have `e.auth` (the logged-in record or `None`), `e.request` (a Starlette request) and `e.ip`.
 
 | Hook | Extra |
 |---|---|

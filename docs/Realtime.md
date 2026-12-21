@@ -73,7 +73,7 @@ which decodes to:
 { "query": { "filter": "status='live'", "expand": "author", "fields": "id,title,expand" }, "headers": {} }
 ```
 
-- `query.filter` sends only the records that also match this [filter](Filters.md). `@request.*` and `@collection.*` in it are for superusers only.
+- `query.filter` sends only the records that also match this [filter](Filters.md). `@request.*`, `@collection.*` and hidden fields in it are for superusers only.
 - `query.expand` and `query.fields` work as on the [record endpoints](Records.md#expand).
 - `query` and `headers` are visible to API rules as `@request.query.*` and `@request.headers.*`.
 
@@ -88,6 +88,8 @@ The event name is the **exact topic string** you subscribed with, options includ
 `action` is `create`, `update` or `delete`. Events are only sent after the change is committed to the database, so a change that fails or is rolled back is never announced. If a record is changed twice at nearly the same moment, the two events can arrive in either order, or both show the newer version.
 
 ## Auth changes
+
+A subscription request may come from another IP address than the stream, for example when a phone changes networks. It must carry the same login as the requests before it.
 
 If the client's logged-in record is deleted, changes its password or email, or its collection's token secret changes, the client keeps its stream but continues as a guest. Send a new subscription request with a fresh token to log in again.
 

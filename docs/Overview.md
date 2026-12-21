@@ -12,7 +12,7 @@ Send the token from a login response in the `Authorization` header. A `Bearer ` 
 Authorization: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 ```
 
-- Without a token, or with an invalid or expired token, the request runs as a **guest**. A bad token never causes an error by itself.
+- Without a token, the request runs as a **guest**. An unknown or expired token gets 401 on every endpoint, so a client notices at once that its login ended (for example after a password change on another device).
 - Tokens come from [Auth](Auth.md). They stop working when the record's password or email changes.
 - **Superusers** are the records of the `_superusers` collection. They can call every endpoint and bypass every API rule.
 

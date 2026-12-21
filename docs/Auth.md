@@ -107,7 +107,8 @@ Returns the same shape as a password login.
 
 - A code is valid for `otp.duration` seconds (180 by default) and works once. It has `otp.length` digits (8 by default).
 - After 5 attempts, a code is refused with 429, and a new one is needed.
-- A record can have 10 valid codes. After that, requests return the newest one without sending more mail.
+- A record can have 10 valid codes. After that, requests return the newest one without sending more mail, unless its attempts are used up: then a new code is sent.
+- At most 20 codes are emailed per account per hour.
 - Logging in with a code proves who owns the address, so the record becomes verified. If it wasn't before, and MFA is off, its old password stops working, because someone else may have set it.
 - A wrong, used or expired code returns 400 `Invalid or expired OTP.`
 

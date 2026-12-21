@@ -94,8 +94,7 @@ While realtime clients are connected, PyBase can take minutes to stop on its own
 
 ## Known limits
 
-- **The last save wins.** If two people edit the same record at nearly the same moment, the second save can undo the first one, including fields that only the first one changed. If the first one uploaded a file, that file can be deleted.
-- **Counters aren't exact under load.** Many simultaneous `{"views+": 1}` requests for one record can lose some of the steps. For numbers that must be right, create a record per event and count them, for example in a [view](Views.md).
+- **The last save wins, per field.** A save only writes the fields it changed. If two people change the same field of one record at nearly the same moment, the later save keeps its value.
 - **Files** are kept on the server's disk only.
 - **One process.** PyBase can't be spread over several servers.
 

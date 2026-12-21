@@ -77,7 +77,7 @@ To change the password of an auth record, send `password`, `passwordConfirm` and
 
 ### Modifiers
 
-Number, select, relation and file fields accept modifiers in the key, so you can change a value without reading it first. Simultaneous changes to one record [can lose a step](Running.md#known-limits).
+Number, select, relation and file fields accept modifiers in the key, so you can change a value without reading it first. Simultaneous changes to one record don't lose a step: `{"views+": 1}` from many clients at once adds them all.
 
 | Key | Effect | Example |
 |---|---|---|
@@ -126,6 +126,7 @@ GET /api/collections/comments/records?expand=post.author,user
 - A single relation expands to an object; a multiple relation (`maxSelect > 1`) expands to a list.
 - **Back relations:** `{collection}_via_{field}` expands the records of another collection that point at this one, e.g. `comments_via_post` on a post. The result is a list, unless that field has a unique index. At most 1000 records are loaded.
 - Each related record must pass its own collection's `viewRule`. Records that don't are left out. If the related collection's `viewRule` is `null`, that path is skipped for non-superusers.
+- A `hidden` relation field, or a back relation through one, is only expanded for superusers. For anyone else the path is skipped, because the result would show that two records are linked.
 - Unknown or failing paths are skipped silently. They never fail the request.
 - If a path works but a record has nothing to show for it, its `expand` is `{}`. If every path is skipped, there is no `expand` key.
 

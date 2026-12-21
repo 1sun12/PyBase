@@ -9,7 +9,7 @@
 
 PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and hooks written in Python, from a single command. It implements an existing, widely used backend API (see [Credits](#credits)), so clients written for that API, including its official JavaScript SDK, work against PyBase unchanged.
 
-> PyBase is pre-alpha (0.2.6). Expect breaking changes before 1.0.
+> PyBase is pre-alpha (0.2.7). Expect breaking changes before 1.0.
 
 ## Features
 
@@ -125,7 +125,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Credits
 
-PyBase reimplements the HTTP API and behavior of [PocketBase](https://pocketbase.io), created by Gani Georgiev, in Python, so clients written for it (including its official JS SDK) work against PyBase unchanged. The filter parser is a port of [fexpr](https://github.com/ganigeorgiev/fexpr), also by Gani Georgiev. PyBase is an independent project and isn't affiliated with or endorsed by PocketBase.
+PyBase reimplements the HTTP API and behavior of [PocketBase](https://pocketbase.io), created by Gani Georgiev, in Python, so clients written for it (including its official JS SDK) work against PyBase unchanged. The filter parser is a port of [fexpr](https://ganigeorgiev.com/fexpr), also by Gani Georgiev. PyBase is an independent project and isn't affiliated with or endorsed by PocketBase.
 
 ## License
 

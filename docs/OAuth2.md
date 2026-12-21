@@ -85,6 +85,8 @@ https://example.com/api/oauth2-redirect
 
 Otherwise, register the page of your own app that handles step 3.
 
+If the popup finishes the login from another IP address than the one that opened it (a phone that changes networks, or someone else's browser), the popup asks first: it shows both addresses, and the user confirms or cancels. A cancelled login reaches the app as an error.
+
 ## Which record is used
 
 1. The record already linked to this account at the provider.
