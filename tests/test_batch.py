@@ -171,6 +171,32 @@ def test_a_timed_out_batch_writes_nothing_even_if_a_hook_ignores_the_error(clien
     assert titles(client) == []
 
 
+def test_a_hook_that_ignores_the_timeout_cannot_write_raw_sql_either(client, app, su, posts):
+    import sqlite3
+
+    with app.db.write() as tx:
+        tx.execute("CREATE TABLE side (x)")
+
+    @app.on_record_create("posts")
+    def hook(e):
+        tx = e.app.db.conn()
+        try:
+            tx.execute("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3e7) INSERT INTO side SELECT x FROM c WHERE x < 0")
+        except sqlite3.Error:
+            pass
+        try:  # the transaction is gone: this would be saved on its own
+            tx.execute("INSERT INTO side VALUES (1)")
+        except sqlite3.Error:
+            pass
+        return e.next()
+
+    client.patch("/api/settings", headers=su, json={"batch": {"enabled": True, "maxRequests": 5, "timeout": 1}})
+    r = client.post(URL, headers=su, json={"requests": [{"method": "POST", "url": posts, "body": {"title": "a"}}]})
+    assert r.status_code == 400
+    assert app.db.reader().execute("SELECT count(*) FROM side").fetchone()[0] == 0
+    assert titles(client) == []
+
+
 def test_delete_and_recreate_the_same_id_keeps_the_new_files(client, posts, su, app):
     old = client.post(posts, headers=su, data={"title": "old"}, files={"doc": ("a.txt", b"old")}).json()
     payload = {"requests": [

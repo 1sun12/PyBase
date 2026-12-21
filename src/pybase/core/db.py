@@ -12,6 +12,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 __all__ = ["DB", "MIN_SQLITE_VERSION", "connect"]
 
@@ -29,12 +30,12 @@ PRAGMAS = (
 )
 
 
-def connect(path: str | Path) -> sqlite3.Connection:
+def connect(path: str | Path, *, cached_statements: int = 128) -> sqlite3.Connection:
     """Open a connection with the standard pragmas. Transactions are explicit (autocommit on)."""
     if sqlite3.sqlite_version_info < MIN_SQLITE_VERSION:
         need = ".".join(map(str, MIN_SQLITE_VERSION))
         raise RuntimeError(f"PyBase needs SQLite >= {need}, but Python is linked against {sqlite3.sqlite_version}.")
-    conn = sqlite3.connect(path, autocommit=True, check_same_thread=False)
+    conn = sqlite3.connect(path, autocommit=True, check_same_thread=False, cached_statements=cached_statements)
     conn.row_factory = sqlite3.Row
     conn.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)  # defensive mode
     for pragma in PRAGMAS:
@@ -42,12 +43,30 @@ def connect(path: str | Path) -> sqlite3.Connection:
     return conn
 
 
+_WRITES = {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE}  # DDL also writes sqlite_master
+
+
+def writes_in_transaction(conn: sqlite3.Connection) -> Callable[..., int]:
+    """An authorizer that refuses writes outside a transaction.
+
+    An interrupted write makes SQLite roll the whole transaction back. Code that catches that error and goes on
+    would otherwise write outside any transaction, so part of a failed transaction would be kept.
+    """
+
+    def check(action: int, *_: Any) -> int:
+        return sqlite3.SQLITE_DENY if action in _WRITES and not conn.in_transaction else sqlite3.SQLITE_OK
+
+    return check
+
+
 class DB:
     """A ``data.db`` handle: one locked writer, one reader per thread."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
-        self._writer = connect(self.path)
+        # no statement cache: the authorizer runs only when a statement is compiled, never when a cached one is reused
+        self._writer = connect(self.path, cached_statements=0)
+        self._writer.set_authorizer(writes_in_transaction(self._writer))
         self._lock = threading.RLock()
         self._depth = 0
         self._owner: int | None = None

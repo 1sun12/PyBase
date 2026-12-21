@@ -186,7 +186,6 @@ def _remember_saved(app: Any, rec: Record) -> None:
 
 
 def _write(app: Any, rec: Record, kind: str) -> None:
-    app.db.check_open()  # a hook may have caught an interrupt that ended the transaction
     conn = app.db.conn()
     export = rec.db_export()
     if not export.get("id"):
@@ -311,7 +310,6 @@ def delete(app: Any, rec: Record) -> None:
 
 
 def _delete_row(app: Any, rec: Record) -> None:
-    app.db.check_open()
     app.db.conn().execute(f"DELETE FROM `{rec.collection['name']}` WHERE `id` = ?", (rec.last_saved_pk,))
 
 
