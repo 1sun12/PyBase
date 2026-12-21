@@ -88,6 +88,29 @@ def test_otp_guesses_are_limited_per_code(client, app, su, outbox, account):
     assert post(client, "auth-with-otp", login).status_code == 429  # even the right code is dead now
 
 
+def test_a_stranger_cannot_block_someones_codes(client, app, su, outbox, account):
+    # anyone who knows the address can fill the active codes and burn the newest one with wrong guesses
+    setup(client, su, otp={"enabled": True})
+    email = account[0].get("email")
+    for _ in range(10):
+        newest = post(client, "request-otp", {"email": email}).json()["otpId"]
+    outbox()
+    stranger = TestClient(new_asgi(app), client=("10.0.0.9", 1))
+    for _ in range(5):
+        post(stranger, "auth-with-otp", {"otpId": newest, "password": "00000000"})
+    login = ask_code(client, outbox, email)  # the owner still gets a working code
+    assert login["otpId"] != newest
+    assert post(client, "auth-with-otp", login).status_code == 200
+
+
+def test_otp_mail_is_capped_per_account(client, app, su, outbox, account, monkeypatch):
+    setup(client, su, otp={"enabled": True})
+    monkeypatch.setattr("pybase.apis.record_otp.MAX_ACTIVE", 1000)
+    for _ in range(25):
+        post(client, "request-otp", {"email": account[0].get("email")})
+    assert len(outbox()) == 20
+
+
 def test_otp_expiry_and_owner(client, app, su, outbox, account):
     setup(client, su, otp={"enabled": True, "duration": 10})
     login = ask_code(client, outbox, account[0].get("email"))

@@ -24,6 +24,7 @@ __all__ = ["bind_record_otp_api"]
 
 ATTEMPTS = 5  # wrong guesses per code; the code is worthless after that
 MAX_ACTIVE = 10
+MAILS_PER_HOUR = 20  # per account, so issuing fresh codes can't flood someone's inbox
 _INVALID = "Invalid or expired OTP"
 
 
@@ -46,8 +47,10 @@ def bind_record_otp_api(router: Router) -> None:
                 ev.response = e.json(200, {"otpId": random_string(15, "abcdefghijklmnopqrstuvwxyz0123456789")})
                 return
             active = recent_otps(e.app, ev.record)
-            if len(active) >= MAX_ACTIVE:  # no more mail for now: the newest code still works
-                ev.response = e.json(200, {"otpId": active[0]})
+            # a code whose guesses are used up is never handed out again: anyone can burn one with wrong guesses
+            newest_works = bool(active) and not e.app.limiter.spent(("otp", active[0]), ATTEMPTS, 86400)
+            if (len(active) >= MAX_ACTIVE and newest_works) or not e.app.limiter.allow(("otp-mail", ev.record.id), MAILS_PER_HOUR, 3600):
+                ev.response = e.json(200, {"otpId": active[0] if active else random_string(15, "abcdefghijklmnopqrstuvwxyz0123456789")})
                 return
             otp, code = create_otp(e.app, ev.record, ev.password), ev.password
             e.app.send_in_background("OTP", ev.record, lambda app, r: mails.send_otp(app, r, otp.id, code))
