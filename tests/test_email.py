@@ -314,3 +314,8 @@ def test_confirmation_page(client):
     assert client.get("/_/app.js").headers["content-type"].startswith("text/javascript")
     for path in ("nope", "../__init__.py", "%2e%2e/__init__.py", "..%2f__init__.py"):
         assert client.get(f"/_/{path}").status_code == 404
+
+
+def test_a_text_only_message_has_no_empty_html_part():
+    msg = Message(to=["to@example.com"], subject="s", html="", text="plain only", sender="from@example.com").build()
+    assert (msg.get_content_type(), msg.get_content().strip()) == ("text/plain", "plain only")

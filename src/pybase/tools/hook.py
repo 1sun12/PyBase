@@ -28,6 +28,11 @@ class Event:
 
     _next: Callable[[], Any] | None = None
 
+    @property
+    def extra(self) -> dict[str, Any]:
+        """Data the handlers of one event can share: an earlier handler puts something here for a later one."""
+        return self.__dict__.setdefault("_extra", {})
+
     def next(self) -> Any:
         """Run the rest of the handler chain. A no-op at the end of the chain."""
         if self._next is not None:
