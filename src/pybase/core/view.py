@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from pybase.core import collection as C
+from pybase.core.db import writes_in_transaction
 from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, new_field, validate_settings
 from pybase.core.record import Record
 from pybase.tools.dbutils import split
@@ -194,6 +195,7 @@ def _guard(conn: sqlite3.Connection, query: str) -> None:
         if f["type"] == "password" or (c["type"] == "auth" and f["name"] == "tokenKey")
     }
     denied: list[str] = []
+    base = writes_in_transaction(conn)
 
     def check(action: int, table: str | None, column: str | None, _db: str | None, _source: str | None) -> int:
         # pragma_database_list and the like show the server's files and schema
@@ -202,7 +204,7 @@ def _guard(conn: sqlite3.Connection, query: str) -> None:
         ):
             denied.append(f"{table}.{column}" if column else table)
             return sqlite3.SQLITE_DENY
-        return sqlite3.SQLITE_OK
+        return base(action, table, column, _db, _source)
 
     # SQLite skips the authorizer while it names a view's columns, so the query itself is compiled under it
     conn.set_authorizer(check)
@@ -213,7 +215,7 @@ def _guard(conn: sqlite3.Connection, query: str) -> None:
             raise ViewError(f"the view may not read {denied[0]}") from err
         raise
     finally:
-        conn.set_authorizer(None)
+        conn.set_authorizer(writes_in_transaction(conn))  # the writer's own rule
 
 
 def _create(conn: sqlite3.Connection, name: str, query: str) -> list[sqlite3.Row]:
