@@ -161,11 +161,11 @@ def messages_for(app: Any, action: str, rec: Record) -> list[tuple[Client, str, 
     return out
 
 
-def unset_clients_auth(app: Any, collection_name: str, record_id: str | None = None) -> None:
+def unset_clients_auth(app: Any, collection_id: str, record_id: str | None = None) -> None:
     """Drop the auth of clients bound to a deleted or rotated auth record (or a whole collection)."""
     for client in app.subscriptions.clients():
         auth = client.auth
-        if auth is not None and auth.collection["name"] == collection_name and record_id in (None, auth.id):
+        if auth is not None and auth.collection["id"] == collection_id and record_id in (None, auth.id):
             client.auth = None
 
 
@@ -214,7 +214,7 @@ def bind_realtime_events(app: Any) -> None:
 
     def on_auth_delete(e: RecordEvent) -> Any:
         if e.record.collection["type"] == "auth":
-            unset_clients_auth(e.app, e.record.collection["name"], e.record.id)
+            unset_clients_auth(e.app, e.record.collection["id"], e.record.id)
         return e.next()
 
     bindings = [

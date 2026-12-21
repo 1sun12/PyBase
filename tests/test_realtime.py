@@ -180,3 +180,15 @@ def test_late_auth_update_does_not_restore_an_older_login(app, client):
     app.hooks.record_after_update_success.bind(Handler(race, priority=-200))
     app.records("users").update(rec.id, {"name": "n"})
     assert raced and c.auth.get("verified") is False
+
+
+def test_auth_is_dropped_after_a_rename(app, client, su):
+    # client.auth holds the collection as it was at login; a rename must not hide it from the cleanup
+    rec = app.records("users").create({"email": f"{secrets.token_hex(6)}@example.com", "password": secrets.token_hex(8)})
+    c = watch(app, "users/*", auth=rec)
+    assert client.patch("/api/collections/users", headers=su, json={"name": "members"}).status_code == 200
+    client.patch("/api/collections/members", headers=su, json={"authToken": {"secret": secrets.token_hex(25)}})
+    assert c.auth is None
+    c.auth = rec  # still the old name
+    assert client.delete("/api/collections/members", headers=su).status_code == 204
+    assert c.auth is None
