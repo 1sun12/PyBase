@@ -999,6 +999,9 @@ def delete(conn: sqlite3.Connection, col: dict[str, Any], *, check: bool = True)
         raise ValueError(f"[{col['name']}] failed to delete due to existing relation references: {', '.join(refs)}")
     conn.execute(f"DROP {'VIEW' if col['type'] == 'view' else 'TABLE'} IF EXISTS `{col['name']}`")
     conn.execute("DELETE FROM `_collections` WHERE `id` = ?", (col["id"],))
+    if col["type"] == "auth":  # a collection recreated under the same name gets the same id
+        for table in ("_mfas", "_otps", "_authOrigins", "_externalAuths"):
+            conn.execute(f"DELETE FROM `{table}` WHERE `collectionRef` = ?", (col["id"],))
     if check:
         for other in find_all(conn):
             error = _view_error(conn, other) if other["type"] == "view" else ""
