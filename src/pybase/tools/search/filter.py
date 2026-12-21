@@ -90,7 +90,7 @@ class ResolverResult:
 
 
 class FieldResolver(Protocol):
-    def resolve(self, field: str) -> ResolverResult: ...
+    def resolve(self, field: str, /) -> ResolverResult: ...
 
 
 class FilterError(ValueError):

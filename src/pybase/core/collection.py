@@ -696,7 +696,7 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
                 if p in before and p["name"] not in seen:
                     seen.add(p["name"])
                     continue  # unchanged, so imported data with other providers can still be edited
-                bad = collect({k: lambda k=k: required(p.get(k)) for k in ("name", "clientId", "clientSecret")})
+                bad = collect({k: lambda k=k, p=p: required(p.get(k)) for k in ("name", "clientId", "clientSecret")})
                 for k in ("authURL", "tokenURL", "userInfoURL"):
                     needed = k != "userInfoURL" and p["name"].startswith("oidc")
                     if (p.get(k) and not _WEB_URL.fullmatch(p[k])) or (needed and not p.get(k)):

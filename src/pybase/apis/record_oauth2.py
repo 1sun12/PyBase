@@ -77,7 +77,7 @@ def _submit(e: RequestEvent, router: Router, ev: RecordOAuth2RequestEvent, linke
             if col["name"] == "_superusers":
                 raise bad_request("Superusers are not allowed to sign-up with OAuth2.")
             created = run_record_request(e, router, "POST", col["name"], body=data, context="oauth2")
-            ev.record = records.find_by_id(app, col, json.loads(created.body)["id"])
+            ev.record = records.find_by_id(app, col, json.loads(created.body)["id"])  # pyright: ignore[reportArgumentType]
             if ev.record.get("email") == user.email and not ev.record.get("verified"):
                 ev.record.set("verified", True)
                 app.save(ev.record)

@@ -574,7 +574,7 @@ def validate_settings(
             required(_str(cid))
             if old is not None and old.get("collectionId") != cid:
                 raise ValidationError("validation_field_relation_change", "The relation collection cannot be changed.")
-            rel = find_collection(cid)
+            rel = find_collection(cid)  # pyright: ignore[reportArgumentType]
             if rel is None or rel["id"] != cid:
                 raise ValidationError("validation_field_relation_missing_collection", "The relation collection doesn't exist.")
             if rel["type"] == "view" and collection.get("type") != "view":

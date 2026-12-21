@@ -42,7 +42,9 @@ pybase = "pybase.cli:main"
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
+    "pyright>=1.1.414",
     "pytest>=8",
+    "ruff>=0.17.8",
 ]
 
 [build-system]
@@ -54,3 +56,14 @@ module-name = "pybase"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint]
+# pyflakes, the classic error rules and bugbear. shortcut: no `ruff format` gate yet (it would rewrite ~44 files), add it in a cleanup branch of its own
+select = ["E4", "E7", "E9", "F", "B"]
+
+[tool.pyright]
+# shortcut: tests/ isn't type-checked yet (78 findings, mostly Optional in asserts), add it once those are cleaned up
+include = ["src"]

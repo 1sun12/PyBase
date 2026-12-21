@@ -100,7 +100,7 @@ def _run_one(e: RequestEvent, router: Router, item: dict[str, Any], files: dict[
     # the login always comes from the batch request itself
     own = {str(k).lower(): str(v) for k, v in item["headers"].items() if str(k).lower() != "authorization"}
     response = run_record_request(e, router, method, collection, record_id, item["body"], "batch", m["query"] or "", own, files)
-    return {"body": json.loads(response.body) if response.body else None, "status": response.status_code}
+    return {"body": json.loads(response.body) if response.body else None, "status": response.status_code}  # pyright: ignore[reportArgumentType]
 
 
 def bind_batch_api(router: Router) -> None:

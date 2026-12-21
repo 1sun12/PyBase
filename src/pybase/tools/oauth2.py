@@ -169,7 +169,7 @@ class Provider:
             raise OAuth2Error("checking ID token signatures isn't supported yet: set userInfoURL instead of jwksURL")
         options = {"verify_signature": False, "verify_exp": True, "verify_aud": True, "verify_iat": True, "require": ["exp", "aud"]}
         try:
-            claims = jwt.decode(_text(token.get("id_token")), options=options, audience=self.client_id, leeway=300)
+            claims = jwt.decode(_text(token.get("id_token")), options=options, audience=self.client_id, leeway=300)  # pyright: ignore[reportArgumentType]
         except jwt.PyJWTError as err:
             raise OAuth2Error(f"invalid ID token: {err}") from err
         issuers = self.extra.get("issuers")

@@ -7,7 +7,7 @@ Record hooks are tagged with the collection name and id, so a handler bound with
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pybase.tools.hook import Event, Handler, Hook, TaggedHook
 
@@ -66,6 +66,7 @@ class RecordEnrichEvent(Event):
 
 
 class _CollectionEvent(Event):
+    response: Any  # set by the handler; annotation only, so reads still fall through to the HTTP event
     collection: dict[str, Any]
 
     def tags(self) -> list[str]:
@@ -163,6 +164,8 @@ class FileDownloadRequestEvent(RecordRequestEvent):
 class BatchRequestEvent(AppEvent):
     """``batch_request``: ``e.batch`` is the list of ``{method, url, headers, body}`` requests."""
 
+    response: Any
+
     def __init__(self, request_event: Any, batch: list[dict[str, Any]]) -> None:
         super().__init__(request_event.app)
         self.request_event, self.batch = request_event, batch
@@ -229,6 +232,10 @@ class Hooks:
 
     def __getitem__(self, name: str) -> Hook[Any]:
         return getattr(self, name)
+
+    if TYPE_CHECKING:  # the hooks are set in __init__ from APP_HOOKS
+
+        def __getattr__(self, name: str) -> Hook[Any]: ...
 
 
 class HookBinder:

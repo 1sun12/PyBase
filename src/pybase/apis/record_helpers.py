@@ -136,7 +136,7 @@ class Form:
                 elif not original.validate_password(self.old):
                     errors["oldPassword"] = ValidationError("validation_invalid_old_password", "Missing or invalid old password.")
         if errors:
-            raise ValidationErrors(errors)
+            raise ValidationErrors(errors)  # pyright: ignore[reportArgumentType]
 
     def submit(self) -> None:
         self.validate()
