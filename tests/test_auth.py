@@ -186,3 +186,18 @@ def test_a_custom_auth_loader_still_works(app):
     with TestClient(new_asgi(app, load_auth=loader)) as c:
         assert c.get("/api/collections", headers={"Authorization": "my-own-scheme"}).status_code == 200
         assert c.get("/api/collections", headers={"Authorization": "other"}).status_code == 401
+
+
+def test_own_routes_outside_api_may_use_their_own_authorization(app):
+    # e.g. a webhook sender that signs in with Basic auth
+    from starlette.testclient import TestClient
+
+    from pybase.apis import new_asgi
+
+    from pybase.apis import new_router
+
+    router = new_router()
+    router.post("/webhooks/payments")(lambda e: e.json(200, {"got": e.request.headers["authorization"]}))
+    with TestClient(new_asgi(app, router)) as c:
+        assert c.post("/webhooks/payments", headers={"Authorization": "Basic dXNlcjpwYXNz"}).json() == {"got": "Basic dXNlcjpwYXNz"}
+        assert c.get("/api/health", headers={"Authorization": "Basic dXNlcjpwYXNz"}).status_code == 401

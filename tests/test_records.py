@@ -2,6 +2,7 @@
 
 import secrets
 import sqlite3
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -10,6 +11,7 @@ from pybase.core import collection as C
 from pybase.core.app import App
 from pybase.core.record import Record, random_from_pattern
 from pybase.tools.filesystem import File
+from pybase.tools.hook import Handler
 from pybase.tools.validation import ValidationErrors
 
 PASSWORD = secrets.token_hex(8)  # random per run: the repo holds no credentials
@@ -307,3 +309,21 @@ def test_a_rolled_back_save_can_be_retried(app):
     assert app.records("posts").get(rec.id).get("title") == "x"
     app.save(rec)
     assert app.records("posts").get(rec.id).get("title") == "new"
+
+
+def test_an_update_request_does_not_hold_the_write_lock_in_its_hooks(app, client, su):
+    # slow work in a request hook (or bcrypt for a password) must not stop every other write
+    r = client.post("/api/collections", headers=su, json={"name": "notes", "updateRule": "", "fields": [{"type": "number", "name": "n"}]})
+    assert r.status_code == 200, r.text
+    note = app.records("notes").create({"n": 1})
+    other = []
+
+    def hook(e):
+        t = threading.Thread(target=lambda: other.append(app.records("notes").create({"n": 9})))
+        t.start()
+        t.join(3)
+        return e.next()
+
+    app.hooks.record_update_request.bind(Handler(hook))
+    assert client.patch(f"/api/collections/notes/records/{note.id}", json={"n+": 1}).json()["n"] == 2
+    assert len(other) == 1
