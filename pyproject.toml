@@ -1,5 +1,5 @@
 [project]
-name = "pybase-server"
+name = "pybase-io"
 version = "0.2.6"
 description = "A backend you extend in Python: REST API, auth, realtime and hooks."
 readme = "README.md"

@@ -254,7 +254,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pybase-server"
+name = "pybase-io"
 version = "0.2.6"
 source = { editable = "." }
 dependencies = [
