@@ -30,3 +30,9 @@ class RateLimiter:
                 return False
             self._windows[key] = (end, hits + 1)
             return True
+
+    def spent(self, key: Any, limit: int, seconds: float) -> bool:
+        """Whether ``allow`` would refuse ``key`` now, without counting a hit."""
+        with self._lock:
+            end, hits = self._windows.get((key, limit, seconds), (0.0, 0))
+            return end > time.monotonic() and hits >= limit

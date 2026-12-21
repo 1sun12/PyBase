@@ -7,6 +7,7 @@ import zipfile
 import pytest
 from PIL import Image
 
+from pybase.core import records
 from pybase.core.tokens import new_auth_token, new_token
 from pybase.tools.filesystem import File, LocalStorage, detect_type, normalize_name
 
@@ -252,3 +253,27 @@ def test_file_hooks(client, app, docs):
         e.next()
 
     assert 'filename="nice.txt"' in get(client, rec, rec["one"]).headers["content-disposition"]
+
+
+def test_storage_never_overwrites_a_file(tmp_path):
+    s = LocalStorage(tmp_path)
+    s.write("c/r/a.txt", io.BytesIO(b"first"), "text/plain")
+    with pytest.raises(FileExistsError):
+        s.write("c/r/a.txt", io.BytesIO(b"second"), "text/plain")
+    assert (tmp_path / "c/r/a.txt").read_bytes() == b"first"
+    assert sorted(p.name for p in (tmp_path / "c/r").iterdir()) == ["a.txt", "a.txt.attrs"]  # no temp file left
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_new_record_with_a_taken_id_writes_no_files(app, docs, monkeypatch, validate):
+    # files go to a folder named after the record id: a taken id must never reach another record's folder
+    owner = app.records("docs").create({"one": File.from_bytes(b"mine", "a.txt")})
+    writes = []
+    real = LocalStorage.write
+    monkeypatch.setattr(LocalStorage, "write", lambda self, key, *a, **kw: (writes.append(key), real(self, key, *a, **kw)))
+    rec = app.records("docs").new({"id": owner.id, "one": File.from_bytes(b"theirs", "a.txt")})
+    with pytest.raises(Exception):  # noqa: B017 - a validation error or the database's unique constraint
+        records.save(app, rec, validate_fields=validate)
+    assert writes == []
+    [path] = stored(app, {"id": owner.id})
+    assert (app.storage.root / path).read_bytes() == b"mine"

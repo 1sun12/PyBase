@@ -1,7 +1,7 @@
 """Relation expansion (``core/record_query_expand.go``).
 
 ``expand_records(app, recs, ["author", "comments_via_post.user"], fetch)`` loads the related
-records through ``fetch(collection, ids)`` (which applies access rules) and stores them on
+records through ``fetch(field, collection, ids)`` (which applies access rules) and stores them on
 ``rec.expand``: a single record for single relations, a list for multiple ones.
 """
 
@@ -22,7 +22,8 @@ MAX_DEPTH = 6
 _VIA = re.compile(r"^(\w+)_via_(\w+)$")
 _VIA_OLD = re.compile(r"^(\w+)\((\w+)\)$")
 
-Fetch = Callable[[dict[str, Any], list[str]], list[Record]]
+# fetch(relation field, related collection, ids); for a back-relation the field is the one pointing back
+Fetch = Callable[[dict[str, Any], dict[str, Any], list[str]], list[Record]]
 
 
 def normalize_expands(paths: list[str]) -> list[str]:
@@ -74,6 +75,7 @@ def _expand(app: Any, recs: list[Record], path: str, fetch: Fetch, depth: int) -
             if ids:
                 rec.set_raw(head, ids)
         multiple = find_single_column_unique_index(rel_col["indexes"], name) is None
+        field = back
     else:
         field = next((f for f in main["fields"] if f["name"] == head and f["type"] == "relation"), None)
         if field is None:
@@ -84,7 +86,7 @@ def _expand(app: Any, recs: list[Record], path: str, fetch: Fetch, depth: int) -
         multiple = is_multiple(field)
 
     wanted = list(dict.fromkeys(i for rec in recs for i in _ids(rec.get_raw(head))))
-    rels = fetch(rel_col, wanted) if wanted else []
+    rels = fetch(field, rel_col, wanted) if wanted else []
     if rest:
         _expand(app, rels, rest, fetch, depth + 1)
     by_id = {r.id: r for r in rels}

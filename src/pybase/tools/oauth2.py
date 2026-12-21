@@ -24,6 +24,7 @@ __all__ = ["OAuth2Error", "PROVIDERS", "Provider", "User", "download_public_file
 TIMEOUT = 15
 MAX_RESPONSE = 1 << 20
 MAX_AVATAR = 10 << 20
+RESPONSE_SECONDS = 30  # total, for a provider response or an avatar
 
 # name -> display name, scopes and endpoints
 PROVIDERS: dict[str, dict[str, Any]] = {
@@ -76,6 +77,22 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # a token or secret must not follow a redirect somewhere else
 
 
+def _read(response: Any, limit: int) -> bytes:
+    """Up to ``limit`` bytes, within ``RESPONSE_SECONDS`` in total: a per-read timeout alone lets a slow server drip forever.
+
+    shortcut: the status line and headers are still only bounded per read, add a deadline there if it's ever abused.
+    """
+    deadline, out = time.monotonic() + RESPONSE_SECONDS, bytearray()
+    while len(out) < limit:
+        if time.monotonic() > deadline:
+            raise TimeoutError("the response took too long")
+        chunk = response.read1(min(1 << 16, limit - len(out)))
+        if not chunk:
+            break
+        out += chunk
+    return bytes(out)
+
+
 def _request(url: str, data: dict[str, str] | None = None, headers: dict[str, str] | None = None) -> tuple[int, Any]:
     """The status and the parsed JSON body (None when it isn't JSON)."""
     if urlsplit(url).scheme not in ("http", "https"):
@@ -84,7 +101,7 @@ def _request(url: str, data: dict[str, str] | None = None, headers: dict[str, st
     request = urllib.request.Request(url, body, {"Accept": "application/json", "User-Agent": "PyBase", **(headers or {})})
     try:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=TIMEOUT) as response:
-            status, raw = response.status, response.read(MAX_RESPONSE)
+            status, raw = response.status, _read(response, MAX_RESPONSE)
     except urllib.error.HTTPError as err:
         status, raw = err.code, err.read(MAX_RESPONSE)
     except (OSError, http.client.HTTPException) as err:
@@ -248,7 +265,7 @@ def download_public_file(url: str) -> File:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _GuardedHTTP, _GuardedHTTPS)
     try:
         with opener.open(urllib.request.Request(url, headers={"User-Agent": "PyBase"}), timeout=10) as response:
-            content = response.read(MAX_AVATAR + 1)
+            content = _read(response, MAX_AVATAR + 1)
     except (OSError, ValueError, http.client.HTTPException) as err:
         raise OAuth2Error(f"can't download the avatar: {err}") from err
     if not content or len(content) > MAX_AVATAR:

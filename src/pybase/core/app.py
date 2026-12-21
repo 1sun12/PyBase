@@ -179,9 +179,11 @@ class RecordService:
         return records.find_by_id(self.app, self.collection, record_id)
 
     def update(self, record_id: str, data: dict[str, Any]) -> Record:
-        rec = self.get(record_id)
-        rec.load(data)
-        self.app.save(rec)
+        # load under the write lock, so modifiers such as "n+" see the latest value
+        with self.app.db.write():  # pyright: ignore[reportOptionalMemberAccess]
+            rec = self.get(record_id)
+            rec.load(data)
+            self.app.save(rec)
         return rec
 
     def delete(self, record_id: str) -> None:

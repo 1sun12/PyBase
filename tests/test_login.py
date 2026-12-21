@@ -88,6 +88,29 @@ def test_otp_guesses_are_limited_per_code(client, app, su, outbox, account):
     assert post(client, "auth-with-otp", login).status_code == 429  # even the right code is dead now
 
 
+def test_a_stranger_cannot_block_someones_codes(client, app, su, outbox, account):
+    # anyone who knows the address can fill the active codes and burn the newest one with wrong guesses
+    setup(client, su, otp={"enabled": True})
+    email = account[0].get("email")
+    for _ in range(10):
+        newest = post(client, "request-otp", {"email": email}).json()["otpId"]
+    outbox()
+    stranger = TestClient(new_asgi(app), client=("10.0.0.9", 1))
+    for _ in range(5):
+        post(stranger, "auth-with-otp", {"otpId": newest, "password": "00000000"})
+    login = ask_code(client, outbox, email)  # the owner still gets a working code
+    assert login["otpId"] != newest
+    assert post(client, "auth-with-otp", login).status_code == 200
+
+
+def test_otp_mail_is_capped_per_account(client, app, su, outbox, account, monkeypatch):
+    setup(client, su, otp={"enabled": True})
+    monkeypatch.setattr("pybase.apis.record_otp.MAX_ACTIVE", 1000)
+    for _ in range(25):
+        post(client, "request-otp", {"email": account[0].get("email")})
+    assert len(outbox()) == 20
+
+
 def test_otp_expiry_and_owner(client, app, su, outbox, account):
     setup(client, su, otp={"enabled": True, "duration": 10})
     login = ask_code(client, outbox, account[0].get("email"))
@@ -431,3 +454,35 @@ def test_redirect_goes_to_the_waiting_client(client, app):
 def test_provider_list(client, su):
     assert client.get("/api/collections/meta/oauth2-providers").status_code == 401
     assert {p["name"] for p in client.get("/api/collections/meta/oauth2-providers", headers=su).json()} == {"google", "github", "oidc", "oidc2", "oidc3"}
+
+
+def test_a_slow_provider_cannot_hold_a_request(monkeypatch):
+    # a server that sends one byte at a time never trips the per-read timeout
+    import socket
+    import threading
+
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen()
+    stop = threading.Event()
+
+    def drip():
+        conn, _ = srv.accept()
+        conn.recv(65536)
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n")
+        while not stop.wait(0.2):
+            try:
+                conn.sendall(b"x")
+            except OSError:
+                break
+        conn.close()
+
+    threading.Thread(target=drip, daemon=True).start()
+    monkeypatch.setattr(oauth2, "RESPONSE_SECONDS", 1, raising=False)  # a one second budget
+    result = []
+    t = threading.Thread(target=lambda: result.append(pytest.raises(OAuth2Error, oauth2._request, f"http://127.0.0.1:{srv.getsockname()[1]}/token")))
+    t.start()
+    t.join(5)
+    stop.set()
+    srv.close()
+    assert not t.is_alive() and result

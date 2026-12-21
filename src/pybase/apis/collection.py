@@ -119,7 +119,7 @@ def bind_collection_api(router: Router) -> None:
             if new is not None:
                 _follow_rename(e, old["name"], new["name"])
             if old["type"] == "auth" and (new is None or _secret(new) != _secret(old)):
-                unset_clients_auth(e.app, old["name"])
+                unset_clients_auth(e.app, old["id"])
         return e.no_content()
 
     @router.get("/api/collections/{collection}")
@@ -155,7 +155,7 @@ def bind_collection_api(router: Router) -> None:
         response = _save(e, col, "update")
         _follow_rename(e, old_name, col["name"])
         if old_secret is not None and _secret(col) != old_secret:
-            unset_clients_auth(e.app, old_name)  # rotated secret: realtime clients must re-authenticate
+            unset_clients_auth(e.app, col["id"])  # rotated secret: realtime clients must re-authenticate
         return response
 
     @router.delete("/api/collections/{collection}")
@@ -167,7 +167,7 @@ def bind_collection_api(router: Router) -> None:
                 C.delete(tx, col)
                 e.app.db.after_commit(lambda: e.app.storage.delete_dir(col["id"]))
             if col["type"] == "auth":
-                unset_clients_auth(e.app, col["name"])
+                unset_clients_auth(e.app, col["id"])
         except ValueError as err:
             refs = C.references(e.app.db.reader(), col)
             suffix = f" probably due to existing reference in {', '.join(refs)}" if refs else ""

@@ -80,6 +80,7 @@ def check_rate_limit(e: RequestEvent, route: str) -> None:
     if not config["enabled"] or not e.ip or is_superuser(e) or ip_in_list(e.ip, config["excludedIPs"]):
         return
     method, path = e.request.method, e.request.url.path
+    method = "GET" if method == "HEAD" else method  # every GET route answers HEAD too
     labels, scope = [f"{method} {path}", path], ""
     tags = _TAGS.get((method, route))
     col = C.find(e.app.db.conn(), e.request.path_params["collection"]) if tags else None

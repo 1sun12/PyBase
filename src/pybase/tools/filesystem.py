@@ -167,9 +167,14 @@ class LocalStorage:
     def write(self, key: str, stream: BinaryIO, content_type: str, original_name: str = "") -> None:
         path = self.path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))  # never overwrite: the name could be another record's file
         md5 = hashlib.md5(usedforsecurity=False)
         stream.seek(0)
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp")
+        try:
+            fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp")
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
         try:
             with os.fdopen(fd, "wb") as out:
                 while chunk := stream.read(1 << 16):
@@ -182,9 +187,10 @@ class LocalStorage:
                 "md5": base64.b64encode(md5.digest()).decode(),
             }  # fmt: skip
             path.with_name(path.name + ".attrs").write_text(json.dumps(attrs), encoding="utf-8")
-            os.replace(tmp, path)  # last, so a file is only visible once it's complete
+            os.replace(tmp, path)  # last, so the reserved name only gets content once it's complete
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
+            path.unlink(missing_ok=True)  # the empty reservation is ours
             raise
 
     def content_type(self, key: str) -> str:

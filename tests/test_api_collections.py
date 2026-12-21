@@ -1,5 +1,6 @@
 """HTTP tests for the app skeleton and the collections API, checked against the expected responses."""
 
+import secrets
 import pytest
 
 
@@ -180,3 +181,17 @@ def test_auth_options_are_type_checked(client, su, body):
     r = client.patch("/api/collections/users", headers=su, json=body)
     assert (r.status_code, r.json()["message"]) == (400, "Failed to load the submitted data due to invalid formatting.")
     assert client.get("/api/collections", headers=su).status_code == 200
+
+
+def test_deleting_an_auth_collection_deletes_its_login_rows(client, su, app):
+    # a collection recreated under the same name gets the same id, and old rows would break its logins
+    r = client.post("/api/collections", headers=su, json={"name": "members", "type": "auth", "otp": {"enabled": True}})
+    assert r.status_code == 200, r.text
+    col = r.json()["id"]
+    m = app.records("members").create({"email": "ann@x.com", "password": secrets.token_hex(8)})
+    with app.db.write() as tx:
+        for table in ("_otps", "_mfas", "_authOrigins", "_externalAuths"):
+            tx.execute(f"INSERT INTO `{table}` (`id`, `collectionRef`, `recordRef`) VALUES (?, ?, ?)", (secrets.token_hex(7), col, m.id))
+    assert client.delete("/api/collections/members", headers=su).status_code == 204
+    for table in ("_otps", "_mfas", "_authOrigins", "_externalAuths"):
+        assert app.db.conn().execute(f"SELECT count(*) FROM `{table}` WHERE `collectionRef` = ?", (col,)).fetchone()[0] == 0, table

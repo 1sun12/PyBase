@@ -200,7 +200,7 @@ class _Runner:
         self.collection = resolver.base
         self.alias = resolver.base_alias or columnify(resolver.base["name"])
         self.nullify = self.props[0] == "@request"
-        self.mm_alias = "__mm_" + self.alias
+        self.mm_alias = "__mm-" + self.alias
         self.mm = MultiMatchSubquery(self.alias, columnify(resolver.base["name"]), self.mm_alias, "")
         self.with_mm = False
 
@@ -275,10 +275,10 @@ class _Runner:
         if self.name in PLAIN_AUTH_FIELDS:
             return self.static(self.props[1:])
         self.collection = coll
-        self.alias = "__auth_" + columnify(coll["name"]) + self.r.suffix
+        self.alias = "__auth-" + columnify(coll["name"]) + self.r.suffix
         ph = "p" + pseudorandom(10)
         self.r.register_join(columnify(coll["name"]), self.alias, Expr(f"[[{self.alias}.id]]={{:{ph}}}", {ph: auth["id"]}))
-        self.mm_alias = "__mm_" + self.alias
+        self.mm_alias = "__mm-" + self.alias
         ph2 = "p" + pseudorandom(10)
         self.mm.joins.append(JoinSpec(columnify(coll["name"]), self.mm_alias, Expr(f"[[{self.mm_alias}.id]]={{:{ph2}}}", {ph2: auth["id"]})))
         self.props = self.props[2:]
@@ -291,11 +291,11 @@ class _Runner:
         ids = to_unique_strings(self.r.info.body.get(f["name"]))  # type: ignore[union-attr]
         if not ids:
             return ResolverResult("NULL")
-        self.alias = columnify(f"__data_{rel['name']}_{f['name']}") + self.r.suffix
+        self.alias = columnify(f"__data-{rel['name']}-{f['name']}") + self.r.suffix
         self.r.register_join(rel["name"], self.alias, _in(f"{self.alias}.id", ids))
         if is_multiple(f):
             self.with_mm = True
-        self.mm_alias = "__mm_" + self.alias
+        self.mm_alias = "__mm-" + self.alias
         self.mm.joins.append(JoinSpec(rel["name"], self.mm_alias, _in(f"{self.mm_alias}.id", ids)))
         self.collection = rel
         self.props = self.props[3:]
@@ -310,14 +310,14 @@ class _Runner:
     def body_each(self, f: dict[str, Any]) -> ResolverResult:
         raw = json.dumps(self._body_items(f))
         ph = "dataEach" + pseudorandom(8)
-        alias = "__dataEach_je_" + columnify(f["name"]) + self.r.suffix
+        alias = "__dataEach_je-" + columnify(f["name"]) + self.r.suffix
         self.r.register_join(f"json_each({{:{ph}}})", alias, None)
         result = ResolverResult(f"[[{alias}.value]]", params={ph: raw})
         if is_multiple(f) or self.with_mm:
             ph2 = "mm" + ph
-            self.mm.joins.append(JoinSpec(f"json_each({{:{ph2}}})", "__mm_" + alias))
+            self.mm.joins.append(JoinSpec(f"json_each({{:{ph2}}})", "__mm-" + alias))
             self.mm.params[ph2] = raw
-            self.mm.value_identifier = f"[[__mm_{alias}.value]]"
+            self.mm.value_identifier = f"[[__mm-{alias}.value]]"
             result.multi_match = self.mm
         return result
 
@@ -347,10 +347,10 @@ class _Runner:
         coll = self.r.load_collection(name)
         if coll is None:
             raise ResolveError(f"failed to load collection {self.props[1]!r} from field path {self.name!r}")
-        self.alias = columnify(f"__collection_alias_{alias}" if alias else f"__collection_{coll['name']}") + self.r.suffix
+        self.alias = columnify(f"__collection_alias-{alias}" if alias else f"__collection-{coll['name']}") + self.r.suffix
         self.with_mm = True
         self.r.register_join(columnify(coll["name"]), self.alias, None)
-        self.mm_alias = "__mm_" + self.alias
+        self.mm_alias = "__mm-" + self.alias
         self.mm.joins.append(JoinSpec(columnify(coll["name"]), self.mm_alias))
         self.collection = coll
         self.props = self.props[2:]
@@ -402,16 +402,16 @@ class _Runner:
                     return self._null_or(f"invalid collection reference of a back relation field {prop!r}")
                 if bf.get("hidden") and not self.r.allow_hidden:
                     raise ResolveError(f"non-filterable back relation field {prop!r}")
-                new_alias = f"{self.alias}_{columnify(prop)}{self.r.suffix}"
-                new_mm = f"{self.mm_alias}_{columnify(prop)}{self.r.suffix}"
+                new_alias = f"{self.alias}-{columnify(prop)}{self.r.suffix}"
+                new_mm = f"{self.mm_alias}-{columnify(prop)}{self.r.suffix}"
                 back_table = columnify(back["name"])
                 bname = columnify(bf["name"])
                 if is_multiple(bf):
                     self.r.register_join(back_table, new_alias, Expr(
-                        f"[[{self.alias}.id]] IN (SELECT [[__je_{new_alias}.value]] FROM {json_each(f'{new_alias}.{bname}')} {{{{__je_{new_alias}}}}})"
+                        f"[[{self.alias}.id]] IN (SELECT [[__je-{new_alias}.value]] FROM {json_each(f'{new_alias}.{bname}')} {{{{__je-{new_alias}}}}})"
                     ))  # fmt: skip
                     self.mm.joins.append(JoinSpec(back_table, new_mm, Expr(
-                        f"[[{self.mm_alias}.id]] IN (SELECT [[__je_{new_mm}.value]] FROM {json_each(f'{new_mm}.{bname}')} {{{{__je_{new_mm}}}}})"
+                        f"[[{self.mm_alias}.id]] IN (SELECT [[__je-{new_mm}.value]] FROM {json_each(f'{new_mm}.{bname}')} {{{{__je-{new_mm}}}}})"
                     )))  # fmt: skip
                     self.with_mm = True
                 else:
@@ -430,13 +430,13 @@ class _Runner:
             if not is_multiple(f) and i == len(self.props) - 2 and self.props[i + 1] == "id":
                 return self.finalize(coll, prop)  # rel.id is the relation column itself, no join needed
             name = columnify(prop)
-            new_alias = f"{self.alias}_{name}{self.r.suffix}"
-            new_mm = f"{self.mm_alias}_{name}"
+            new_alias = f"{self.alias}-{name}{self.r.suffix}"
+            new_mm = f"{self.mm_alias}-{name}"
             rel_table = columnify(rel["name"])
             if is_multiple(f):
-                self.r.register_join(json_each(f"{self.alias}.{name}"), f"__je_{new_alias}", None)
-                self.r.register_join(rel_table, new_alias, Expr(f"[[{new_alias}.id]] = [[__je_{new_alias}.value]]"))
-                je_mm = f"{self.mm_alias}_{name}_je"
+                self.r.register_join(json_each(f"{self.alias}.{name}"), f"__je-{new_alias}", None)
+                self.r.register_join(rel_table, new_alias, Expr(f"[[{new_alias}.id]] = [[__je-{new_alias}.value]]"))
+                je_mm = f"{self.mm_alias}-{name}-je"
                 self.mm.joins.append(JoinSpec(json_each(f"{self.mm_alias}.{name}"), je_mm))
                 self.mm.joins.append(JoinSpec(rel_table, new_mm, Expr(f"[[{new_mm}.id]] = [[{je_mm}.value]]")))
                 self.with_mm = True
@@ -464,13 +464,13 @@ class _Runner:
             return result
 
         if mod == "each" and f["type"] in MULTI_VALUE_TYPES:
-            je = f"__je_{self.alias}_{columnify(name)}{self.r.suffix}"
+            je = f"__je-{self.alias}-{columnify(name)}{self.r.suffix}"
             self.r.register_join(json_each(col), je, None)
             result = ResolverResult(f"[[{je}.value]]")
             if is_multiple(f):
                 self.with_mm = True
             if self.with_mm:
-                je_mm = f"__je_{self.mm_alias}_{columnify(name)}{self.r.suffix}"
+                je_mm = f"__je-{self.mm_alias}-{columnify(name)}{self.r.suffix}"
                 self.mm.joins.append(JoinSpec(json_each(mm_col), je_mm))
                 self.mm.value_identifier = f"[[{je_mm}.value]]"
                 result.multi_match = self.mm
