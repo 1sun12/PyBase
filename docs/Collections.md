@@ -47,7 +47,7 @@ Every field has `name`, `type`, and the common options `id`, `system`, `hidden`,
 
 | Type | Stored value | Options |
 |---|---|---|
-| `text` | string | `min`, `max` (characters, default max 5000), `pattern` (regex; a field with a pattern holds at most 255 characters), `autogeneratePattern` (only character classes with a count, such as `[a-z0-9]{8}`, and plain characters), `primaryKey` |
+| `text` | string | `min`, `max` (characters, default max 5000), `pattern` (regex; a new or changed value of a field with a pattern may have at most 255 characters), `autogeneratePattern` (only character classes with a count, such as `[a-z0-9]{8}`, and plain characters), `primaryKey` |
 | `number` | number | `min`, `max`, `onlyInt` |
 | `bool` | boolean | none (`required` means it must be `true`) |
 | `email` | string | `onlyDomains`, `exceptDomains` |

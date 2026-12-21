@@ -139,6 +139,7 @@ def test_strange_values_never_break_a_list(client, su):
     "select 'a' as id, sql as s from sqlite_schema",
     "select u.id, (select group_concat(value) from _params) as v from users u",
     "with s as (select tokenKey as t from users) select 'a' as id, t from s",
+    "select 'a' as id, file as f from pragma_database_list",  # the server's data path
 ])
 def test_views_cannot_read_secrets(client, su, query):
     r = client.post("/api/collections", headers=su, json={"name": "v", "type": "view", "viewQuery": query})

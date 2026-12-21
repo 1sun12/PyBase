@@ -151,6 +151,26 @@ def test_batch_timeout_stops_a_slow_request(client, app, su, posts):
     assert titles(client) == []
 
 
+def test_a_timed_out_batch_writes_nothing_even_if_a_hook_ignores_the_error(client, app, su, posts):
+    import sqlite3
+
+    @app.on_record_create("posts")
+    def hook(e):
+        if e.record.get("title") == "b":
+            try:  # a slow side write, interrupted at the timeout: SQLite rolls back the whole transaction
+                with e.app.db.write() as tx:
+                    tx.execute("CREATE TEMP TABLE IF NOT EXISTS junk(x)")
+                    tx.execute("INSERT INTO junk WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3e7) SELECT x FROM c")
+            except sqlite3.Error:
+                pass
+        return e.next()
+
+    client.patch("/api/settings", headers=su, json={"batch": {"enabled": True, "maxRequests": 5, "timeout": 1}})
+    r = client.post(URL, headers=su, json={"requests": [{"method": "POST", "url": posts, "body": {"title": t}} for t in "ab"]})
+    assert (r.status_code, r.json()["message"]) == (400, "Batch transaction failed.")
+    assert titles(client) == []
+
+
 def test_delete_and_recreate_the_same_id_keeps_the_new_files(client, posts, su, app):
     old = client.post(posts, headers=su, data={"title": "old"}, files={"doc": ("a.txt", b"old")}).json()
     payload = {"requests": [

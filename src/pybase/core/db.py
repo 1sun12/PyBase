@@ -108,6 +108,7 @@ class DB:
         """Run a write transaction. It commits on success and rolls back on any exception."""
         with self._lock:
             if self._depth:  # nested call on this thread: join the outer transaction
+                self.check_open()
                 self._depth += 1
                 try:
                     yield self._writer
@@ -120,6 +121,7 @@ class DB:
             error: BaseException | None = None
             try:
                 yield self._writer
+                self.check_open()
                 self._writer.execute("COMMIT")
             except BaseException as e:  # noqa: BLE001 - raised again below, once the lock is free
                 error = e
@@ -140,6 +142,12 @@ class DB:
                     failed = e
         if failed is not None:
             raise failed
+
+    def check_open(self) -> None:
+        """Inside ``write()``: raise if SQLite has already rolled the transaction back."""
+        # an interrupted write rolls the whole transaction back; going on would write outside any transaction
+        if not self._writer.in_transaction:
+            raise sqlite3.OperationalError("the transaction was rolled back")
 
     def close(self) -> None:
         with self._readers_lock:

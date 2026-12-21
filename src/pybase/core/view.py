@@ -196,7 +196,10 @@ def _guard(conn: sqlite3.Connection, query: str) -> None:
     denied: list[str] = []
 
     def check(action: int, table: str | None, column: str | None, _db: str | None, _source: str | None) -> int:
-        if action == sqlite3.SQLITE_READ and table and (table.lower() in _SECRET_TABLES or (table.lower(), (column or "").lower()) in secret):
+        # pragma_database_list and the like show the server's files and schema
+        if action == sqlite3.SQLITE_READ and table and (
+            table.lower() in _SECRET_TABLES or table.lower().startswith("pragma_") or (table.lower(), (column or "").lower()) in secret
+        ):
             denied.append(f"{table}.{column}" if column else table)
             return sqlite3.SQLITE_DENY
         return sqlite3.SQLITE_OK
