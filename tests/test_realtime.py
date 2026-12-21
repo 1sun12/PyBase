@@ -7,6 +7,7 @@ from urllib.parse import quote
 import pytest
 
 from pybase.core.records import RecordError
+from pybase.core.tokens import find_auth_record_by_token
 from pybase.tools.hook import Handler
 from pybase.tools.subscriptions import Client
 
@@ -80,10 +81,10 @@ def test_set_subscriptions_errors(client, app):
     assert r.json()["data"]["subscriptions"]["0"]["code"] == "validation_length_too_long"
     r = client.post(url, json={"clientId": "missing"})
     assert (r.status_code, r.json()["message"]) == (404, "Missing or invalid client id.")
+    # a client may move between addresses (mobile networks); the same-login check is what protects it
     other = Recorder(ip="10.0.0.9")
     app.subscriptions.register(other)
-    r = client.post(url, json={"clientId": other.id})
-    assert (r.status_code, r.json()["message"]) == (400, "Invalid realtime client.")
+    assert client.post(url, json={"clientId": other.id}).status_code == 204
 
 
 def test_broadcast_rules(app, posts):
@@ -192,3 +193,14 @@ def test_auth_is_dropped_after_a_rename(app, client, su):
     c.auth = rec  # still the old name
     assert client.delete("/api/collections/members", headers=su).status_code == 204
     assert c.auth is None
+
+
+def test_superusers_can_filter_by_hidden_fields(app, client, su, user_auth):
+    r = client.post("/api/collections", headers=su, json={"name": "notes", "listRule": "", "viewRule": "", "fields": [
+        {"type": "text", "name": "title"}, {"type": "text", "name": "secret", "hidden": True}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    boss = watch(app, "notes/*" + opts(filter='secret = "s"'), auth=find_auth_record_by_token(app, su["Authorization"]))
+    user = watch(app, "notes/*" + opts(filter='secret = "s"'), auth=find_auth_record_by_token(app, user_auth["Authorization"]))
+    app.records("notes").create({"title": "a", "secret": "s"})
+    assert [d["record"]["title"] for _, d in boss.sent] == ["a"]
+    assert user.sent == []  # still hidden from everyone else
