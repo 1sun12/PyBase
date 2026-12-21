@@ -524,3 +524,23 @@ def test_a_login_finished_from_another_address_asks_first(client, app):
         confirm(c, "guess")
     c.subscribe("@oauth2")
     assert confirm(c, key) == "failure" and c.sent[-1]["error"] == "Too many attempts, please try again later."
+
+
+def test_a_provider_error_body_is_read(monkeypatch):
+    import http.server
+    import threading
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"error": "invalid_grant"}')
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.handle_request, daemon=True).start()
+    assert oauth2._request(f"http://127.0.0.1:{srv.server_port}/token", {"a": "b"}) == (400, {"error": "invalid_grant"})
+    srv.server_close()
