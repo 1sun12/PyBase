@@ -57,7 +57,7 @@ def test_create_auth_collection_adds_system_fields_and_indexes(db):
     names = [f["name"] for f in col["fields"]]
     assert names == ["id", "nick", "password", "tokenKey", "email", "emailVisibility", "verified"]
     assert {parse_index(i).columns[0].name for i in col["indexes"]} == {"tokenKey", "email"}
-    assert all(f"idx_" in i and col["id"] in i for i in col["indexes"])
+    assert all("idx_" in i and col["id"] in i for i in col["indexes"])
 
 
 def test_to_json_hides_secrets_and_flattens_options(db):

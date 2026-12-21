@@ -68,8 +68,8 @@ def bind_settings_api(router: Router) -> None:
         errs = collect({"email": lambda: check_email(email), "template": check_template, "collection": check_collection})
         if errs:
             raise bad_request("Failed to send the test email.", errs)
-        rec = Record(col)
-        for f in col["fields"]:
+        rec = Record(col)  # pyright: ignore[reportArgumentType]
+        for f in col["fields"]:  # pyright: ignore[reportOptionalSubscript]
             if not f.get("hidden"):
                 rec.set(f["name"], f"__pb_test_{f['name']}__")
         rec.refresh_token_key()

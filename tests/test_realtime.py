@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 import pytest
 
+from pybase.core.records import RecordError
 from pybase.tools.hook import Handler
 from pybase.tools.subscriptions import Client
 
@@ -120,7 +121,7 @@ def test_failed_delete_is_not_broadcast(app, posts, su, client):
     p = app.records("posts").create({"title": "x", "public": True})
     app.records("comments").create({"post": p.id})
     w = watch(app, "posts/*")
-    with pytest.raises(Exception):
+    with pytest.raises(RecordError):
         app.records("posts").delete(p.id)  # a required reference blocks it
     assert w.sent == []
 

@@ -1,12 +1,11 @@
 """RecordFieldResolver against real tables: relations, back-relations, modifiers, @request and rules."""
 
-import json
 
 import pytest
 
 from pybase.core import collection as C
 from pybase.core.db import DB
-from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, ResolveError, can_access_record
+from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, can_access_record
 from pybase.migrations import run_system
 from pybase.tools.dbx import SelectQuery
 from pybase.tools.search.filter import build_filter

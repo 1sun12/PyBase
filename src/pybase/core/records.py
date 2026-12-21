@@ -45,7 +45,7 @@ def find_by_id(app: Any, collection: dict[str, Any] | str, record_id: str, conn:
     if col is None:
         raise LookupError("missing collection")
     conn = conn or app.db.conn()
-    row = conn.execute(f"SELECT * FROM `{col['name']}` WHERE `id` = ? LIMIT 1", (record_id,)).fetchone()
+    row = conn.execute(f"SELECT * FROM `{col['name']}` WHERE `id` = ? LIMIT 1", (record_id,)).fetchone()  # pyright: ignore[reportOptionalMemberAccess]
     if row is None:
         raise LookupError(f"record {record_id!r} not found")
     return Record.from_row(col, row)
@@ -159,7 +159,7 @@ def _unique_error(err: sqlite3.IntegrityError, rec: Record) -> BaseException:
         for f in rec.collection["fields"]
         if f"{table}.{f['name'].lower()}" in message
     }
-    return ValidationErrors(errors) if errors else err
+    return ValidationErrors(errors) if errors else err  # pyright: ignore[reportArgumentType]
 
 
 def _write(app: Any, rec: Record, kind: str) -> None:

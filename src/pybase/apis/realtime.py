@@ -27,7 +27,7 @@ from pybase.tools.hook import Handler
 from pybase.tools.picker import pick
 from pybase.tools.search.filter import build_filter
 from pybase.tools.subscriptions import Client, frame
-from pybase.tools.validation import ValidationErrors, collect, length, required
+from pybase.tools.validation import collect, length, required
 
 __all__ = ["bind_realtime_api", "bind_realtime_events", "unset_clients_auth"]
 
@@ -67,7 +67,7 @@ def bind_realtime_api(router: Router) -> None:
                 app.subscriptions.unregister(client.id)
 
         headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
-        return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
+        return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)  # pyright: ignore[reportArgumentType]
 
     @router.post("/api/realtime")
     def set_subscriptions(e: RequestEvent) -> Response:

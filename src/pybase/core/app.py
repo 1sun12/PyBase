@@ -90,13 +90,13 @@ class App:
 
     def save_settings(self, patch: dict[str, Any]) -> None:
         """Merge ``patch`` into the settings and store them. Raises ``ValidationErrors``."""
-        with self.db.write() as tx:
+        with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
             new = S.updated(self.settings, patch)
             errors = S.validate(new, self.settings)
             if errors:
                 raise errors
             S.save(tx, new)
-            self.db.after_commit(lambda: setattr(self, "settings", new))
+            self.db.after_commit(lambda: setattr(self, "settings", new))  # pyright: ignore[reportOptionalMemberAccess]
 
     # --- email ----------------------------------------------------------------------------
 
@@ -144,7 +144,7 @@ class App:
     # --- records --------------------------------------------------------------------------
 
     def find_collection(self, name_or_id: str) -> dict[str, Any]:
-        col = C.find(self.db.conn(), name_or_id)
+        col = C.find(self.db.conn(), name_or_id)  # pyright: ignore[reportOptionalMemberAccess]
         if col is None:
             raise LookupError(f"collection {name_or_id!r} not found")
         return col
@@ -193,7 +193,7 @@ class RecordService:
         from pybase.tools.search.filter import build_filter
         from pybase.tools.search.provider import parse_sort
 
-        conn = self.app.db.conn()
+        conn = self.app.db.conn()  # pyright: ignore[reportOptionalMemberAccess]
         q = records.record_query(self.collection)
         resolver = RecordFieldResolver(conn, self.collection, None, True)
         if filter:

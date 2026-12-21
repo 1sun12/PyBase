@@ -100,7 +100,7 @@ def parse_index(sql: str) -> Index:
         cm = _COLUMN.search(col)
         name = cm[1].strip(_TRIM) if cm else ""
         if name:
-            idx.columns.append(IndexColumn(name, (cm[2] or "").strip(), (cm[3] or "").upper()))
+            idx.columns.append(IndexColumn(name, (cm[2] or "").strip(), (cm[3] or "").upper()))  # pyright: ignore[reportOptionalSubscript]
     if len(raw) != len(idx.columns):
         idx.columns = []  # any bad column invalidates the index
     idx.where = (m[6] or "").strip()
