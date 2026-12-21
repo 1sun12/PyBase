@@ -18,6 +18,7 @@ Catches up with the reference server's releases up to 0.43.3, and fixes the find
 - Hooks: `e.extra` is a dict the hooks of one event share. A list or dict changed in place on a record is saved.
 - Email without HTML is sent as plain text, without an empty HTML part.
 - A text field with a `pattern` accepts at most 255 characters.
+- A batch stops a database query that is still running when its `timeout` is up. Before, the timeout was only checked between requests.
 - The package is now `pybase-io` on PyPI. `import pybase` and the `pybase` command are unchanged.
 - Development: ruff and pyright run in CI.
 

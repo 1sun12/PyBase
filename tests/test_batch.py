@@ -135,6 +135,22 @@ def test_batch_timeout(client, app, su, posts, monkeypatch):
     assert titles(client) == []
 
 
+def test_batch_timeout_stops_a_slow_request(client, app, su, posts):
+    import time
+
+    @app.on_record_create("posts")
+    def slow(e):  # a slow query, like a heavy rule, runs until the batch's time is up
+        e.app.db.conn().execute("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3e7) SELECT count(*) FROM c")
+        return e.next()
+
+    client.patch("/api/settings", headers=su, json={"batch": {"enabled": True, "maxRequests": 5, "timeout": 1}})
+    start = time.monotonic()
+    r = client.post(URL, headers=su, json={"requests": [{"method": "POST", "url": posts, "body": {"title": "a"}}]})
+    assert (r.status_code, r.json()["message"]) == (400, "Batch transaction failed.")
+    assert time.monotonic() - start < 3
+    assert titles(client) == []
+
+
 def test_delete_and_recreate_the_same_id_keeps_the_new_files(client, posts, su, app):
     old = client.post(posts, headers=su, data={"title": "old"}, files={"doc": ("a.txt", b"old")}).json()
     payload = {"requests": [

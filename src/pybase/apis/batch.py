@@ -16,6 +16,7 @@ from pybase.apis.record_crud import run_request_hook
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import records
 from pybase.core.events import BatchRequestEvent
+from pybase.tools.dbx import time_limit
 from pybase.tools.validation import collect, length, required
 
 __all__ = ["bind_batch_api", "run_record_request"]
@@ -115,16 +116,19 @@ def bind_batch_api(router: Router) -> None:
             raise bad_request("Invalid batch request data.", errs)
 
         def respond(ev: BatchRequestEvent) -> None:
-            deadline = time.monotonic() + (config["timeout"] if config["timeout"] > 0 else 3)
+            seconds = config["timeout"] if config["timeout"] > 0 else 3
+            deadline = time.monotonic() + seconds
             results = []
-            with e.app.db.write():
+            # SQL past the deadline is interrupted; slow Python (a hook, bcrypt) is caught between requests
+            with e.app.db.write() as conn, time_limit(conn, seconds):
                 for i, item in enumerate(ev.batch):
-                    # shortcut: the timeout is checked between requests, one slow request can exceed it
                     if time.monotonic() > deadline:
                         raise bad_request("Batch transaction failed.")
                     try:
                         results.append(_run_one(e, router, item, _files(e, i)))
                     except Exception as err:
+                        if time.monotonic() > deadline:
+                            raise bad_request("Batch transaction failed.") from err
                         failed = {"code": "batch_request_failed", "message": "Batch request failed.", "response": to_api_error(err).to_json()}
                         raise ApiError(400, "Batch transaction failed.", {"requests": {str(i): failed}}) from err
             ev.response = e.json(200, results)
