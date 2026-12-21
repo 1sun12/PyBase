@@ -441,7 +441,8 @@ def test_redirect_goes_to_the_waiting_client(client, app):
     for x in (c, other):
         x.subscribe("@oauth2")
         app.subscriptions.register(x)
-    assert go(state=other.id, code="stolen") == "failure" and other.sent == []  # opened from another address
+    page = client.get("/api/oauth2-redirect", params={"state": other.id, "code": "c1"}, follow_redirects=False)
+    assert (page.status_code, other.sent) == (200, [])  # opened from another address: asks first (see below)
     assert go(state="unknown", code="x") == "failure" and go(code="x") == "failure"
     assert go(state=c.id, code="abc") == "success"
     assert c.sent == [("@oauth2", {"state": c.id, "code": "abc"})]
@@ -486,3 +487,40 @@ def test_a_slow_provider_cannot_hold_a_request(monkeypatch):
     stop.set()
     srv.close()
     assert not t.is_alive() and result
+
+
+def test_a_login_finished_from_another_address_asks_first(client, app):
+    # e.g. a phone that moves from wifi to mobile data during the provider's login
+    class Recorder(Client):
+        sent: list
+
+        def send(self, name, data):
+            self.sent.append(json.loads(data))
+
+    def opened():
+        c = Recorder("10.0.0.9")
+        c.sent = []
+        c.subscribe("@oauth2")
+        app.subscriptions.register(c)
+        page = client.get("/api/oauth2-redirect", params={"state": c.id, "code": "abc"}, follow_redirects=False)
+        assert page.status_code == 200 and c.sent == []
+        assert "10.0.0.9" in page.text and "testclient" in page.text and 'action="oauth2-redirect/confirm"' in page.text
+        return c, re.search(r'name="key" value="([^"]+)"', page.text)[1]
+
+    def confirm(c, key=None):
+        r = client.post("/api/oauth2-redirect/confirm", data={"state": c.id, **({"key": key} if key else {})}, follow_redirects=False)
+        return r.headers["location"].rsplit("-", 1)[1]
+
+    c, key = opened()
+    assert confirm(c, key) == "success" and c.sent == [{"state": c.id, "code": "abc"}]
+    assert confirm(c, key) == "failure"  # one answer per login
+    c, key = opened()
+    assert confirm(c) == "failure" and c.sent == [{"state": c.id, "code": "", "error": "Cancelled authentication."}]
+    c, key = opened()
+    assert confirm(c, "guess") == "failure" and c.sent[0]["error"] == "Missing or invalid OAuth2 client data."
+    c, key = opened()
+    for _ in range(3):
+        c.subscribe("@oauth2")
+        confirm(c, "guess")
+    c.subscribe("@oauth2")
+    assert confirm(c, key) == "failure" and c.sent[-1]["error"] == "Too many attempts, please try again later."

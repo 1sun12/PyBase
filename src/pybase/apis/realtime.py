@@ -90,8 +90,6 @@ def bind_realtime_api(router: Router) -> None:
         client = e.app.subscriptions.client(client_id)
         if client is None:
             raise not_found("Missing or invalid client id.")
-        if client.ip and client.ip != e.ip:
-            raise bad_request("Invalid realtime client.")
         if client.auth is not None and not _same_auth(client.auth, e.auth):
             raise forbidden("The current and the previous request authorization don't match.")
         # shortcut: no realtime connect/subscribe/message hooks yet; add them when a user asks
@@ -118,7 +116,7 @@ def _can_access(app: Any, rec: Record, info: RequestInfo, rule: str | None) -> b
         name = rec.collection["name"]
         q = SelectQuery(name, select=["(1)"])
         q.and_where(Expr(f"[[{name}.id]] = {{:rid}}", {"rid": rec.id}))
-        resolver = RecordFieldResolver(conn, rec.collection, info, False)
+        resolver = RecordFieldResolver(conn, rec.collection, info, info.is_superuser())  # superusers may use hidden fields
         q.and_where(build_filter(flt, resolver))
         resolver.update_query(q)
         q.limit = 1

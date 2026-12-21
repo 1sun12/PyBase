@@ -11,7 +11,8 @@ from pybase.apis.batch import bind_batch_api
 from pybase.apis.collection import bind_collection_api
 from pybase.apis.file import bind_file_api, body_limit
 from pybase.apis.health import bind_health_api
-from pybase.apis.middlewares import load_auth_token
+from pybase.apis.errors import unauthorized
+from pybase.apis.middlewares import load_auth_token, token_from_request
 from pybase.apis.rate_limit import check_rate_limit
 from pybase.apis.realtime import bind_realtime_api, bind_realtime_events
 from pybase.apis.record_auth import bind_record_auth_api
@@ -51,5 +52,7 @@ def new_asgi(app: Any, router: Router | None = None, load_auth: Callable[[Reques
     def before(e: RequestEvent, route: str) -> None:
         load(e)
         check_rate_limit(e, route)
+        if e.auth is None and token_from_request(e):  # last, so a custom loader and the rate limits come first
+            raise unauthorized("", {})
 
     return build_asgi(app, router or new_router(), before, lambda method, path: body_limit(app, method, path))

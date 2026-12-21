@@ -308,3 +308,12 @@ def test_concurrent_binds_are_safe():
     for t in threads:
         t.join()
     assert len(h) == 800
+
+
+def test_handlers_can_share_data_through_extra(app):
+    seen = []
+    app.on_record_create("users")(lambda e: (e.extra.__setitem__("by", "first"), e.next())[1])
+    app.on_record_create("users")(lambda e: (seen.append(dict(e.extra)), e.next())[1])
+    app.records("users").create({"email": "ann@x.com", "password": "x" * 10})
+    assert seen == [{"by": "first"}]
+    assert Event().extra == {} and Event().extra is not Event().extra  # one dict per event

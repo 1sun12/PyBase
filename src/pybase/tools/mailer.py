@@ -54,7 +54,8 @@ class Message:
         if "Message-ID" not in msg:
             msg["Message-ID"] = f"<{random_string(20)}@{self.sender.rpartition('@')[2]}>"
         msg.set_content(self.text or html_to_text(self.html))
-        msg.add_alternative(self.html, subtype="html")
+        if self.html:  # no empty HTML part for text-only mail
+            msg.add_alternative(self.html, subtype="html")
         for name, content in self.attachments.items():
             main, _, sub = detect_type(io.BytesIO(content), name).partition("/")
             msg.add_attachment(content, maintype=main, subtype=sub, filename=name)
