@@ -103,7 +103,7 @@ def _request(url: str, data: dict[str, str] | None = None, headers: dict[str, st
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=TIMEOUT) as response:
             status, raw = response.status, _read(response, MAX_RESPONSE)
     except urllib.error.HTTPError as err:
-        status, raw = err.code, err.read(MAX_RESPONSE)
+        status, raw = err.code, _read(err, MAX_RESPONSE)
     except (OSError, http.client.HTTPException) as err:
         raise OAuth2Error(f"can't reach {urlsplit(url).netloc}: {err}") from err
     try:

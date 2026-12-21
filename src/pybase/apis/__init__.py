@@ -52,7 +52,8 @@ def new_asgi(app: Any, router: Router | None = None, load_auth: Callable[[Reques
     def before(e: RequestEvent, route: str) -> None:
         load(e)
         check_rate_limit(e, route)
-        if e.auth is None and token_from_request(e):  # last, so a custom loader and the rate limits come first
+        # last, so a custom loader and the rate limits come first; routes outside /api/ may use their own scheme
+        if e.auth is None and route.startswith("/api/") and token_from_request(e):
             raise unauthorized("", {})
 
     return build_asgi(app, router or new_router(), before, lambda method, path: body_limit(app, method, path))

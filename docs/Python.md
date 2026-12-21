@@ -90,7 +90,7 @@ An error in an after-success hook gives the client a 400, although the change is
 
 ### Request hooks
 
-They only run for API requests. `on_record_update_request` runs while the database is locked for writing, so that `{"views+": 1}` starts from the latest value: keep it quick, and do slow work in an after-success hook. Besides `e.record` and `e.collection`, they have `e.auth` (the logged-in record or `None`), `e.request` (a Starlette request) and `e.ip`.
+They only run for API requests. Besides `e.record` and `e.collection`, they have `e.auth` (the logged-in record or `None`), `e.request` (a Starlette request) and `e.ip`.
 
 | Hook | Extra |
 |---|---|
@@ -196,6 +196,7 @@ def like(e):
 - **Your routes aren't protected by API rules.** Check who is calling, and what they send.
 - Built-in routes win over yours. Use paths that don't exist yet, and change built-in ones with a hook.
 - [Rate limits](Settings.md#rate-limits) cover your routes, too.
+- Below `/api/`, a request with an unknown `Authorization` token gets 401 before your handler runs. Routes outside `/api/` (for example `/webhooks/...`) may use their own scheme, such as Basic auth.
 
 ### When something goes wrong
 
