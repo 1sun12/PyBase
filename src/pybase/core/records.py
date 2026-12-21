@@ -183,6 +183,18 @@ def _write(app: Any, rec: Record, kind: str) -> None:
     rec.mark_as_not_new()
 
 
+def _check_new_id(app: Any, rec: Record) -> None:
+    """Refuse a new record's id that is empty, invalid or taken, before any file is written for it."""
+    field = next(f for f in rec.collection["fields"] if f["name"] == "id")
+    try:
+        validate_value(field | {"required": True}, rec.id)
+    except ValidationError as err:
+        raise ValidationErrors({"id": err}) from None
+    sql = f"SELECT 1 FROM `{rec.collection['name']}` WHERE `id` = ? COLLATE NOCASE LIMIT 1"
+    if app.db.conn().execute(sql, (rec.id,)).fetchone():
+        raise ValidationErrors({"id": ValidationError("validation_invalid_or_existing_id", "The model id is invalid or already exists.")})
+
+
 def _with_files(app: Any, rec: Record, write: Any) -> Any:
     """Store new files before the row is written, and delete the replaced ones once it's committed.
 
@@ -191,6 +203,8 @@ def _with_files(app: Any, rec: Record, write: Any) -> Any:
     fields = _file_fields(rec)
     if not fields:
         return write()
+    if rec.is_new:
+        _check_new_id(app, rec)  # the files folder is named after the id; validation may have been skipped
     old = set().union(*_stored_files(app, rec).values())
     base, storage = rec.files_path, app.storage
     new = [v for f in fields for v in to_files(rec.get_raw(f["name"])) if isinstance(v, File)]
