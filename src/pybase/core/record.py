@@ -7,6 +7,7 @@ A record keeps the values it was loaded with (``original``) and the values set s
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -142,7 +143,12 @@ class Record:
     def get_raw(self, key: str) -> Any:
         if key == "id":
             return self.id
-        return self.data[key] if key in self.data else self.original.get(key)
+        if key in self.data:
+            return self.data[key]
+        value = self.original.get(key)
+        if isinstance(value, (list, dict)):  # a copy: changing it in place must count as a change, not edit `original`
+            value = self.data[key] = copy.deepcopy(value)
+        return value
 
     # --- get / set with modifiers ---------------------------------------------------------
 

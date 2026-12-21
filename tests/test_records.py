@@ -287,3 +287,23 @@ def test_parallel_modifiers_lose_no_steps(app, client, su):
         list(pool.map(lambda i: app.records("counters").update(c.id, {"n+": 1}), range(40)))
     after = app.records("counters").get(c.id)
     assert (after.get("n"), len(after.get("tags"))) == (80, 40)
+
+
+def test_a_list_changed_in_place_is_saved(app, client, su):
+    rec = app.records("posts").create({"title": "a", "tags": ["a"]})
+    loaded = app.records("posts").get(rec.id)
+    loaded.get_raw("tags").append("b")
+    app.save(loaded)
+    assert app.records("posts").get(rec.id).get("tags") == ["a", "b"]
+
+
+def test_a_rolled_back_save_can_be_retried(app):
+    rec = app.records("posts").create({"title": "x"})
+    rec.set("title", "new")
+    with pytest.raises(RuntimeError):
+        with app.db.write():
+            app.save(rec)
+            raise RuntimeError("the outer transaction fails")
+    assert app.records("posts").get(rec.id).get("title") == "x"
+    app.save(rec)
+    assert app.records("posts").get(rec.id).get("title") == "new"

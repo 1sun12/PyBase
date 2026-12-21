@@ -169,8 +169,9 @@ def _changed(rec: Record) -> set[str]:
     return {k for k, v in now.items() if k != "id" and then.get(k) != v}
 
 
-def _remember_saved(rec: Record) -> None:
-    """Make the saved values the new ``original``, so the next save compares with them."""
+def _remember_saved(app: Any, rec: Record) -> None:
+    """Once committed, the saved values become the new ``original``, so the next save compares with them."""
+    saved: dict[str, Any] = {}
     for f in rec.collection["fields"]:
         value = rec.get_raw(f["name"])
         if f["type"] == "password":
@@ -179,7 +180,8 @@ def _remember_saved(rec: Record) -> None:
             value = prepare_value(f, [file_name(v) for v in to_files(value)])
         else:
             value = copy.deepcopy(value)  # lists and dicts edited in place later must still count as changes
-        rec.original[f["name"]] = value
+        saved[f["name"]] = value
+    app.db.after_commit(lambda: rec.original.update(saved))  # a rollback keeps the old ones, so a retry writes again
 
 
 def _write(app: Any, rec: Record, kind: str) -> None:
@@ -260,7 +262,7 @@ def save(app: Any, rec: Record, *, validate_fields: bool = True) -> None:
         written = []
         hooks[f"record_{kind}_execute"].trigger(RecordEvent(app, rec, kind), lambda _: (_write(app, rec, kind), written.append(True)))
         if written:  # after the execute chain, so file fields hold their stored names
-            _remember_saved(rec)
+            _remember_saved(app, rec)
 
     def on_error(err: BaseException) -> None:
         if kind == "create":
