@@ -286,7 +286,7 @@ def test_import_keeps_or_deletes_what_is_missing(client, app, su, demo, user_aut
     assert app.records("demo1").get(rec.id).get("text") == "x"  # matched by name, so its data is kept
     left = {c["name"] for c in C.find_all(app.db.reader())}
     assert left == {"demo1", "_superusers", "_mfas", "_otps", "_externalAuths", "_authOrigins"}
-    assert client.post("/api/collections/users/auth-refresh", headers=user_auth).status_code == 404
+    assert client.post("/api/collections/users/auth-refresh", headers=user_auth).status_code == 401  # its account is gone
 
 
 def test_failed_imports_change_nothing(client, app, su, demo):

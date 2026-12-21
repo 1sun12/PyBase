@@ -156,7 +156,7 @@ def test_verification(client, app, outbox, account):
     (message,) = outbox.wait()
     assert message.to == [rec.get("email")] and message.subject == "Verify your Acme email"
     token = token_in(message)
-    assert client.get("/api/collections/users/records", headers={"Authorization": token}).json()["items"] == []  # it can't log in
+    assert client.get("/api/collections/users/records", headers={"Authorization": token}).status_code == 401  # it can't log in
     post(client, "confirm-verification", {"token": token})
     assert app.records("users").get(rec.id).get("verified") is True
     post(client, "confirm-verification", {"token": token})  # opening the link twice is fine
@@ -221,7 +221,7 @@ def test_each_token_only_does_its_own_job(client, app, su, account, kind):
     token = new_token(rec, kind, email=rec.get("email"), newEmail="new@example.com")
     new = secrets.token_hex(8)
     results = {
-        "auth": client.get("/api/collections/users/records", headers={"Authorization": token}).json()["totalItems"] == 1,
+        "auth": client.get("/api/collections/users/records", headers={"Authorization": token}).status_code == 200,
         "emailChange": client.post(f"{URL}/confirm-email-change", json={"token": token, "password": password}).status_code == 204,
         "verification": client.post(f"{URL}/confirm-verification", json={"token": token}).status_code == 204,
         "passwordReset": client.post(f"{URL}/confirm-password-reset", json={"token": token, "password": new, "passwordConfirm": new}).status_code == 204,

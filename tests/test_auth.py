@@ -164,3 +164,25 @@ def test_auth_hooks(client, app, account):
 
     assert login(client, email, password).status_code == 200
     assert seen == [("password", email), ("auth", "password")]
+
+
+def test_an_unknown_token_is_refused_everywhere(client, app):
+    # so clients notice at once that a session ended, e.g. after a password change on another device
+    for headers in ({"Authorization": "not.a.jwt"}, {"Authorization": "Bearer not.a.jwt"}):
+        assert client.get("/api/health", headers=headers).status_code == 401
+        r = client.post("/api/collections/users/auth-with-password", json={"identity": "a@x.com", "password": "x" * 8}, headers=headers)
+        assert (r.status_code, r.json()["message"]) == (401, "Missing or invalid authentication.")
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/health", headers={"Authorization": ""}).status_code == 200
+
+
+def test_a_custom_auth_loader_still_works(app):
+    from starlette.testclient import TestClient
+
+    from pybase.apis import new_asgi
+
+    su = app.records("_superusers").create({"email": f"{secrets.token_hex(6)}@example.com", "password": secrets.token_hex(8)})
+    loader = lambda e: setattr(e, "auth", su if e.request.headers.get("authorization") == "my-own-scheme" else None)  # noqa: E731
+    with TestClient(new_asgi(app, load_auth=loader)) as c:
+        assert c.get("/api/collections", headers={"Authorization": "my-own-scheme"}).status_code == 200
+        assert c.get("/api/collections", headers={"Authorization": "other"}).status_code == 401
