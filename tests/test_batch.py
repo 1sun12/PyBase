@@ -133,3 +133,16 @@ def test_batch_timeout(client, app, su, posts, monkeypatch):
     r = client.post(URL, headers=su, json={"requests": [{"method": "POST", "url": posts, "body": {"title": "a"}}] * 3})
     assert (r.status_code, r.json()["message"]) == (400, "Batch transaction failed.")
     assert titles(client) == []
+
+
+def test_delete_and_recreate_the_same_id_keeps_the_new_files(client, posts, su, app):
+    old = client.post(posts, headers=su, data={"title": "old"}, files={"doc": ("a.txt", b"old")}).json()
+    payload = {"requests": [
+        {"method": "DELETE", "url": f"{posts}/{old['id']}"},
+        {"method": "POST", "url": posts, "body": {"id": old["id"], "title": "new"}},
+    ]}  # fmt: skip
+    r = client.post(URL, headers=su, data={"@jsonPayload": json.dumps(payload)}, files={"requests.1.doc": ("b.txt", b"new")})
+    assert r.status_code == 200, r.text
+    new = r.json()[1]["body"]
+    assert client.get(f"/api/files/posts/{new['id']}/{new['doc']}").content == b"new"
+    assert client.get(f"/api/files/posts/{old['id']}/{old['doc']}").status_code == 404

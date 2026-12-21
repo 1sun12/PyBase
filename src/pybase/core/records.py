@@ -397,10 +397,20 @@ def register_system_hooks(app: Any) -> None:
         return e.next()
 
     def on_delete_execute(e: RecordEvent) -> Any:
+        own = set().union(*_stored_files(app, e.record).values())  # read while the row still exists
         result = e.next()
         _cascade(app, e.record)
-        files = e.record.files_path
-        app.db.after_commit(lambda: app.storage.delete_dir(files))
+        files, table, rid = e.record.files_path, e.record.collection["name"], e.record.id
+
+        def cleanup() -> None:
+            # a later request in the same transaction (a batch) may have created the same id with its own files
+            if app.db.conn().execute(f"SELECT 1 FROM `{table}` WHERE `id` = ?", (rid,)).fetchone():
+                for name in own:
+                    app.storage.delete(f"{files}/{name}")
+            else:
+                app.storage.delete_dir(files)
+
+        app.db.after_commit(cleanup)
         if e.record.collection["type"] == "auth":
             conn = app.db.conn()
             for table in _AUTH_REF_TABLES:
