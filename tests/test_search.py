@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from pybase.tools.dbx import SelectQuery
+from pybase.tools.dbx import SelectQuery, time_limit
 from pybase.tools.search.fexpr import FexprError
 from pybase.tools.search.filter import FilterError, build_filter
 from pybase.tools.search.provider import Provider, SearchError, SimpleFieldResolver
@@ -124,3 +124,15 @@ def test_provider(conn):
 def test_provider_errors(conn, query):
     with pytest.raises((SearchError, FilterError, FexprError)):
         Provider(resolver, SelectQuery("t")).parse(query).exec(conn)
+
+
+def test_a_nested_time_limit_keeps_the_outer_one():
+    conn = sqlite3.connect(":memory:")
+    slow = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 1e8) SELECT count(*) FROM c"
+    with time_limit(conn, 0.2):
+        with time_limit(conn, 30):  # a list query inside a batch
+            with pytest.raises(sqlite3.OperationalError, match="interrupted"):
+                conn.execute(slow)
+        with pytest.raises(sqlite3.OperationalError, match="interrupted"):  # the outer limit is back
+            conn.execute(slow)
+    assert conn.execute("SELECT 1").fetchone() == (1,)  # and gone after the block

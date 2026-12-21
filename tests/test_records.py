@@ -327,3 +327,16 @@ def test_an_update_request_does_not_hold_the_write_lock_in_its_hooks(app, client
     app.hooks.record_update_request.bind(Handler(hook))
     assert client.patch(f"/api/collections/notes/records/{note.id}", json={"n+": 1}).json()["n"] == 2
     assert len(other) == 1
+
+
+def test_a_long_value_saved_before_the_pattern_cap_does_not_block_other_changes(app):
+    with app.db.write() as tx:
+        col = C.new_collection("base", "notes")
+        C.bind(col, {"fields": [{"type": "text", "name": "t", "pattern": "^a+$", "max": 1000}, {"type": "text", "name": "u"}]})
+        C.save(tx, col, auto_id=True)
+    rec = app.records("notes").create({"t": "a"})
+    with app.db.write() as tx:
+        tx.execute("UPDATE notes SET t = ? WHERE id = ?", ("a" * 400, rec.id))
+    assert app.records("notes").update(rec.id, {"u": "x"}).get("t") == "a" * 400
+    with pytest.raises(ValidationErrors):
+        app.records("notes").update(rec.id, {"t": "a" * 401})

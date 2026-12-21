@@ -128,14 +128,29 @@ def test_strange_values_never_break_a_list(client, su):
     assert (row["inf"], row["ninf"], row["nan"], row["empty"], row["obj"], row["f"]) == (None, 0, "[NaN]", None, {"a": 1}, 0.5)
 
 
-def test_secrets_stay_hidden(client, app, su):
-    rec = app.records("users").create({"email": "a@example.com", "password": "12345678"})
-    make_view(client, su, "v", "select id, email, tokenKey as k, password as p from users")
-    (row,) = items(client, "v")
-    assert "k" not in row and "p" not in row and rec.get("tokenKey") not in json.dumps(row)
-    assert client.get("/api/collections/v/records", params={"filter": "k ~ 'a'"}).status_code == 400
-    full = client.get("/api/collections/v/records", headers=su).json()["items"][0]
-    assert "$2" not in json.dumps(full)
+@pytest.mark.parametrize("query", [
+    "select id, (tokenKey || '') as k from users",
+    "select id, password as p from users",
+    "select id, password as p from _superusers",
+    "select 'a' as id, value as v from _params",
+    "select id, options as o from _collections",  # OAuth2 client secrets
+    "select id, code as c from _otps",
+    "select 'a' as id, sql as s from sqlite_master",
+    "select 'a' as id, sql as s from sqlite_schema",
+    "select u.id, (select group_concat(value) from _params) as v from users u",
+    "with s as (select tokenKey as t from users) select 'a' as id, t from s",
+    "select 'a' as id, file as f from pragma_database_list",  # the server's data path
+])
+def test_views_cannot_read_secrets(client, su, query):
+    r = client.post("/api/collections", headers=su, json={"name": "v", "type": "view", "viewQuery": query})
+    assert (r.status_code, r.json()["data"]["viewQuery"]["code"]) == (400, "validation_invalid_view_query"), r.text
+    assert "may not read" in r.json()["data"]["viewQuery"]["message"]
+
+
+def test_views_can_read_other_auth_fields(client, app, su):
+    app.records("users").create({"email": "a@example.com", "password": "12345678"})
+    make_view(client, su, "v", "select id, email, verified from users")
+    assert items(client, "v")[0]["verified"] is False
 
 
 def test_validation(client, su, demo):

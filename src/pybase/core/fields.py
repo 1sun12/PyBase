@@ -43,6 +43,7 @@ __all__ = [
 MAX_SAFE_INT = (1 << 53) - 1
 RESERVED_NAMES = ("null", "true", "false", "_rowid_", "collectionId", "collectionName", "expand")
 DEFAULT_ID_PATTERN = "^[a-z0-9]+$"
+PATTERN_MAX = 255  # the longest value a field pattern is checked against
 DEFAULT_FILE_SIZE = 5 << 20
 
 _COMMON = {"help": "", "hidden": False, "presentable": False, "required": False, "system": False}
@@ -258,7 +259,7 @@ _EMAIL = re.compile(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9
 _URL = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/?#]+[^\s]*\Z")
 
 
-def validate_value(field: dict[str, Any], value: Any) -> None:
+def validate_value(field: dict[str, Any], value: Any, *, pattern_cap: bool = True) -> None:
     """Check a prepared value against the field's settings (``ValidateValue``).
 
     shortcut: checks that need the database (text primary key uniqueness, relation ids exist,
@@ -277,6 +278,9 @@ def validate_value(field: dict[str, Any], value: Any) -> None:
         if field.get("min") and n < field["min"]:
             raise ValidationError("validation_min_text_constraint", "Must be at least {{.min}} character(s).", {"min": field["min"]})
         limit = field.get("max") or (5000 if t == "text" else 71)
+        if field.get("pattern") and pattern_cap:  # a value saved before the cap may stay
+            # shortcut: bounds slow (backtracking) patterns, not exponential ones; replace with a linear-time engine
+            limit = min(limit, PATTERN_MAX)
         if n > limit:
             if t == "password":
                 raise ValidationError("validation_max_text_constraint", f"Must be less than {limit} character(s)")

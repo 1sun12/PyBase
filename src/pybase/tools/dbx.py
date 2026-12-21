@@ -24,15 +24,28 @@ _COLUMN = re.compile(r"\[\[([^\]]+)\]\]")
 _TABLE = re.compile(r"\{\{([^}]+)\}\}")
 
 
+_deadlines: dict[int, float] = {}  # by id(conn), only while a time_limit block runs
+
+
 @contextmanager
 def time_limit(conn: sqlite3.Connection, seconds: float) -> Iterator[None]:
-    """Interrupt a SELECT that runs too long (``OperationalError: interrupted``). Not for writes: SQLite would roll them back."""
-    deadline = time.monotonic() + seconds
+    """Interrupt SQL that runs too long (``OperationalError: interrupted``). A nested limit never outlasts the outer one.
+
+    Interrupting a write rolls back the whole transaction: use it around writes only when that's wanted.
+    """
+    outer = _deadlines.get(id(conn))
+    deadline = time.monotonic() + seconds if outer is None else min(time.monotonic() + seconds, outer)
+    _deadlines[id(conn)] = deadline
     conn.set_progress_handler(lambda: time.monotonic() > deadline, 20_000)
     try:
         yield
     finally:
-        conn.set_progress_handler(None, 0)
+        if outer is None:
+            del _deadlines[id(conn)]
+            conn.set_progress_handler(None, 0)
+        else:
+            _deadlines[id(conn)] = outer
+            conn.set_progress_handler(lambda: time.monotonic() > outer, 20_000)
 
 
 def _quote_part(part: str) -> str:

@@ -45,6 +45,8 @@ def test_column_types(field, expected):
         (new_field("text", "a"), "x" * 5001, "validation_max_text_constraint"),
         (new_field("text", "a", pattern="^[0-9]+$"), "12a", "validation_invalid_format"),
         (new_field("text", "a", pattern="[0-9]"), "a1b", None),  # unanchored like Go's MatchString
+        (new_field("text", "a", pattern="^a*a*a*b$"), "a" * 256, "validation_max_text_constraint"),  # bounds slow patterns
+        (new_field("text", "a", pattern="^a+$", max=300), "a" * 255, None),
         (new_field("text", "a", min=3), "", None),
         (new_field("number", "a", required=True), 0, "validation_required"),
         (new_field("number", "a", min=5), 0, None),  # zero skips min/max

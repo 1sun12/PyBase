@@ -102,6 +102,7 @@ def _validate_fields(app: Any, rec: Record) -> ValidationErrors:
     conn = app.db.conn()
     stored = _stored_files(app, rec)
     errors: dict[str, ValidationError | ValidationErrors] = {}
+    changed = None if rec.is_new else _changed(rec)
     for f in rec.collection["fields"]:
         name = f["name"]
         value = rec.get_raw(name)
@@ -125,7 +126,7 @@ def _validate_fields(app: Any, rec: Record) -> ValidationErrors:
             if f["type"] == "file":
                 validate_files(f, value, stored.get(name, set()))
                 continue
-            validate_value(f, value)
+            validate_value(f, value, pattern_cap=changed is None or name in changed)
             if f["type"] == "relation":
                 ids = to_unique_strings(value)
                 if ids:
@@ -185,6 +186,7 @@ def _remember_saved(app: Any, rec: Record) -> None:
 
 
 def _write(app: Any, rec: Record, kind: str) -> None:
+    app.db.check_open()  # a hook may have caught an interrupt that ended the transaction
     conn = app.db.conn()
     export = rec.db_export()
     if not export.get("id"):
@@ -309,6 +311,7 @@ def delete(app: Any, rec: Record) -> None:
 
 
 def _delete_row(app: Any, rec: Record) -> None:
+    app.db.check_open()
     app.db.conn().execute(f"DELETE FROM `{rec.collection['name']}` WHERE `id` = ?", (rec.last_saved_pk,))
 
 

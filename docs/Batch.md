@@ -92,4 +92,4 @@ If one request fails, everything is rolled back, and the answer names the reques
 | 400 `Batch transaction failed.` | A request failed, or the batch took longer than `timeout`. |
 | 413 | The body is larger than `maxBodySize`. |
 
-The timeout is checked between requests, so one slow request can exceed it. The limits are in the [settings](Settings.md#keys).
+A database query still running at the timeout is stopped. Slow Python code, such as a hook, is checked between requests, so it can exceed the timeout. The limits are in the [settings](Settings.md#keys).

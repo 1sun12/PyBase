@@ -180,8 +180,45 @@ def _guess(conn: sqlite3.Connection, query: str) -> dict[str, tuple[dict[str, An
 # --- views -----------------------------------------------------------------------------------
 
 
+# a view's records may be public, so its query may not read the server's secrets (a deliberate difference from the reference)
+_SECRET_TABLES = {"_params", "_collections", "_otps", "_mfas", "_authorigins", "_externalauths",
+                  "sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"}  # fmt: skip
+
+
+def _guard(conn: sqlite3.Connection, query: str) -> None:
+    """Raise ``ViewError`` if the query reads a secret table, a password field or an auth collection's ``tokenKey``."""
+    secret = {
+        (c["name"].lower(), f["name"].lower())
+        for c in C.find_all(conn)
+        for f in c["fields"]
+        if f["type"] == "password" or (c["type"] == "auth" and f["name"] == "tokenKey")
+    }
+    denied: list[str] = []
+
+    def check(action: int, table: str | None, column: str | None, _db: str | None, _source: str | None) -> int:
+        # pragma_database_list and the like show the server's files and schema
+        if action == sqlite3.SQLITE_READ and table and (
+            table.lower() in _SECRET_TABLES or table.lower().startswith("pragma_") or (table.lower(), (column or "").lower()) in secret
+        ):
+            denied.append(f"{table}.{column}" if column else table)
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+
+    # SQLite skips the authorizer while it names a view's columns, so the query itself is compiled under it
+    conn.set_authorizer(check)
+    try:
+        conn.execute(f"SELECT * FROM ({query}\n) LIMIT 0").fetchall()
+    except sqlite3.DatabaseError as err:
+        if denied:
+            raise ViewError(f"the view may not read {denied[0]}") from err
+        raise
+    finally:
+        conn.set_authorizer(None)
+
+
 def _create(conn: sqlite3.Connection, name: str, query: str) -> list[sqlite3.Row]:
     """Create the SQL view and return its columns. Reading them is what finds missing tables and columns."""
+    _guard(conn, query)
     # wrapped, so the query can't be anything but a SELECT
     conn.execute(f"CREATE VIEW `{name}` AS SELECT * FROM ({query}\n)")
     return conn.execute(f"PRAGMA table_info(`{name}`)").fetchall()
