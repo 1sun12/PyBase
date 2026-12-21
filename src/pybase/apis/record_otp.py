@@ -16,6 +16,7 @@ from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import mails, records
 from pybase.core.events import RecordOTPRequestEvent
 from pybase.core.otps import create_otp, new_code, recent_otps
+from pybase.core.record import random_from_pattern
 from pybase.core.tokens import new_auth_token
 from pybase.tools.security import random_string
 from pybase.tools.validation import length, required
@@ -25,7 +26,14 @@ __all__ = ["bind_record_otp_api"]
 ATTEMPTS = 5  # wrong guesses per code; the code is worthless after that
 MAX_ACTIVE = 10
 MAILS_PER_HOUR = 20  # per account, so issuing fresh codes can't flood someone's inbox
+MAILS_PER_ADDRESS = 5  # per account and client IP an hour, so one stranger can't use up the owner's codes
 _INVALID = "Invalid or expired OTP"
+
+
+def _fake_id(app: Any) -> str:
+    """An id made like a real code's, so the answer doesn't show whether the account exists or got a mail."""
+    id_field = next(f for f in app.find_collection("_otps")["fields"] if f["name"] == "id")
+    return random_from_pattern(id_field["autogeneratePattern"])
 
 
 def bind_record_otp_api(router: Router) -> None:
@@ -44,13 +52,18 @@ def bind_record_otp_api(router: Router) -> None:
         def respond(ev: RecordOTPRequestEvent) -> None:
             if ev.record is None:
                 bcrypt.hashpw(b"x", bcrypt.gensalt(8))  # as slow as storing a real code
-                ev.response = e.json(200, {"otpId": random_string(15, "abcdefghijklmnopqrstuvwxyz0123456789")})
+                ev.response = e.json(200, {"otpId": _fake_id(e.app)})
                 return
             active = recent_otps(e.app, ev.record)
             # a code whose guesses are used up is never handed out again: anyone can burn one with wrong guesses
             newest_works = bool(active) and not e.app.limiter.spent(("otp", active[0]), ATTEMPTS, 86400)
-            if (len(active) >= MAX_ACTIVE and newest_works) or not e.app.limiter.allow(("otp-mail", ev.record.id), MAILS_PER_HOUR, 3600):
-                ev.response = e.json(200, {"otpId": active[0] if active else random_string(15, "abcdefghijklmnopqrstuvwxyz0123456789")})
+            # shortcut: a stranger with several addresses can still use up the account's mails, per-IP is enough for now
+            if (
+                (len(active) >= MAX_ACTIVE and newest_works)
+                or not e.app.limiter.allow(("otp-mail-ip", e.ip, ev.record.id), MAILS_PER_ADDRESS, 3600)
+                or not e.app.limiter.allow(("otp-mail", ev.record.id), MAILS_PER_HOUR, 3600)
+            ):
+                ev.response = e.json(200, {"otpId": active[0] if active else _fake_id(e.app)})
                 return
             otp, code = create_otp(e.app, ev.record, ev.password), ev.password
             e.app.send_in_background("OTP", ev.record, lambda app, r: mails.send_otp(app, r, otp.id, code))

@@ -88,8 +88,9 @@ def test_otp_guesses_are_limited_per_code(client, app, su, outbox, account):
     assert post(client, "auth-with-otp", login).status_code == 429  # even the right code is dead now
 
 
-def test_a_stranger_cannot_block_someones_codes(client, app, su, outbox, account):
+def test_a_stranger_cannot_block_someones_codes(client, app, su, outbox, account, monkeypatch):
     # anyone who knows the address can fill the active codes and burn the newest one with wrong guesses
+    monkeypatch.setattr("pybase.apis.record_otp.MAILS_PER_ADDRESS", 1000)  # the worst case: many addresses
     setup(client, su, otp={"enabled": True})
     email = account[0].get("email")
     for _ in range(10):
@@ -103,12 +104,19 @@ def test_a_stranger_cannot_block_someones_codes(client, app, su, outbox, account
     assert post(client, "auth-with-otp", login).status_code == 200
 
 
-def test_otp_mail_is_capped_per_account(client, app, su, outbox, account, monkeypatch):
+def test_otp_mail_is_capped_per_account_and_per_address(client, app, su, outbox, account, monkeypatch):
     setup(client, su, otp={"enabled": True})
     monkeypatch.setattr("pybase.apis.record_otp.MAX_ACTIVE", 1000)
-    for _ in range(25):
-        post(client, "request-otp", {"email": account[0].get("email")})
-    assert len(outbox()) == 20
+    client.patch("/api/settings", headers=su, json={"trustedProxy": {"headers": ["X-Real-IP"]}})
+    email = account[0].get("email")
+    for _ in range(10):  # a stranger can't use up the owner's codes from one address
+        post(client, "request-otp", {"email": email}, headers={"X-Real-IP": "10.0.0.1"})
+    assert len(outbox()) == 5
+    post(client, "request-otp", {"email": email}, headers={"X-Real-IP": "10.0.0.2"})
+    assert len(outbox()) == 1
+    for i in range(30):
+        post(client, "request-otp", {"email": email}, headers={"X-Real-IP": f"10.0.1.{i}"})
+    assert len(outbox()) == 14  # 20 an hour per account
 
 
 def test_otp_expiry_and_owner(client, app, su, outbox, account):
@@ -125,10 +133,11 @@ def test_otp_expiry_and_owner(client, app, su, outbox, account):
     assert post(client, "auth-with-otp", login).status_code == 400  # a new password cancels codes
 
 
-def test_otp_requests(client, app, su, outbox, account):
+def test_otp_requests(client, app, su, outbox, account, monkeypatch):
+    monkeypatch.setattr("pybase.apis.record_otp.MAILS_PER_ADDRESS", 1000)
     setup(client, su, otp={"enabled": True})
     unknown = post(client, "request-otp", {"email": "nobody@example.com"})
-    assert (unknown.status_code, len(unknown.json()["otpId"])) == (200, 15) and outbox() == []
+    assert unknown.status_code == 200 and re.fullmatch("[a-z0-9]{15}", unknown.json()["otpId"]) and outbox() == []  # like a real id
     ids = [post(client, "request-otp", {"email": account[0].get("email")}).json()["otpId"] for _ in range(14)]
     assert len(outbox()) == 10 and len(set(ids)) == 10  # then the newest one is reused, without more mail
     app.hooks.mailer_send.unbind_all()  # smtp is off, so sending fails
