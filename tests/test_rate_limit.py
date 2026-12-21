@@ -185,3 +185,10 @@ def test_settings(client, su, config, path):
 def test_rules_are_type_checked(client, su):
     for rule in ({"label": 1}, {"label": "a", "maxRequests": "2"}, {"label": "a", "duration": True}):
         assert client.patch("/api/settings", headers=su, json={"rateLimits": {"rules": [rule]}}).status_code == 400
+
+
+def test_head_counts_as_get(client, su, posts):
+    # every GET route also answers HEAD: it must not be a way around the per-action limits
+    limit(client, su, {"label": "*:list"})
+    assert codes(lambda: client.head(POSTS), 3) == [200, 200, 429]
+    assert client.get(POSTS).status_code == 429  # one count for both
