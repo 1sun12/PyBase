@@ -48,6 +48,7 @@ class Client:
         self.subscriptions: dict[str, dict[str, dict[str, str]]] = {}
         self.queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
         self.loop: asyncio.AbstractEventLoop | None = None
+        self.pending_oauth2: dict[str, dict[str, str]] = {}  # a login finished from another address, until confirmed
 
     def subscribe(self, *subs: str) -> None:
         self.subscriptions.update({s: _options(s) for s in subs if s})

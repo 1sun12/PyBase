@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import html
 import json
 import logging
 from typing import Any
 
-from starlette.responses import RedirectResponse, Response
+from starlette.responses import HTMLResponse, RedirectResponse, Response
 
 from pybase.apis.batch import run_record_request
 from pybase.apis.errors import ApiError, bad_request, forbidden
@@ -168,6 +169,21 @@ def bind_record_oauth2_api(router: Router) -> None:
 
         return run_request_hook(e.app.hooks.record_auth_with_oauth2_request, event, respond)
 
+    def finish(e: RequestEvent, client: Any, data: dict[str, str], back: str) -> Response:
+        """Send the result to the waiting realtime client, and show the popup where it ended."""
+        client.subscriptions.pop(TOPIC, None)  # one answer per login
+        client.pending_oauth2 = {}
+        client.send(TOPIC, dumps(data).decode())
+        ok = bool(data.get("code")) and not data.get("error")
+        return RedirectResponse(f"{back}_/#/auth/oauth2-redirect-{'success' if ok else 'failure'}", 303 if e.request.method == "POST" else 307)
+
+    def failure(e: RequestEvent, back: str) -> Response:
+        return RedirectResponse(f"{back}_/#/auth/oauth2-redirect-failure", 303 if e.request.method == "POST" else 307)
+
+    def waiting(e: RequestEvent, state: str) -> Any:
+        client = e.app.subscriptions.client(state) if state else None
+        return client if client is not None and TOPIC in client.subscriptions else None
+
     def redirect(e: RequestEvent) -> Response:
         """Where the provider sends the popup. The code goes to the realtime client that opened it (``state``)."""
         if e.request.method == "POST":
@@ -176,14 +192,52 @@ def bind_record_oauth2_api(router: Router) -> None:
         else:
             values = dict(e.request.query_params)
         state, code, error = (str(values.get(k) or "") for k in ("state", "code", "error"))
-        client = e.app.subscriptions.client(state) if state else None
-        ok = False
-        if client is not None and TOPIC in client.subscriptions and client.ip in ("", e.ip):
-            client.subscriptions.pop(TOPIC, None)  # one answer per login
-            client.send(TOPIC, dumps({"state": state, "code": code} | ({"error": error} if error else {})).decode())
-            ok = bool(code) and not error
-        # relative to /api/, so it also works below a path prefix
-        return RedirectResponse(f"../_/#/auth/oauth2-redirect-{'success' if ok else 'failure'}", 303 if e.request.method == "POST" else 307)
+        client = waiting(e, state)
+        if client is None:
+            return failure(e, "../")  # relative to /api/, so it also works below a path prefix
+        data = {"state": state, "code": code} | ({"error": error} if error else {})
+        if code and not error and client.ip and client.ip != e.ip:
+            # another address finished the login: a network change, or someone else's browser. The user decides.
+            key = random_string(50)
+            client.pending_oauth2 = {key: data}
+            return HTMLResponse(_confirm_page(state, key, client.ip, e.ip))
+        return finish(e, client, data, "../")
 
     router.get("/api/oauth2-redirect")(redirect)
     router.post("/api/oauth2-redirect")(redirect)
+
+    @router.post("/api/oauth2-redirect/confirm")
+    def confirm(e: RequestEvent) -> Response:
+        body = bind_body(e, "")
+        values = body if isinstance(body, dict) else {}
+        state, key = str(values.get("state") or ""), str(values.get("key") or "")  # no key means "cancel"
+        client = waiting(e, state)
+        if client is None:
+            return failure(e, "../../")
+        data = {"state": state, "code": ""}
+        if not e.app.limiter.allow(("oauth2-confirm", state), 3, 180):
+            data["error"] = "Too many attempts, please try again later."
+        elif not key:
+            data["error"] = "Cancelled authentication."
+        else:
+            data = client.pending_oauth2.get(key) or data | {"error": "Missing or invalid OAuth2 client data."}
+        return finish(e, client, data, "../../")
+
+
+def _confirm_page(state: str, key: str, started: str, finished: str) -> str:
+    q = html.escape
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Confirm authentication</title></head>
+<body style="font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; text-align: center">
+<h1>Confirm authentication</h1>
+<p>The login was started from <strong>{q(started)}</strong> and finished from <strong>{q(finished)}</strong>.</p>
+<p>This happens when a device changes networks. <strong>If you don't recognize these addresses, cancel.</strong></p>
+<form action="oauth2-redirect/confirm" method="POST">
+<input type="hidden" name="state" value="{q(state)}">
+<p><button type="submit" name="key" value="{q(key)}">Confirm authentication</button></p>
+<p><button type="submit">Cancel authentication</button></p>
+</form>
+</body>
+</html>
+"""
