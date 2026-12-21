@@ -217,7 +217,9 @@ def _expand_fetch(app: Any, info: RequestInfo) -> Any:
     """``expandFetch``: load related records under their view rule, then enrich them (without expand)."""
     info = replace(info, context="expand")
 
-    def fetch(col: dict[str, Any], ids: list[str]) -> list[Record]:
+    def fetch(field: dict[str, Any], col: dict[str, Any], ids: list[str]) -> list[Record]:
+        if field.get("hidden") and not info.is_superuser():
+            raise PermissionError(f"only superusers can expand hidden field {field['name']!r}")
         q = records.record_query(col)
         names = {f"e{i}": rid for i, rid in enumerate(ids)}
         q.and_where(Expr(f"[[{col['name']}.id]] IN ({', '.join('{:' + n + '}' for n in names)})", names))

@@ -89,3 +89,21 @@ def test_realtime_expand(app, data):
     app.subscriptions.register(c)
     app.records("comments").create({"body": "c3", "post": data["post"]})
     assert sent[0]["record"]["expand"]["post"]["title"] == "p1"
+
+
+def test_hidden_relation_is_not_expanded_for_non_superusers(client, su, app, data, user_auth):
+    # expanding a hidden relation would show that two records are linked, even when both are readable
+    authors = app.find_collection("authors")["id"]
+    posts = app.find_collection("posts")["id"]
+    r = client.post("/api/collections", headers=su, json={"name": "links", "listRule": "", "viewRule": "", "fields": [
+        {"type": "relation", "name": "author", "collectionId": authors, "hidden": True},
+        {"type": "relation", "name": "post", "collectionId": posts, "hidden": True}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    link = app.records("links").create({"author": data["ann"], "post": data["post"]})
+    for headers in ({}, user_auth):
+        assert get(client, f"/api/collections/links/records/{link.id}", "author", headers).get("expand", {}) == {}
+        post = get(client, f"/api/collections/posts/records/{data['post']}", "links_via_post", headers)
+        assert "links_via_post" not in post.get("expand", {})  # a hidden back-relation counts too
+    assert get(client, f"/api/collections/links/records/{link.id}", "author", su)["expand"]["author"]["name"] == "ann"
+    post = get(client, f"/api/collections/posts/records/{data['post']}", "links_via_post", su)
+    assert post["expand"]["links_via_post"][0]["id"] == link.id
