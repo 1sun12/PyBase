@@ -26,7 +26,7 @@ curl "http://127.0.0.1:8090/api/collections/post_stats/records?filter=total>3&so
 
 A view has a `listRule` and a `viewRule`. The other three rules must be `null`, and it has no indexes.
 
-**The query can read every table, and the rules of those collections don't apply to it.** Whoever may read the view sees everything that it selects. Passwords and token keys stay hidden, but an email address doesn't, whatever its `emailVisibility`.
+**The query can read every table, and the rules of those collections don't apply to it.** Whoever may read the view sees everything that it selects, for example an email address, whatever its `emailVisibility`. A query that reads a password field, the `tokenKey` of an auth collection, the settings (`_params`), the collection definitions (`_collections`), the tables `_otps`, `_mfas`, `_authOrigins` and `_externalAuths`, or `sqlite_master` is refused with 400. The reference server allows it.
 
 ## The query
 

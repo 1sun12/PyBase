@@ -17,6 +17,7 @@ Catches up with the reference server's releases up to 0.43.3, and fixes the find
 - `HEAD` requests count as `GET` in rate limits. Realtime logins are ended correctly after a collection is renamed. Deleting an auth collection deletes its codes, MFA, devices and OAuth2 links. Provider responses and avatars must arrive within 30 seconds in total.
 - Hooks: `e.extra` is a dict the hooks of one event share. A list or dict changed in place on a record is saved.
 - Email without HTML is sent as plain text, without an empty HTML part.
+- **Security: a view can't read secrets.** Its query may no longer read password fields, `tokenKey`, the settings, the collection definitions (they hold the OAuth2 client secrets), the one-time code, MFA, device and OAuth2 link tables, or `sqlite_master`. Before, a view with a public rule could show them to anyone. This differs from the reference server on purpose.
 - A text field with a `pattern` accepts at most 255 characters.
 - A batch stops a database query that is still running when its `timeout` is up. Before, the timeout was only checked between requests.
 - The package is now `pybase-io` on PyPI. `import pybase` and the `pybase` command are unchanged.
