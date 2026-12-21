@@ -2,12 +2,14 @@
 
 import secrets
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from pybase.core import collection as C
 from pybase.core.app import App
 from pybase.core.record import Record, random_from_pattern
+from pybase.tools.filesystem import File
 from pybase.tools.validation import ValidationErrors
 
 PASSWORD = secrets.token_hex(8)  # random per run: the repo holds no credentials
@@ -240,3 +242,48 @@ def test_error_hooks_fire_once_and_never_after_a_commit(app):
     with pytest.raises(ValueError, match="after commit"):
         app.records("users").create(data)
     assert seen == ["success"] and len(app.records("users").all()) == 1
+
+
+def test_a_stale_save_cannot_bring_back_an_old_password(app):
+    # an edit that overlaps a password reset must not undo it
+    user = app.records("users").create({"email": "ann@x.com", "password": secrets.token_hex(8), "name": "ann"})
+    stale = app.records("users").get(user.id)
+    app.records("users").update(user.id, {"password": secrets.token_hex(8)})
+    reset = app.records("users").get(user.id)
+    stale.set("name", "ann b")
+    app.save(stale)
+    now = app.records("users").get(user.id)
+    assert (now.get("name"), now.get_raw("password").hash, now.get("tokenKey")) == ("ann b", reset.get_raw("password").hash, reset.get("tokenKey"))
+    stale.set("name", "ann c")  # the next save of the same object compares with what it saved, not what it loaded
+    app.save(stale)
+    assert app.records("users").get(user.id).get_raw("password").hash == reset.get_raw("password").hash
+
+
+def test_a_stale_save_keeps_files_another_request_added(app, client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "docs", "fields": [
+        {"type": "text", "name": "title"}, {"type": "file", "name": "f", "maxSelect": 5}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    doc = app.records("docs").create({"title": "a"})
+    stale = app.records("docs").get(doc.id)
+    app.records("docs").update(doc.id, {"f": [File.from_bytes(b"x", "x.txt")]})
+    [name] = app.records("docs").get(doc.id).get("f")
+    stale.set("title", "b")
+    app.save(stale)
+    after = app.records("docs").get(doc.id)
+    assert (after.get("title"), after.get("f")) == ("b", [name])
+    assert (app.storage.root / doc.files_path / name).read_bytes() == b"x"
+
+
+def test_parallel_modifiers_lose_no_steps(app, client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "counters", "updateRule": "", "fields": [
+        {"type": "number", "name": "n"}, {"type": "select", "name": "tags", "values": [str(i) for i in range(40)], "maxSelect": 40}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    c = app.records("counters").create({"n": 0})
+    url = f"/api/collections/counters/records/{c.id}"
+    with ThreadPoolExecutor(8) as pool:
+        codes = list(pool.map(lambda i: client.patch(url, json={"n+": 1, "tags+": str(i)}).status_code, range(40)))
+    assert codes == [200] * 40
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: app.records("counters").update(c.id, {"n+": 1}), range(40)))
+    after = app.records("counters").get(c.id)
+    assert (after.get("n"), len(after.get("tags"))) == (80, 40)

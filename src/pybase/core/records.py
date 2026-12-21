@@ -11,12 +11,13 @@ interceptors. The hook order:
 
 from __future__ import annotations
 
+import copy
 import sqlite3
 from typing import Any
 
 from pybase.core import collection as C
 from pybase.core.events import RecordErrorEvent, RecordEvent
-from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, prepare_value, to_files, to_unique_strings, validate_files, validate_value
+from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, prepare_value, to_files, to_string, to_unique_strings, validate_files, validate_value
 from pybase.core.record import PasswordValue, Record, random_from_pattern
 from pybase.tools.dbutils import find_single_column_unique_index
 from pybase.tools.dbx import Expr, SelectQuery
@@ -162,6 +163,25 @@ def _unique_error(err: sqlite3.IntegrityError, rec: Record) -> BaseException:
     return ValidationErrors(errors) if errors else err  # pyright: ignore[reportArgumentType]
 
 
+def _changed(rec: Record) -> set[str]:
+    """The columns whose value differs from what the record was loaded with (or last saved)."""
+    now, then = rec.db_export(), rec.original_copy().db_export()
+    return {k for k, v in now.items() if k != "id" and then.get(k) != v}
+
+
+def _remember_saved(rec: Record) -> None:
+    """Make the saved values the new ``original``, so the next save compares with them."""
+    for f in rec.collection["fields"]:
+        value = rec.get_raw(f["name"])
+        if f["type"] == "password":
+            value = PasswordValue(hash=value.hash if isinstance(value, PasswordValue) else to_string(value))
+        elif f["type"] == "file":
+            value = prepare_value(f, [file_name(v) for v in to_files(value)])
+        else:
+            value = copy.deepcopy(value)  # lists and dicts edited in place later must still count as changes
+        rec.original[f["name"]] = value
+
+
 def _write(app: Any, rec: Record, kind: str) -> None:
     conn = app.db.conn()
     export = rec.db_export()
@@ -176,8 +196,10 @@ def _write(app: Any, rec: Record, kind: str) -> None:
         else:
             if export["id"] != rec.last_saved_pk:
                 raise RecordError("primary key change is not allowed")
-            sets = ", ".join(f"`{c}` = ?" for c in cols)
-            conn.execute(f"UPDATE `{table}` SET {sets} WHERE `id` = ?", [export[c] for c in cols] + [rec.last_saved_pk])
+            cols = [c for c in cols if c in _changed(rec)]  # a stale copy must not write back what others changed since
+            if cols:
+                sets = ", ".join(f"`{c}` = ?" for c in cols)
+                conn.execute(f"UPDATE `{table}` SET {sets} WHERE `id` = ?", [export[c] for c in cols] + [rec.last_saved_pk])
     except sqlite3.IntegrityError as err:
         raise _unique_error(err, rec) from err
     rec.mark_as_not_new()
@@ -205,7 +227,7 @@ def _with_files(app: Any, rec: Record, write: Any) -> Any:
         return write()
     if rec.is_new:
         _check_new_id(app, rec)  # the files folder is named after the id; validation may have been skipped
-    old = set().union(*_stored_files(app, rec).values())
+    old = {file_name(v) for f in fields for v in to_files(rec.original.get(f["name"]))}  # never another request's files
     base, storage = rec.files_path, app.storage
     new = [v for f in fields for v in to_files(rec.get_raw(f["name"])) if isinstance(v, File)]
 
@@ -235,7 +257,10 @@ def save(app: Any, rec: Record, *, validate_fields: bool = True) -> None:
     def run(e: RecordEvent) -> None:
         if validate_fields:
             validate(app, rec)
-        hooks[f"record_{kind}_execute"].trigger(RecordEvent(app, rec, kind), lambda _: _write(app, rec, kind))
+        written = []
+        hooks[f"record_{kind}_execute"].trigger(RecordEvent(app, rec, kind), lambda _: (_write(app, rec, kind), written.append(True)))
+        if written:  # after the execute chain, so file fields hold their stored names
+            _remember_saved(rec)
 
     def on_error(err: BaseException) -> None:
         if kind == "create":
@@ -358,19 +383,18 @@ def register_system_hooks(app: Any) -> None:
         if col["type"] == "auth":
             conn = app.db.conn()
             if kind == "update":
-                saved = find_by_id(app, col, rec.last_saved_pk, conn)
-                same_key = saved.get_raw("tokenKey") == rec.get_raw("tokenKey")
-                if same_key and (rec.get("password") or saved.get_raw("email") != rec.get_raw("email")):
+                changed = _changed(rec)
+                if "tokenKey" not in changed and (rec.get("password") or "email" in changed):
                     rec.refresh_token_key()
                 end = "WHERE `collectionRef` = ? AND `recordRef` = ?", (col["id"], rec.id)
-                if not saved.get_raw("verified") and rec.get_raw("verified"):
+                if "verified" in changed and rec.get_raw("verified"):
                     # links made before the owner proved the address may be someone else's
-                    if conn.execute(f"DELETE FROM `_externalAuths` {end[0]}", end[1]).rowcount and saved.get_raw("tokenKey") == rec.get_raw("tokenKey"):
+                    if conn.execute(f"DELETE FROM `_externalAuths` {end[0]}", end[1]).rowcount and "tokenKey" not in _changed(rec):
                         rec.refresh_token_key()
                 if rec.get("password"):  # the devices and half-finished logins so far may be an intruder's
                     conn.execute(f"DELETE FROM `_authOrigins` {end[0]}", end[1])
                     conn.execute(f"DELETE FROM `_mfas` {end[0]}", end[1])
-                if saved.get_raw("tokenKey") != rec.get_raw("tokenKey"):
+                if "tokenKey" in _changed(rec):
                     conn.execute(f"DELETE FROM `_otps` {end[0]}", end[1])
             for other in C.find_all(conn):
                 if other["type"] == "auth" and other["id"] != col["id"]:

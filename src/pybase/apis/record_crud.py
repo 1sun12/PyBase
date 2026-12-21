@@ -169,6 +169,11 @@ def bind_record_crud_api(router: Router) -> None:
         superuser = is_superuser(e)
         if col["updateRule"] is None and not superuser:
             raise forbidden(_SUPERUSERS_ONLY)
+        # under the write lock from the first read: modifiers such as "n+" must start from the latest value
+        with e.app.db.write():
+            return _update(e, col, superuser)
+
+    def _update(e: RequestEvent, col: dict[str, Any], superuser: bool) -> Response:
         record_id = e.request.path_params["id"]
         try:
             current = records.find_by_id(e.app, col, record_id)
