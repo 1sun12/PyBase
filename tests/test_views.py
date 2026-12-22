@@ -186,7 +186,6 @@ def test_slow_queries_are_stopped(client, app, su, monkeypatch):
     assert app.db.reader().execute("SELECT 1").fetchone()[0] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="0027: the sample query holds the write lock")
 def test_a_slow_dry_run_does_not_block_writes(client, app, su, monkeypatch):
     import threading
 

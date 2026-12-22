@@ -218,17 +218,17 @@ def _guard(conn: sqlite3.Connection, query: str) -> None:
         conn.set_authorizer(writes_in_transaction(conn))  # the writer's own rule
 
 
-def _create(conn: sqlite3.Connection, name: str, query: str) -> list[sqlite3.Row]:
+def _create(conn: sqlite3.Connection, name: str, query: str, kind: str = "VIEW") -> list[sqlite3.Row]:
     """Create the SQL view and return its columns. Reading them is what finds missing tables and columns."""
     _guard(conn, query)
     # wrapped, so the query can't be anything but a SELECT
-    conn.execute(f"CREATE VIEW `{name}` AS SELECT * FROM ({query}\n)")
+    conn.execute(f"CREATE {kind} `{name}` AS SELECT * FROM ({query}\n)")
     return conn.execute(f"PRAGMA table_info(`{name}`)").fetchall()
 
 
 def _columns(conn: sqlite3.Connection, query: str) -> list[sqlite3.Row]:
     with savepoint(conn, keep=False):
-        return _create(conn, "_temp_" + random_string(8), query)
+        return _create(conn, "_temp_" + random_string(8), query, "TEMP VIEW")  # needs no write lock
 
 
 def fields_of(conn: sqlite3.Connection, query: str) -> list[dict[str, Any]]:
