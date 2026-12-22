@@ -27,6 +27,7 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
 
     class Protocol(AutoHTTPProtocol):
         def shutdown(self) -> None:  # uvicorn calls this on every connection when it stops, and then waits for them to end
+            app.cron.halt()  # no new jobs while the last requests finish
             app.subscriptions.close()
             super().shutdown()  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -36,6 +37,7 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
         print(f"Server started at {base}\n├─ REST API:  {base}/api/\n└─ Dashboard: {base}/_/", flush=True)
         if not app.db.reader().execute("SELECT 1 FROM `_superusers` LIMIT 1").fetchone():
             print("You can create your first superuser by running: pybase superuser upsert EMAIL PASS", flush=True)
+        app.cron.start()
         uvicorn.run(
             asgi,
             host=host or "127.0.0.1",
@@ -52,4 +54,5 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
     try:
         app.hooks.serve.trigger(AppEvent(app, router), run)
     finally:
+        app.cron.stop()  # before app.close(), which running jobs may still need
         app.close()

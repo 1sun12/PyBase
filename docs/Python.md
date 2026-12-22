@@ -209,6 +209,10 @@ logging.basicConfig()
 logging.getLogger("pybase").setLevel(logging.DEBUG)
 ```
 
+## Scheduled jobs
+
+`app.cron.add(id, expression, function)` runs a function on a schedule while the server runs. See [Scheduled jobs](Jobs.md).
+
 ## Scripts
 
 A script can use the data directly, without a server:

@@ -9,6 +9,7 @@ from starlette.types import ASGIApp
 
 from pybase.apis.batch import bind_batch_api
 from pybase.apis.collection import bind_collection_api
+from pybase.apis.cron import bind_cron_api
 from pybase.apis.file import bind_file_api, body_limit
 from pybase.apis.health import bind_health_api
 from pybase.apis.errors import unauthorized
@@ -41,6 +42,7 @@ def new_router() -> Router:
     bind_file_api(router)
     bind_settings_api(router)
     bind_batch_api(router)
+    bind_cron_api(router)
     bind_ui(router)
     return router
 
