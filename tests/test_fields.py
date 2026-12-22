@@ -3,6 +3,7 @@
 import pytest
 
 from pybase.core.fields import DEFAULTS, column_type, new_field, normalize, prepare_value, validate_settings, validate_value
+from pybase.tools.pattern import search
 from pybase.tools.validation import ValidationError
 
 
@@ -148,3 +149,39 @@ def test_normalize_drops_unknown_keys_and_rejects_unknown_types():
     assert normalize({"type": "bool", "name": "b", "junk": 1}) == new_field("bool", "b")
     with pytest.raises(ValidationError):
         normalize({"type": "nope"})
+
+
+def test_a_pattern_check_is_never_slow():
+    import time
+
+    start = time.monotonic()
+    with pytest.raises(ValidationError):
+        validate_value(new_field("text", "a", pattern="^(a+)+$"), "a" * 24 + "!")
+    assert time.monotonic() - start < 0.2
+
+
+@pytest.mark.parametrize("pattern", ["(?=a)b", "(?!a)b", "(?<=a)b", r"(a)\1", "(?>a+)b", "a++b", "((a{100}){100})", "(|){99999}"])
+def test_patterns_that_cannot_be_checked_in_linear_time_are_refused(pattern):
+    assert settings_errors(new_field("text", "t", pattern=pattern))["pattern"]["code"] == "validation_invalid_regex"
+    with pytest.raises(ValidationError):  # also when an older version saved it
+        validate_value(new_field("text", "t", pattern=pattern), "ab")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "matching", "other"),
+    [
+        ("^(a|bc)*d{2,3}$", ["dd", "abcaddd"], ["d", "add\n", "bdd", "dddd"]),
+        ("^(?:a?){3}(b+)+?$", ["b", "aaabb"], ["aaaab", "aaa"]),
+        ("^[^a-c\\d]+$", ["xyz", "é "], ["xay", "x1", ""]),
+        ("(?i)^é[a-c]$", ["ÉB", "éa"], ["ÉD"]),
+        ("^(?i:a)b$", ["Ab", "ab"], ["AB"]),
+        (r"\bfoo\b", ["a foo b", "foo"], ["food", "a_foo"]),
+        ("(?m)^b$", ["a\nb\nc"], ["ab"]),
+        ("^a.c$", ["abc"], ["a\nc"]),
+        ("(?s)^a.c$", ["a\nc"], ["ac"]),
+        ("(a*)*$", ["", "b"], []),
+        (r"\$$", ["1$"], ["$1"]),
+    ],
+)
+def test_pattern_search(pattern, matching, other):
+    assert [v for v in matching + other if search(pattern, v)] == matching
