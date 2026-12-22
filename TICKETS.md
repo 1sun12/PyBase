@@ -35,3 +35,6 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | `test/0019-smtp-and-mfa` |  | open | #12 |
 | [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | `test/0019-proxies` |  | open | #23 |
 | [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | `test/0019-ci-followups` | Mango | claimed |  |
+| [#54](https://github.com/1sun12/PyBase/issues/54) | Saving a view with a slow query blocks all writes for 10 seconds | `fix/0031-view-save-lock` |  | open | #10, #15 |
+| [#55](https://github.com/1sun12/PyBase/issues/55) | Searching json fields for letters like é finds nothing | `fix/0032-json-field-search` |  | open |  |
+| [#56](https://github.com/1sun12/PyBase/issues/56) | SIGTERM loses emails that are waiting to be sent | `fix/0033-sigterm-cleanup` |  | open | #27 |
