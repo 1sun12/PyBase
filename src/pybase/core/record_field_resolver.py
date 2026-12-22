@@ -18,7 +18,7 @@ from typing import Any
 from pybase.core import collection as C
 from pybase.core.fields import is_multiple, prepare_value, to_string, to_unique_strings
 from pybase.tools.dbutils import find_single_column_unique_index
-from pybase.tools.dbx import Expr, SelectQuery, and_, enclose
+from pybase.tools.dbx import Expr, SelectQuery, and_
 from pybase.tools.search.filter import (
     NULL_FALLBACK_DISABLED,
     JoinSpec,
@@ -486,13 +486,15 @@ class _Runner:
                 result.multi_match = self.mm
             return result
 
-        result = ResolverResult(f"[[{col}]]")
-        if self.with_mm:
-            self.mm.value_identifier = f"[[{mm_col}]]"
-            result.multi_match = self.mm
+        value, mm_value = f"[[{col}]]", f"[[{mm_col}]]"
         if name == "email" and not self.r.allow_hidden and coll["type"] == "auth":
-            visibility = Expr(f"[[{self.alias}.emailVisibility]] = TRUE")
-            result.after_build = lambda expr: enclose(and_(expr, visibility))  # type: ignore[arg-type]
+            # empty in the value itself, so that no comparison, function or sort can see a hidden email
+            value = f"iif([[{self.alias}.emailVisibility]] = TRUE, {value}, '')"
+            mm_value = f"iif([[{self.mm_alias}.emailVisibility]] = TRUE, {mm_value}, '')"
+        result = ResolverResult(value)
+        if self.with_mm:
+            self.mm.value_identifier = mm_value
+            result.multi_match = self.mm
         if f["type"] == "json":
             result.null_fallback = NULL_FALLBACK_DISABLED
             result.identifier = json_extract(col, "")
