@@ -12,14 +12,14 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#3](https://github.com/1sun12/PyBase/issues/3) | Password guessing spread over many addresses isn't limited | `fix/0021-per-account-login-limit` | CodeDemon | done |  |
 | [#4](https://github.com/1sun12/PyBase/issues/4) | Strangers can use up an account's one-time code emails | `fix/0022-otp-mail-cap` | CodeDemon | done |  |
 | [#5](https://github.com/1sun12/PyBase/issues/5) | A cascade delete sends hidden records to realtime subscribers | `fix/0023-cascade-realtime-rules` | CodeDemon | claimed | #21, #23 |
-| [#6](https://github.com/1sun12/PyBase/issues/6) | A guest can keep every worker busy with slow filters | `fix/0024-parallel-filters` | CodeDemon | claimed | #13 |
+| [#6](https://github.com/1sun12/PyBase/issues/6) | A guest can keep every worker busy with slow filters | `fix/0024-parallel-filters` | CodeDemon | in review | #13 |
 | [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | `fix/0024-excerpt-cost` | Mango | claimed |  |
 | [#8](https://github.com/1sun12/PyBase/issues/8) | Long lists of ids are very slow | `fix/0024-id-list-cost` | CodeDemon | done | #2, #24 |
 | [#9](https://github.com/1sun12/PyBase/issues/9) | Views made before 0.2.7 can still read secrets | `fix/0025-recheck-stored-views` | CodeDemon | done | #11 |
 | [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | `fix/0026-import-ids` | Mango | claimed | #15 |
 | [#11](https://github.com/1sun12/PyBase/issues/11) | A view preview can block all writes for 10 seconds | `fix/0027-dry-run-lock` | CodeDemon | done | #9 |
 | [#12](https://github.com/1sun12/PyBase/issues/12) | Passwords over 72 bytes fail without a useful error | `fix/0028-long-passwords` | CodeDemon | claimed | #14, #22, #26 |
-| [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | `fix/0029-join-order` | CodeDemon | claimed | #6, #14 |
+| [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | `fix/0029-join-order` | CodeDemon | in review | #6, #14 |
 | [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | `fix/0029-multi-value-json` | CodeDemon | claimed | #12, #13, #22 |
 | [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | `fix/0011-import-broken-view` | Mango | claimed | #10 |
 | [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | `fix/0014-route-exceptions` | Mango | claimed | #17, #18, #19, #20 |
