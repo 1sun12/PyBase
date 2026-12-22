@@ -211,7 +211,7 @@ def test_an_upload_that_never_arrives_stores_nothing(client, app, docs, server, 
     assert stored(app) == set() and json.loads(raw_get(server[1], URL)[1])["items"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="NEW: a cut-off multipart body creates a record without its file")
+@pytest.mark.xfail(strict=True, reason="#137: a cut-off multipart body creates a record without its file")
 def test_a_cut_off_upload_is_refused(client, app, docs, server):
     cut = BODY[:-5000]
     with socket.create_connection(("127.0.0.1", server[1]), 10) as s:
