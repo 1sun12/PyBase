@@ -163,3 +163,23 @@ def test_stored_settings_get_their_right_type(fresh):
     assert (day["min"], day["max"]) == ("1970-01-01 00:00:00.000Z", "1970-01-01 00:00:05.000Z")
     assert all(fits(default, f[k]) for f in fields.values() for k, default in DEFAULTS[f["type"]].items())
     assert after == {k: v for k, v in before.items() if k != "loose"}
+
+
+def test_escaped_json_is_rewritten(fresh):
+    col = new_collection("base", "noted")
+    add_field(col, new_field("json", "data"))
+    add_field(col, new_field("text", "note"))
+    rows = {
+        r'{"b":"caf\u00e9","a":1.50}': '{"b":"café","a":1.50}',  # only the escapes change
+        r'["\ud83d\ude00\u00e9"]': '["😀é"]',
+        r'["C:\\u00e9","\u0022\u000a"]': r'["C:\\u00e9","\"\n"]',  # an escaped backslash, a quote and a line break
+        r'["\ud83d"]': r'["\ud83d"]',
+    }
+    with fresh.write() as tx:
+        save(tx, col)
+        tx.executemany("INSERT INTO noted (id, data, note) VALUES (?, ?, ?)", [(f"r{i}", old, old) for i, old in enumerate(rows)])
+        tx.execute("DELETE FROM _migrations WHERE file = ?", (DATA[2][0],))
+    assert run_system(fresh) == []
+    got = [tuple(r) for r in fresh.reader().execute("SELECT data, note FROM noted ORDER BY id")]
+    assert got == [(new, old) for old, new in rows.items()]
+    assert all(json.loads(new) == json.loads(old) for new, old in got)
