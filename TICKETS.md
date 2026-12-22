@@ -43,6 +43,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#57](https://github.com/1sun12/PyBase/issues/57) | `cascadeDelete: "false"` sent as text deletes the children | 0.2.8 | `fix/0046-field-setting-types` | CodeDemon | done |  | #10, #15, #58 |
 | [#58](https://github.com/1sun12/PyBase/issues/58) | url fields accept javascript:// links and domains that aren't allowed | 0.2.8 | `fix/0047-url-checks` | CodeDemon | done |  | #57 |
 | [#59](https://github.com/1sun12/PyBase/issues/59) | A header that isn't UTF-8 gives a plain 500 error | 0.2.8 | `fix/0048-header-bytes` | CodeDemon | done |  | #16, #17 |
+| [#112](https://github.com/1sun12/PyBase/issues/112) | `:changed` is always true for plain values in json fields | 0.2.8 | `fix/0082-json-changed` | CodeDemon | claimed |  |  |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | claimed | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | claimed | #60 |  |
