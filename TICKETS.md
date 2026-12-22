@@ -16,7 +16,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | `fix/0024-excerpt-cost` | Mango | claimed |  |
 | [#8](https://github.com/1sun12/PyBase/issues/8) | Long lists of ids are very slow | `fix/0024-id-list-cost` | CodeDemon | done | #2, #24 |
 | [#9](https://github.com/1sun12/PyBase/issues/9) | Views made before 0.2.7 can still read secrets | `fix/0025-recheck-stored-views` | CodeDemon | done | #11 |
-| [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | `fix/0026-import-ids` | Mango | in review | #15 |
+| [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | `fix/0026-import-ids` | Mango | done | #15 |
 | [#11](https://github.com/1sun12/PyBase/issues/11) | A view preview can block all writes for 10 seconds | `fix/0027-dry-run-lock` | CodeDemon | done | #9 |
 | [#12](https://github.com/1sun12/PyBase/issues/12) | Passwords over 72 bytes fail without a useful error | `fix/0028-long-passwords` | CodeDemon | done | #14, #22, #26 |
 | [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | `fix/0029-join-order` | CodeDemon | done | #6, #14 |
