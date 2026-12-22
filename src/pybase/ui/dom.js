@@ -1,0 +1,95 @@
+// Building blocks for the pages.
+
+/** An element. Functions become event listeners. Children are nodes or text, and text is never read as HTML. */
+export function el(tag, attributes = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (typeof value === "function") node.addEventListener(name, value);
+    else if (value === true) node.setAttribute(name, "");
+    else if (value !== false && value != null) node.setAttribute(name, value);
+  }
+  node.append(...children);
+  return node;
+}
+
+let timer;
+
+/** A short message at the bottom, such as "Saved". Errors belong next to their field or on the page instead. */
+export function message(text) {
+  const node = document.getElementById("message");
+  node.textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => { node.textContent = ""; }, 8000);
+}
+
+/** Ask before something loses or exposes data. `action` and `cancel` are the buttons, `content` says what will happen. */
+export function confirmDialog(title, action, cancel, ...content) {
+  return new Promise((resolve) => {
+    const dialog = el("dialog", {
+      role: "alertdialog", "aria-labelledby": "dialog-title", "aria-describedby": "dialog-content",
+      close: () => { dialog.remove(); resolve(dialog.returnValue === "yes"); },
+    },
+    el("h2", { id: "dialog-title" }, title),
+    el("div", { id: "dialog-content" }, ...content),
+    el("div", { class: "buttons" },
+      el("button", { type: "button", click: () => dialog.close() }, cancel), // first, so it has the focus
+      el("button", { type: "button", class: "danger", click: () => dialog.close("yes") }, action)));
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+let ids = 0;
+
+/** An input with its label. `attributes.name` is the name of the field in the API, so that its errors find it. */
+export function field(label, attributes) {
+  const id = `field-${++ids}`;
+  return el("div", { class: "field" }, el("label", { for: id }, label), el("input", { id, ...attributes }));
+}
+
+/** Show an error of the API: next to the fields it names, and the rest above the buttons, which come last. */
+export function showErrors(form, error) {
+  const rest = [];
+  for (const [name, problem] of Object.entries(error.data ?? {})) {
+    const input = [...form.elements].find((i) => i.name === name);
+    if (input && problem?.message) {
+      const id = `error-${++ids}`;
+      input.after(el("span", { id, class: "error" }, problem.message));
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", id);
+    } else {
+      rest.push(problem?.message ? `${name}: ${problem.message}` : name);
+    }
+  }
+  const first = form.querySelector("[aria-invalid]");
+  if (!first || rest.length) form.lastElementChild.before(el("p", { class: "error", role: "alert" }, [error.message, ...rest].join(" ")));
+  first?.focus();
+}
+
+function clearErrors(form) {
+  for (const node of form.querySelectorAll(".error")) node.remove();
+  for (const input of form.querySelectorAll("[aria-invalid]")) {
+    input.removeAttribute("aria-invalid");
+    input.removeAttribute("aria-describedby");
+  }
+}
+
+/** A form that runs `send(values)` once per submit and shows the errors it throws. */
+export function form(send, ...children) {
+  const node = el("form", {
+    submit: async (event) => {
+      event.preventDefault();
+      if (node.ariaBusy === "true") return;
+      clearErrors(node);
+      node.ariaBusy = "true";
+      try {
+        await send(Object.fromEntries(new FormData(node)));
+      } catch (error) {
+        showErrors(node, error);
+      } finally {
+        node.ariaBusy = "false";
+      }
+    },
+  }, ...children);
+  return node;
+}
