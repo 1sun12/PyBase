@@ -29,6 +29,7 @@ __all__ = ["ViewError", "close_unsafe", "create", "dry_run", "fields_of", "files
 log = logging.getLogger("pybase")
 
 SAMPLE_SECONDS = 10
+LOCKED_SECONDS = 1  # while other saves have to wait
 
 
 class ViewError(ValueError):
@@ -212,7 +213,7 @@ def _guard(conn: sqlite3.Connection, query: str) -> None:
     # SQLite skips the authorizer while it names a view's columns, so the query itself is compiled under it
     conn.set_authorizer(check)
     try:
-        conn.execute(f"SELECT * FROM ({query}\n) LIMIT 0").fetchall()
+        conn.execute(f"EXPLAIN QUERY PLAN SELECT * FROM ({query}\n)").fetchall()  # compiles it without running any of it
     except sqlite3.DatabaseError as err:
         if denied:
             raise ViewError(f"the view may not read {denied[0]}") from err
@@ -271,16 +272,21 @@ def create(conn: sqlite3.Connection, name: str, query: str) -> None:
         raise ViewError(str(err)) from err
 
 
-def dry_run(conn: sqlite3.Connection, query: str, size: int = 10) -> tuple[list[dict[str, Any]], list[Record]]:
-    """The fields and a few records of a query, without saving anything. Raises ``ViewError``."""
+def dry_run(conn: sqlite3.Connection, query: str, size: int = 10, seconds: float | None = None) -> tuple[list[dict[str, Any]], list[Record]]:
+    """The fields and a few records of a query, without saving anything. Raises ``ViewError``.
+
+    With ``size=0`` the query is only checked, not run.
+    """
     fields = fields_of(conn, query)
     col = C.new_collection("view", "temp_view_" + random_string(5)) | {"fields": fields}
     for f in fields:
         errs = validate_settings(f, col, None, lambda x: C.find(conn, x))
         if errs:
             raise ViewError(f"invalid field {f['name']!r}: {errs}")
+    if not size:
+        return fields, []
     try:
-        with time_limit(conn, SAMPLE_SECONDS):
+        with time_limit(conn, seconds or SAMPLE_SECONDS):
             rows = conn.execute(f"SELECT * FROM ({_with_text_id(conn, normalize(query))}\n) LIMIT {int(size)}").fetchall()
     except sqlite3.Error as err:
         raise ViewError("the query is too slow" if "interrupted" in str(err) else str(err)) from err
