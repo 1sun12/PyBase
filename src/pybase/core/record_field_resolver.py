@@ -140,7 +140,7 @@ class RecordFieldResolver:
         self.allow_hidden = allow_hidden
         self.suffix = alias_suffix
         self.base_alias = base_alias
-        self.joins: list[JoinSpec] = []
+        self.joins: dict[str, JoinSpec] = {}  # by alias; a dict, because a repeated join must stay ahead of the ones that need it
         self.list_rule_joins: dict[str, dict[str, Any]] = {}
         self.static: dict[str, Any] = {}
         if info is not None:
@@ -165,7 +165,7 @@ class RecordFieldResolver:
                 if c["listRule"] is None:
                     raise ResolveError(f"{c['name']!r} fields can be accessed only when allowHiddenFields is enabled or by superusers")
                 self.list_rule_joins[alias] = c
-        self.joins = [j for j in self.joins if j.alias != alias] + [JoinSpec(table, alias, on)]
+        self.joins[alias] = JoinSpec(table, alias, on)
 
     def resolve(self, name: str) -> ResolverResult:
         if not any(p.match(name) for p in _ALLOWED):
@@ -175,7 +175,7 @@ class RecordFieldResolver:
     def update_query(self, q: SelectQuery) -> None:
         if self.joins:
             q.distinct = True
-            for j in self.joins:
+            for j in self.joins.values():
                 q.join("LEFT JOIN", j.table, j.alias, j.on)
         for alias, c in self.list_rule_joins.items():
             if self.allow_hidden or not c.get("listRule"):
@@ -188,7 +188,7 @@ class RecordFieldResolver:
             q.and_where(expr)
             if clone.joins:
                 q.distinct = True
-                for j in clone.joins:
+                for j in clone.joins.values():
                     q.join("LEFT JOIN", j.table, j.alias, j.on)
 
 
@@ -249,15 +249,20 @@ class _Runner:
             return ResolverResult("TRUE" if ok else "FALSE")
         if not ok:
             value = None
+        f = _field(self.r.base, last)
         if isinstance(value, str):
-            f = _field(self.r.base, last)
             if f is not None and f["type"] == "number":
                 try:
                     value = float(value)
                 except ValueError:
                     pass
         elif value is not None and not isinstance(value, (bool, int, float)):
-            value = json.dumps(value, sort_keys=True, separators=(",", ":")) if isinstance(value, (dict, list)) else to_string(value)
+            escape = f is None or f["type"] not in MULTI_VALUE_TYPES  # json fields are stored with escapes, lists without
+            value = (
+                json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=escape)
+                if isinstance(value, (dict, list))
+                else to_string(value)
+            )
         if mod not in ("", "lower"):
             raise ResolveError(f"invalid modifier sequence {last}:{mod}")
         if value is None:

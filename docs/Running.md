@@ -71,13 +71,12 @@ User=pybase
 WorkingDirectory=/srv/myapp
 ExecStart=/srv/myapp/.venv/bin/pybase serve
 Restart=always
-TimeoutStopSec=10
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-While realtime clients are connected, PyBase can take minutes to stop on its own. `TimeoutStopSec` limits that.
+When PyBase stops, it closes the realtime connections and gives other running requests up to 10 seconds to finish. Clients of the JS SDK reconnect on their own once it's back.
 
 ## Before you open it to others
 
