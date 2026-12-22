@@ -9,10 +9,13 @@ from __future__ import annotations
 import json
 import math
 import re
+import stringprep
+import unicodedata
 import zlib
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import unquote
 
 from pybase.tools.filesystem import File, file_name
 from pybase.tools.pattern import compile_pattern, search
@@ -261,8 +264,8 @@ def prepare_value(field: dict[str, Any], raw: Any) -> Any:
 
 
 def _domain_rules(field: dict[str, Any], domain: str, code: str, message: str) -> None:
-    only, exc = field.get("onlyDomains") or [], field.get("exceptDomains") or []
-    if (only and domain not in only) or domain in exc:
+    only, exc = ([d.lower() for d in field.get(k) or []] for k in ("onlyDomains", "exceptDomains"))
+    if (only and domain.lower() not in only) or domain.lower() in exc:
         raise ValidationError(code, message)
 
 
@@ -270,8 +273,20 @@ _EMAIL = re.compile(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9
 _URL = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/?#]+[^\s]*\Z")
 
 
-def validate_value(field: dict[str, Any], value: Any, *, pattern_cap: bool = True) -> None:
+def _url_domain(url: str) -> str:
+    """The domain a browser opens: without user name, port and final dot, decoded, and in its ASCII form."""
+    host = re.split(r"[/?#]", url.split("://", 1)[1], maxsplit=1)[0].rsplit("@", 1)[-1]
+    host = unquote(re.sub(r":[0-9]*\Z", "", host))
+    host = "".join(c for c in host if not stringprep.in_table_b1(c))  # invisible characters, which browsers drop
+    host = unicodedata.normalize("NFKC", host).lower().replace("\u3002", ".").rstrip(".")
+    # a longer label is never valid, and encoding it would be slow
+    return ".".join(p if p.isascii() or len(p) > 63 else "xn--" + p.encode("punycode").decode() for p in host.split("."))
+
+
+def validate_value(field: dict[str, Any], value: Any, *, changed: bool = True) -> None:
     """Check a prepared value against the field's settings (``ValidateValue``).
+
+    ``changed`` is false for a value that's already stored. It may stay if only a newer check refuses it.
 
     shortcut: checks that need the database (text primary key uniqueness, relation ids exist,
     file uploads) run in the record save pipeline (``core/records.py``), not here.
@@ -289,7 +304,7 @@ def validate_value(field: dict[str, Any], value: Any, *, pattern_cap: bool = Tru
         if field.get("min") and n < field["min"]:
             raise ValidationError("validation_min_text_constraint", "Must be at least {{.min}} character(s).", {"min": field["min"]})
         limit = field.get("max") or (5000 if t == "text" else 71)
-        if field.get("pattern") and pattern_cap:  # a value saved before the cap may stay
+        if field.get("pattern") and changed:  # a value saved before the cap may stay
             # a check takes time in proportion to the length, but up to MAX_SIZE steps per character
             limit = min(limit, PATTERN_MAX)
         if n > limit:
@@ -340,11 +355,11 @@ def validate_value(field: dict[str, Any], value: Any, *, pattern_cap: bool = Tru
             if not _EMAIL.match(value):
                 raise ValidationError("validation_is_email", "must be a valid email address")
             _domain_rules(field, value.rsplit("@", 1)[1], "validation_email_domain_not_allowed", "Email domain is not allowed")
-        else:
-            if not _URL.match(value):
+        elif changed:
+            # browsers read a backslash as a slash, so the domain isn't the one it seems to be
+            if not _URL.match(value) or "\\" in value or value.lower().startswith("javascript:"):
                 raise ValidationError("validation_invalid_url", "Must be a valid url")
-            host = value.split("://", 1)[1].split("/", 1)[0].split("?", 1)[0].split("#", 1)[0].rsplit("@", 1)[-1]
-            _domain_rules(field, host, "validation_url_domain_not_allowed", "Url domain is not allowed")
+            _domain_rules(field, _url_domain(value), "validation_url_domain_not_allowed", "Url domain is not allowed")
     elif t == "editor":
         if not isinstance(value, str):
             raise ValidationError(*UNSUPPORTED)

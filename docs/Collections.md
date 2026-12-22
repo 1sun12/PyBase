@@ -51,7 +51,7 @@ Every field has `name`, `type`, and the common options `id`, `system`, `hidden`,
 | `number` | number | `min`, `max`, `onlyInt` |
 | `bool` | boolean | none (`required` means it must be `true`) |
 | `email` | string | `onlyDomains`, `exceptDomains` |
-| `url` | string | `onlyDomains`, `exceptDomains` |
+| `url` | string, `scheme://...`. `javascript://` addresses and addresses with a backslash are refused. | `onlyDomains`, `exceptDomains` (compared with the domain that a browser opens, without user name and port) |
 | `editor` | string (HTML) | `maxSize` (bytes), `convertURLs` |
 | `date` | string, `YYYY-MM-DD HH:MM:SS.sssZ` | `min`, `max` |
 | `autodate` | date string set by the server | `onCreate`, `onUpdate` |
