@@ -98,6 +98,24 @@ def test_delete_is_superuser_only(client, su, posts, user_auth):
     assert client.get(url, headers=su).status_code == 404
 
 
+@pytest.mark.xfail(strict=True, reason="0029: a repeated join moves behind the joins that need it")
+def test_the_order_of_relation_filters_does_not_matter(client, su, app):
+    def make(name, *fields):
+        r = client.post("/api/collections", headers=su, json={"name": name, "listRule": "", "fields": [{"type": "text", "name": "name"}, *fields]})
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    orgs = make("orgs")
+    authors = make("authors", {"type": "relation", "name": "org", "collectionId": orgs, "maxSelect": 1})
+    make("books", {"type": "relation", "name": "author", "collectionId": authors, "maxSelect": 1})
+    org = app.records("orgs").create({"name": "o"})
+    author = app.records("authors").create({"name": "a", "org": org.id})
+    app.records("books").create({"name": "b", "author": author.id})
+    for text in ("author.name = 'a' && author.org.name = 'o'", "author.org.name = 'o' && author.name = 'a'"):
+        r = client.get("/api/collections/books/records", params={"filter": text})
+        assert (r.status_code, len(r.json().get("items", []))) == (200, 1), text
+
+
 def test_request_hooks(client, app, posts, user_auth):
     @app.on_records_list_request("posts")
     def only_first(e):
