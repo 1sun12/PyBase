@@ -49,9 +49,9 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#116](https://github.com/1sun12/PyBase/issues/116) | `expand` shows whether hidden records point to a record | 0.2.8 | `fix/0085-expand-existence` | CodeDemon | claimed |  | #118 |
 | [#117](https://github.com/1sun12/PyBase/issues/117) | A broken PATCH body shows which records exist | 0.2.8 | `fix/0086-patch-existence` | CodeDemon | claimed |  |  |
 | [#118](https://github.com/1sun12/PyBase/issues/118) | `hide()` in an enrich hook does nothing for superusers | 0.2.8 | `fix/0087-hide-for-superusers` | CodeDemon | claimed |  | #116 |
-| [#119](https://github.com/1sun12/PyBase/issues/119) | A FULL JOIN lets views read passwords and settings | 0.2.8 | `fix/0088-view-using-bypass` | CodeDemon | claimed |  |  |
-| [#120](https://github.com/1sun12/PyBase/issues/120) | An index name can put an index on another table | 0.2.8 | `fix/0089-index-name-escape` | CodeDemon | claimed |  | #15, #121 |
-| [#121](https://github.com/1sun12/PyBase/issues/121) | A collection named `json_each` breaks lists and rules | 0.2.8 | `fix/0090-json-each-name` | CodeDemon | claimed |  | #15, #120 |
+| [#119](https://github.com/1sun12/PyBase/issues/119) | A FULL JOIN lets views read passwords and settings | 0.2.8 | `fix/0088-view-using-bypass` | CodeDemon | done |  |  |
+| [#120](https://github.com/1sun12/PyBase/issues/120) | An index name can put an index on another table | 0.2.8 | `fix/0089-index-name-escape` | CodeDemon | done |  | #15, #121 |
+| [#121](https://github.com/1sun12/PyBase/issues/121) | A collection named `json_each` breaks lists and rules | 0.2.8 | `fix/0090-json-each-name` | CodeDemon | in review |  | #15, #120 |
 | [#122](https://github.com/1sun12/PyBase/issues/122) | Tokens without an expiry time are accepted | 0.2.8 | `fix/0091-require-exp` | CodeDemon | claimed |  |  |
 | [#123](https://github.com/1sun12/PyBase/issues/123) | Avatar downloads can reach the local network | 0.2.8 | `fix/0092-avatar-network` | CodeDemon | done |  | #124, #125, #126, #101 |
 | [#124](https://github.com/1sun12/PyBase/issues/124) | Slow headers of an OAuth2 or avatar server hold a worker forever | 0.2.8 | `fix/0093-oauth2-slow-headers` | CodeDemon | done |  | #123, #125, #126 |
@@ -66,6 +66,8 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | claimed |  | #144 |
 | [#132](https://github.com/1sun12/PyBase/issues/132) | One-time code requests show whether an email has an account | 0.2.8 | `fix/0103-otp-account-leak` | Mango | claimed | #64 |  |
 | [#137](https://github.com/1sun12/PyBase/issues/137) | A cut-off upload is answered with 200 and saves the record without its file | 0.2.8 | `fix/0104-cut-off-upload` | Mango | claimed | #67 | #16, #17, #144, #145 |
+| [#151](https://github.com/1sun12/PyBase/issues/151) | A superuser can remove the unique indexes of `_externalAuths` and `_authOrigins` | 0.2.8 | `fix/0104-system-indexes` | CodeDemon | claimed |  |  |
+| [#157](https://github.com/1sun12/PyBase/issues/157) | Tests spend most of a login on password hashing | 0.2.8 | `test/0105-cheap-test-hashing` | CodeDemon | claimed |  |  |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | done | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | in review | #60 |  |
