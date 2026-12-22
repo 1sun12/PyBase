@@ -141,14 +141,12 @@ def tagged(client, su, app):
     return app.records("tagged").create({"tags": ["a", "é"]})
 
 
-@pytest.mark.xfail(strict=True, reason="0029: the stored JSON is written differently from the request's")
 def test_unchanged_values_do_not_count_as_changed(client, tagged):
     url = f"/api/collections/tagged/records/{tagged.id}"
     assert client.patch(url, json={"title": "x", "tags": ["a", "é"]}).status_code == 200
     assert client.patch(url, json={"tags": ["b"]}).status_code == 404
 
 
-@pytest.mark.xfail(strict=True, reason="0029: letters outside ASCII are stored as escapes")
 def test_search_finds_other_letters_in_multi_value_fields(client, tagged):
     r = client.get("/api/collections/tagged/records", params={"filter": "tags ~ 'é'"})
     assert [i["id"] for i in r.json()["items"]] == [tagged.id]

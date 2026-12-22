@@ -274,7 +274,7 @@ class Record:
                 if t == "file":
                     value = [file_name(v) for v in value] if isinstance(value, list) else file_name(value)
                 if isinstance(value, list):
-                    value = json.dumps(value)
+                    value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
             elif t == "geoPoint":
                 value = json.dumps(value if isinstance(value, dict) else {"lon": 0, "lat": 0}, separators=(",", ":"))
             elif t == "bool":
