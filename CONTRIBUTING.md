@@ -8,6 +8,8 @@ Thank you for helping. Every open ticket is an [issue](https://github.com/1sun12
 2. Comment on it, and wait until you're assigned, so that two people don't do the same work.
 3. Read its "Related" section. Tickets that change the same file are merged one after the other.
 
+For now, tickets are claimed in a [tracker](https://github.com/1sun12/PyBase/blob/tracker/TICKETS.md) instead of by assignee. [`AGENTS.md`](AGENTS.md#temporary-claim-a-ticket-in-the-tracker) explains how. Without write access, comment on the issue as above.
+
 ## Work on it
 
 Most ticket branches start with a test that shows the bug. The test is marked `xfail`, an expected failure, and the branch has a draft pull request.
@@ -43,5 +45,5 @@ CI runs all of this on every pull request.
 - Start commit messages with the branch name: `[fix/0026-import-ids]: Check the ids of imported collections`.
 - Update `docs/` when behaviour changes. Leave `CHANGELOG.md` and the version to the maintainer.
 - Never commit passwords, keys, `.env` files or real accounts. Tests create their accounts while they run.
-- Never commit notes or instruction files for AI assistants.
+- Never commit notes or instruction files for AI assistants. The shared `AGENTS.md` is the only exception.
 - In code, comments and commit messages, call the project that PyBase is compatible with "the reference server". Its name appears only in the README credits, `THIRD_PARTY_NOTICES` and the SDK package name.
