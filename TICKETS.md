@@ -64,8 +64,8 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | claimed |  | #142 |
 | [#144](https://github.com/1sun12/PyBase/issues/144) | Four addresses with slow requests keep everyone else waiting | 0.2.8 | `fix/0101-worker-share` | CodeDemon | claimed |  | #145 |
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | claimed |  | #144 |
-| [#132](https://github.com/1sun12/PyBase/issues/132) | One-time code requests show whether an email has an account | 0.2.8 | `fix/0103-otp-account-leak` | Mango | claimed | #64 |  |
-| [#137](https://github.com/1sun12/PyBase/issues/137) | A cut-off upload is answered with 200 and saves the record without its file | 0.2.8 | `fix/0104-cut-off-upload` | Mango | claimed | #67 | #16, #17, #144, #145 |
+| [#132](https://github.com/1sun12/PyBase/issues/132) | One-time code requests show whether an email has an account | 0.2.8 | `fix/0103-otp-account-leak` | Mango | in review | #64 |  |
+| [#137](https://github.com/1sun12/PyBase/issues/137) | A cut-off upload is answered with 200 and saves the record without its file | 0.2.8 | `fix/0104-cut-off-upload` | Mango | in review | #67 | #16, #17, #144, #145 |
 | [#151](https://github.com/1sun12/PyBase/issues/151) | A superuser can remove the unique indexes of `_externalAuths` and `_authOrigins` | 0.2.8 | `fix/0104-system-indexes` | CodeDemon | done |  |  |
 | [#157](https://github.com/1sun12/PyBase/issues/157) | Tests spend most of a login on password hashing | 0.2.8 | `test/0105-cheap-test-hashing` | CodeDemon | done |  |  |
 | [#160](https://github.com/1sun12/PyBase/issues/160) | The body of an avatar redirect can fill the memory | 0.2.8 | `fix/0106-redirect-memory` | CodeDemon | done |  | #126 |
@@ -78,12 +78,12 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#66](https://github.com/1sun12/PyBase/issues/66) | Attack suite: realtime | 0.3.0 | `test/0040-attack-realtime` | CodeDemon | done | #60 |  |
 | [#67](https://github.com/1sun12/PyBase/issues/67) | Attack suite: uploads and downloads | 0.3.0 | `test/0041-attack-files` | Mango | in review | #60 |  |
 | [#68](https://github.com/1sun12/PyBase/issues/68) | Attack suite: injection through filters, sorting and names | 0.3.0 | `test/0042-attack-injection` | CodeDemon | done | #60 |  |
-| [#69](https://github.com/1sun12/PyBase/issues/69) | Attack suite: malformed requests and values | 0.3.0 | `test/0043-attack-bad-input` | Mango | claimed | #60 |  |
+| [#69](https://github.com/1sun12/PyBase/issues/69) | Attack suite: malformed requests and values | 0.3.0 | `test/0043-attack-bad-input` | Mango | in review | #60 |  |
 | [#70](https://github.com/1sun12/PyBase/issues/70) | Attack suite: overloading the server | 0.3.0 | `test/0044-attack-overload` | CodeDemon | done | #60 |  |
-| [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | claimed | #60 |  |
+| [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | in review | #60 |  |
 | [#73](https://github.com/1sun12/PyBase/issues/73) | Store requests and errors in a log database | 0.2.9 | `feat/0050-log-storage` | CodeDemon | claimed | #16, #17 | #76, #77, #80, #81, #83, #101 |
 | [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | claimed | #73 |  |
-| [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | claimed | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
+| [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | in review | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
 | [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | claimed | #73, #76 | #73, #76, #80, #83, #101 |
 | [#78](https://github.com/1sun12/PyBase/issues/78) | Create, download, upload and delete backups | 0.2.9 | `feat/0054-backups` | CodeDemon | claimed | #73 | #79, #80, #81 |
 | [#79](https://github.com/1sun12/PyBase/issues/79) | Restore a backup | 0.2.9 | `feat/0055-restore` | CodeDemon | claimed | #78, #56 | #76, #78, #80, #82, #86 |
