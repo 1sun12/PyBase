@@ -108,6 +108,24 @@ def test_login_guesses_are_limited(client, app, su):
             assert client.post(url.format(name), json=body, headers=headers).status_code == 429
 
 
+@pytest.mark.xfail(strict=True, reason="0021: failed logins aren't counted per account")
+def test_login_guesses_from_many_addresses_are_limited(client, app, su, monkeypatch):
+    client.patch("/api/settings", headers=su, json={"trustedProxy": {"headers": ["X-Real-IP"]}})
+    email, password = f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)
+    app.records("users").create({"email": email, "password": password})
+    monkeypatch.setattr("pybase.core.record.bcrypt.checkpw", lambda given, _: given == password.encode())  # 300 real checks are slow
+
+    def login(ip, guess, identity=email):
+        body = {"identity": identity, "password": guess}
+        return client.post("/api/collections/users/auth-with-password", json=body, headers={"X-Real-IP": ip}).status_code
+
+    assert login("10.0.0.1", password) == 200  # the owner's own device
+    assert [login(f"10.1.{i // 250}.{i % 250}", "wrong-guess") for i in range(300)][-1] == 429
+    assert login("10.0.0.1", password) == 200  # a stranger can't lock the owner out
+    unknown = "nobody@example.com"  # the answer doesn't show which accounts exist
+    assert [login(f"10.2.{i // 250}.{i % 250}", "wrong-guess", unknown) for i in range(300)][-1] == 429
+
+
 def test_audience(client, app, su, posts, user_auth):
     limit(client, su, {"label": "posts:create", "audience": "@guest", "maxRequests": 1}, {"label": "/api/", "maxRequests": 50})
     assert codes(lambda: client.post(POSTS, json={}), 2) == [200, 429]
