@@ -59,10 +59,12 @@ def bind_realtime_api(router: Router) -> None:
                 deadline = loop.time() + MAX_TIMEOUT
                 while (left := deadline - loop.time()) > 0:
                     try:
-                        name, data = await asyncio.wait_for(client.queue.get(), min(IDLE_TIMEOUT, left))
+                        message = await asyncio.wait_for(client.queue.get(), min(IDLE_TIMEOUT, left))
                     except TimeoutError:
                         return  # idle or too old: the SDK reconnects on its own
-                    yield frame(client.id, name, data)
+                    if message is None:
+                        return  # the server is stopping
+                    yield frame(client.id, *message)
             finally:
                 app.subscriptions.unregister(client.id)
 
@@ -173,7 +175,7 @@ def bind_realtime_events(app: Any) -> None:
     auth_lock = threading.Lock()
 
     def current(rec: Record) -> Record | None:
-        # these hooks run after the write lock is released, so ``rec`` may already be out of date
+        # ``rec`` may be out of date (the after hooks run without the write lock) or hold uncommitted changes
         try:
             return records.find_by_id(app, rec.collection["id"], rec.id)
         except LookupError:
@@ -195,9 +197,12 @@ def bind_realtime_events(app: Any) -> None:
         return handler
 
     def on_delete(e: RecordEvent) -> Any:
-        # computed while the row still exists, delivered only if the delete commits
-        messages = messages_for(e.app, "delete", e.record)
-        e.app.db.after_commit(lambda: send(messages))
+        if e.app.subscriptions.clients():
+            # what subscribers could see before the transaction: a cascade or batch may already have removed what the rules look at
+            with e.app.db.snapshot():
+                rec = current(e.record)
+                messages = messages_for(e.app, "delete", rec) if rec else []
+            e.app.db.after_commit(lambda: send(messages))  # only if the delete commits
         return e.next()
 
     def on_auth_update(e: RecordEvent) -> Any:

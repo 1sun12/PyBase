@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import sqlite3
+from collections.abc import Iterator
 from typing import Any
 
 from pybase.core import collection as C
@@ -285,14 +286,19 @@ def save(app: Any, rec: Record, *, validate_fields: bool = True) -> None:
 # --- delete ----------------------------------------------------------------------------------
 
 
-def delete(app: Any, rec: Record) -> None:
-    """Delete a record, cascading to records that reference it (``app.Delete``)."""
+def delete(app: Any, rec: Record, pending: list[Iterator[Record]] | None = None) -> None:
+    """Delete a record, cascading to records that reference it (``app.Delete``).
+
+    ``pending`` is for ``_cascade`` only: the references to ``rec`` are added to it instead of being handled here.
+    """
     hooks = app.hooks
+    execute = RecordEvent(app, rec, "delete")
+    execute.extra["pending"] = pending
 
     def run(e: RecordEvent) -> None:
         if not rec.last_saved_pk:
             raise RecordError("the model can be deleted only if it is existing and has a non-empty primary key")
-        hooks.record_delete_execute.trigger(RecordEvent(app, rec, "delete"), lambda _: _delete_row(app, rec))
+        hooks.record_delete_execute.trigger(execute, lambda _: _delete_row(app, rec))
 
     def on_error(err: BaseException) -> None:
         hooks.record_after_delete_error.trigger(RecordErrorEvent(app, rec, "delete", err))
@@ -314,7 +320,18 @@ def _delete_row(app: Any, rec: Record) -> None:
 
 
 def _cascade(app: Any, rec: Record) -> None:
-    """``cascadeRecordDelete``: clear or delete the records that reference ``rec``."""
+    """``cascadeRecordDelete``, with a stack of its own: a long chain of records would exceed Python's recursion limit."""
+    pending = [_references(app, rec)]
+    while pending:
+        ref = next(pending[-1], None)
+        if ref is None:
+            pending.pop()
+        else:
+            delete(app, ref, pending)
+
+
+def _references(app: Any, rec: Record) -> Iterator[Record]:
+    """Clear ``rec`` from the records that reference it, and yield those that must be deleted instead."""
     conn = app.db.conn()
     refs = [c for c in C.find_all(conn) if c["type"] != "view"]
     for col in sorted(refs, key=lambda c: c["name"]):
@@ -339,7 +356,7 @@ def _cascade(app: Any, rec: Record) -> None:
                 if rec.id in remaining:
                     remaining.remove(rec.id)
                 if f.get("cascadeDelete") and not remaining:
-                    delete(app, ref)
+                    yield ref
                 elif f.get("required") and not remaining:
                     raise RecordError(
                         f"the record cannot be deleted because it is part of a required reference in record {ref.id} ({table} collection)"
@@ -426,7 +443,11 @@ def register_system_hooks(app: Any) -> None:
     def on_delete_execute(e: RecordEvent) -> Any:
         own = set().union(*_stored_files(app, e.record).values())  # read while the row still exists
         result = e.next()
-        _cascade(app, e.record)
+        pending = e.extra.get("pending")
+        if pending is None:
+            _cascade(app, e.record)
+        else:
+            pending.append(_references(app, e.record))
         files, table, rid = e.record.files_path, e.record.collection["name"], e.record.id
 
         def cleanup() -> None:

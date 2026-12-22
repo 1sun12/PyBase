@@ -77,6 +77,7 @@ class App:
         if self.db is not None:
             self.db.close()
             self.db = None
+        self.subscriptions = Broker()  # serve() closed the old one
 
     def __getattr__(self, name: str) -> Callable[..., HookBinder]:
         # on_record_create(*tags, priority=0) and friends, one per record hook

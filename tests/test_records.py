@@ -211,6 +211,31 @@ def test_cascade_delete(app):
     posts.delete(p2.id)
 
 
+def test_a_long_cascade_chain_can_be_deleted(app):
+    with app.db.write() as tx:
+        col = C.new_collection("base", "nodes")
+        C.save(tx, col, auto_id=True)
+        C.bind(col, {"fields": [*col["fields"], {"type": "relation", "name": "parent", "collectionId": col["id"], "maxSelect": 1, "cascadeDelete": True}]})
+        C.save(tx, col)
+    nodes = app.records("nodes")
+    first = last = nodes.create({})
+    with app.db.write():
+        for _ in range(1000):
+            last = nodes.create({"parent": last.id})
+    nodes.update(first.id, {"parent": last.id})  # a circle must end too
+    left = []
+
+    def execute(e):
+        e.next()
+        if e.record.id == first.id:
+            left.extend(nodes.all())
+
+    app.on_record_delete_execute("nodes")(execute)
+    nodes.delete(first.id)
+    assert left == []  # the hook of the deleted record still runs after the whole cascade
+    assert nodes.all() == []
+
+
 def test_2a_password_hashes_verify(app):
     # Go servers write "$2a$" bcrypt hashes; Python's bcrypt writes "$2b$". Both must verify.
     import bcrypt
