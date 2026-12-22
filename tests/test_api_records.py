@@ -98,6 +98,24 @@ def test_delete_is_superuser_only(client, su, posts, user_auth):
     assert client.get(url, headers=su).status_code == 404
 
 
+def test_the_order_of_relation_filters_does_not_matter(client, su, app):
+    def make(name, *fields):
+        r = client.post("/api/collections", headers=su, json={"name": name, "listRule": "", "fields": [{"type": "text", "name": "name"}, *fields]})
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    orgs = make("orgs")
+    authors = make("authors", {"type": "relation", "name": "org", "collectionId": orgs, "maxSelect": 1})
+    make("books", {"type": "relation", "name": "author", "collectionId": authors, "maxSelect": 1})
+    org = app.records("orgs").create({"name": "o"})
+    author = app.records("authors").create({"name": "a", "org": org.id})
+    app.records("books").create({"name": "b", "author": author.id})
+    # "||", because some SQLite versions repair the join order themselves for "&&"
+    for text in ("author.name = 'a' || author.org.name = 'o'", "author.org.name = 'o' || author.name = 'a'"):
+        r = client.get("/api/collections/books/records", params={"filter": text})
+        assert (r.status_code, len(r.json().get("items", []))) == (200, 1), text
+
+
 def test_request_hooks(client, app, posts, user_auth):
     @app.on_records_list_request("posts")
     def only_first(e):
@@ -129,6 +147,27 @@ def test_modifiers_over_http(client, su):
     client.post("/api/collections", headers=su, json={"name": "c", "fields": [{"type": "number", "name": "n"}]})
     rid = client.post("/api/collections/c/records", headers=su, json={"n": 1}).json()["id"]
     assert client.patch(f"/api/collections/c/records/{rid}", headers=su, json={"n+": 5}).json()["n"] == 6
+
+
+@pytest.fixture
+def tagged(client, su, app):
+    r = client.post("/api/collections", headers=su, json={
+        "name": "tagged", "listRule": "", "viewRule": "", "updateRule": "@request.body.tags:changed = false",
+        "fields": [{"type": "text", "name": "title"}, {"type": "select", "name": "tags", "values": ["a", "b", "é"], "maxSelect": 3}],
+    })  # fmt: skip
+    assert r.status_code == 200, r.text
+    return app.records("tagged").create({"tags": ["a", "é"]})
+
+
+def test_unchanged_values_do_not_count_as_changed(client, tagged):
+    url = f"/api/collections/tagged/records/{tagged.id}"
+    assert client.patch(url, json={"title": "x", "tags": ["a", "é"]}).status_code == 200
+    assert client.patch(url, json={"tags": ["b"]}).status_code == 404
+
+
+def test_search_finds_other_letters_in_multi_value_fields(client, tagged):
+    r = client.get("/api/collections/tagged/records", params={"filter": "tags ~ 'é'"})
+    assert [i["id"] for i in r.json()["items"]] == [tagged.id]
 
 
 @pytest.mark.parametrize("body", [
