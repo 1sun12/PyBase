@@ -9,7 +9,7 @@ import pytest
 from pybase.core import migrations
 from pybase.core.collection import add_field, add_index, new_collection, save
 from pybase.core.db import DB
-from pybase.core.fields import new_field
+from pybase.core.fields import DEFAULTS, fits, new_field
 from pybase.migrations import DATA, SYSTEM, run_system
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pb_data_v0406" / "data.db"
@@ -135,3 +135,51 @@ def test_old_lists_are_rewritten_once(fresh):
     assert got["r1"] == ('["a","é"]', old)  # other fields keep their text
     assert got["r2"][0] == '["\\u00e9"]'  # r3 has the compact form already, and the index is unique
     assert [got[i][0] for i in ("r3", "r4", "r5")] == ['["é"]', "", "[]"]
+
+
+def test_stored_settings_get_their_right_type(fresh):
+    col = new_collection("base", "loose")
+    wrong = [
+        new_field("relation", "parent", collectionId="x", cascadeDelete="false", maxSelect=1.5, required="false"),
+        new_field("number", "count", min="5", max="", hidden="false"),
+        new_field("file", "doc", mimeTypes="image/png", maxSize=True, thumbs=None),
+        new_field("date", "day", min=0, max=5),
+    ]
+    for f in wrong:
+        add_field(col, f)
+    with fresh.write() as tx:
+        save(tx, new_collection("base", "loose"))
+        tx.execute("UPDATE _collections SET fields = ? WHERE name = 'loose'", (json.dumps(col["fields"]),))
+        tx.execute("DELETE FROM _migrations WHERE file = ?", (DATA[1][0],))
+    before = collections(fresh)
+    assert run_system(fresh) == []
+    after = collections(fresh)
+    fields = {f["name"]: f for f in after.pop("loose")["fields"]}
+    parent, count, doc, day = (fields[f["name"]] for f in wrong)
+    # what counted as true stays true, except that "false" no longer deletes records
+    assert (parent["cascadeDelete"], parent["maxSelect"], parent["required"]) == (False, 2, True)
+    assert (count["min"], count["max"], count["hidden"]) == (5, None, True)
+    assert (doc["mimeTypes"], doc["maxSize"], doc["thumbs"]) == (["image/png"], 1, [])
+    assert (day["min"], day["max"]) == ("1970-01-01 00:00:00.000Z", "1970-01-01 00:00:05.000Z")
+    assert all(fits(default, f[k]) for f in fields.values() for k, default in DEFAULTS[f["type"]].items())
+    assert after == {k: v for k, v in before.items() if k != "loose"}
+
+
+def test_escaped_json_is_rewritten(fresh):
+    col = new_collection("base", "noted")
+    add_field(col, new_field("json", "data"))
+    add_field(col, new_field("text", "note"))
+    rows = {
+        r'{"b":"caf\u00e9","a":1.50}': '{"b":"café","a":1.50}',  # only the escapes change
+        r'["\ud83d\ude00\u00e9"]': '["😀é"]',
+        r'["C:\\u00e9","\u0022\u000a"]': r'["C:\\u00e9","\"\n"]',  # an escaped backslash, a quote and a line break
+        r'["\ud83d"]': r'["\ud83d"]',
+    }
+    with fresh.write() as tx:
+        save(tx, col)
+        tx.executemany("INSERT INTO noted (id, data, note) VALUES (?, ?, ?)", [(f"r{i}", old, old) for i, old in enumerate(rows)])
+        tx.execute("DELETE FROM _migrations WHERE file = ?", (DATA[2][0],))
+    assert run_system(fresh) == []
+    got = [tuple(r) for r in fresh.reader().execute("SELECT data, note FROM noted ORDER BY id")]
+    assert got == [(new, old) for old, new in rows.items()]
+    assert all(json.loads(new) == json.loads(old) for new, old in got)

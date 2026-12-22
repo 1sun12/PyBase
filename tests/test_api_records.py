@@ -170,6 +170,35 @@ def test_search_finds_other_letters_in_multi_value_fields(client, tagged):
     assert [i["id"] for i in r.json()["items"]] == [tagged.id]
 
 
+def test_other_letters_in_json_fields(client, su):
+    client.post("/api/collections", headers=su, json={
+        "name": "noted", "listRule": "", "viewRule": "", "updateRule": "@request.body.data:changed = false && @request.body.data = data",
+        "fields": [{"type": "text", "name": "title"}, {"type": "json", "name": "data"}],
+    })  # fmt: skip
+    url = "/api/collections/noted/records"
+    for data in ({"name": "café"}, ["é"], '{"name":"é"}'):
+        rid = client.post(url, headers=su, json={"data": data}).json()["id"]
+        for op, count in (("~", 1), ("!~", 0)):
+            assert client.get(url, params={"filter": f"id = '{rid}' && data {op} 'é'"}).json()["totalItems"] == count, (data, op)
+        assert client.patch(f"{url}/{rid}", json={"title": "x", "data": data}).status_code == 200, data
+        assert client.patch(f"{url}/{rid}", json={"data": ["è"]}).status_code == 404
+
+
+def test_a_json_field_only_counts_as_changed_with_another_value(client, su):
+    client.post("/api/collections", headers=su, json={
+        "name": "noted", "updateRule": "@request.body.data:changed = false", "fields": [{"type": "json", "name": "data"}],
+    })  # fmt: skip
+    url = "/api/collections/noted/records"
+    values = ["abc", "é", "", '"1"', 1, 1.5, 1e20, 0, True, False, None, {"b": 1, "a": "é"}, [1, "2"], ["1", 2], "[1, 2]", {}, []]
+    for i, stored in enumerate(values):
+        rid = client.post(url, headers=su, json={"data": stored}).json()["id"]
+        for j, sent in enumerate(values):
+            r = client.patch(f"{url}/{rid}", json={"data": sent})
+            assert r.status_code == (200 if i == j else 404), (stored, sent)
+    rid = client.post(url, headers=su, json={"data": "[1, 2]"}).json()["id"]
+    assert client.patch(f"{url}/{rid}", json={"data": [1, 2]}).status_code == 200  # only the spaces differ
+
+
 @pytest.mark.parametrize("body", [
     b'{"j": NaN}', b'{"j": {"a": Infinity}}', b'{"j": 1e999}', b'{"j": "\\ud800"}', b'{"j": "\xed\xa0\x80"}',
     b'{"j": ' + b"[" * 5000 + b"]" * 5000 + b"}",

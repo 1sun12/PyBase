@@ -1,7 +1,12 @@
 """HTTP tests for the app skeleton and the collections API, checked against the expected responses."""
 
 import secrets
+from types import NoneType
+
 import pytest
+
+from pybase.apis import new_asgi
+from pybase.core.fields import DEFAULTS
 
 
 def test_health(client):
@@ -27,6 +32,33 @@ def test_cors_preflight(client):
     assert r.status_code == 204
     assert r.headers["access-control-allow-methods"] == "GET,HEAD,PUT,PATCH,POST,DELETE"
     assert r.headers["access-control-allow-headers"] == "authorization"
+
+
+def test_headers_with_other_bytes(app):
+    import asyncio
+
+    asgi = new_asgi(app)
+
+    def call(method, *headers):  # the test client can't send such headers
+        async def run():
+            sent = []
+
+            async def receive():
+                return {"type": "http.request", "body": b""}
+
+            async def send(message):
+                sent.append(message)
+
+            scope = {"type": "http", "method": method, "path": "/api/health", "query_string": b"", "headers": list(headers), "client": ("127.0.0.1", 1)}
+            await asgi(scope, receive, send)
+            return sent[0]["status"], dict(sent[0]["headers"])
+
+        return asyncio.run(run())
+
+    for name in (b"x-a", b"origin", b"authorization", b"content-type", b"content-length"):
+        assert call("GET", (name, b"\xff")) == call("GET", (name, b"x")), name  # a 401 for a bad token, else a 200
+    status, headers = call("OPTIONS", (b"origin", b"\xff"), (b"access-control-request-headers", b"x-\xff"))
+    assert status == 204 and headers[b"access-control-allow-headers"] == b"x-\xff"
 
 
 def test_unknown_route_and_method_are_404(client):
@@ -186,6 +218,40 @@ def test_superusers_cannot_be_locked_out(client, su, body, key):
 def test_superusers_keep_password_login(client, su):
     r = client.patch("/api/collections/_superusers", headers=su, json={"passwordAuth": {"enabled": False}, "oauth2": {"enabled": True}})
     assert (r.status_code, r.json()["passwordAuth"]["enabled"], r.json()["oauth2"]["enabled"]) == (200, True, False)
+
+
+def test_field_settings_are_type_checked(client, su):
+    client.post("/api/collections", headers=su, json={"name": "stored"})
+    for type, settings in DEFAULTS.items():
+        for key, default in settings.items():
+            wrong = {bool: ["false", 1], int: ["1", 1.5, True], str: [1], list: ["a", [1]], NoneType: ["1", True]}[default.__class__]
+            for value in wrong:
+                fields = {"fields": [{"name": "f", "type": type, key: value}]}
+                for r in (
+                    client.post("/api/collections", headers=su, json={"name": "new"} | fields),
+                    client.patch("/api/collections/stored", headers=su, json=fields),
+                    client.put("/api/collections/import", headers=su, json={"collections": [{"name": "new"} | fields]}),
+                ):
+                    # refused for its type, not by a later check
+                    text = r.json()["message"] + str(r.json()["data"])
+                    assert r.status_code == 400 and ("invalid formatting" in text or "Invalid type for" in text), (type, key, value, text)
+    nulls = {"name": "f", "type": "number", **dict.fromkeys(DEFAULTS["number"])}
+    r = client.post("/api/collections", headers=su, json={"name": "nulls", "fields": [nulls]})
+    assert r.status_code == 200 and r.json()["fields"][1].items() >= DEFAULTS["number"].items()
+
+
+def test_children_are_kept_without_cascade_delete(client, su):
+    parents = client.post("/api/collections", headers=su, json={"name": "parents"}).json()
+
+    def children(cascade):
+        field = {"type": "relation", "name": "parent", "collectionId": parents["id"], "maxSelect": 1, "cascadeDelete": cascade}
+        return client.post("/api/collections", headers=su, json={"name": "children", "fields": [field]}).status_code
+
+    assert [children("false"), children(False)] == [400, 200]
+    parent = client.post("/api/collections/parents/records", headers=su, json={}).json()["id"]
+    child = client.post("/api/collections/children/records", headers=su, json={"parent": parent}).json()["id"]
+    assert client.delete(f"/api/collections/parents/records/{parent}", headers=su).status_code == 204
+    assert client.get(f"/api/collections/children/records/{child}", headers=su).json()["parent"] == ""
 
 
 @pytest.mark.parametrize("body", [

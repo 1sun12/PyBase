@@ -217,6 +217,49 @@ def test_a_slow_dry_run_does_not_block_writes(client, app, su, monkeypatch):
     assert waited < 1.5
 
 
+@pytest.mark.parametrize("action", ["create", "update", "import"])
+def test_saving_a_slow_view_does_not_block_writes(client, app, su, monkeypatch, action):
+    import threading
+
+    monkeypatch.setattr(view, "SAMPLE_SECONDS", 3)
+    monkeypatch.setattr(view, "LOCKED_SECONDS", 0.2)
+    make_view(client, su, "v", "select id from users")
+    method, url, body = {
+        "create": ("POST", "/api/collections", {"name": "slow", "type": "view", "viewQuery": ENDLESS}),
+        "update": ("PATCH", "/api/collections/v", {"viewQuery": ENDLESS}),
+        "import": ("PUT", "/api/collections/import", {"collections": [{"name": "slow", "type": "view", "viewQuery": ENDLESS}]}),
+    }[action]
+    responses = []
+    saving = threading.Thread(target=lambda: responses.append(client.request(method, url, headers=su, json=body)))
+    saving.start()
+    time.sleep(0.5)
+    start = time.monotonic()
+    app.records("users").create({"email": "a@example.com", "password": "12345678"})
+    waited = time.monotonic() - start
+    saving.join()
+    assert waited < 1.5
+    assert responses[0].status_code == 400 and "too slow" in responses[0].text
+    assert client.get("/api/collections/slow", headers=su).status_code == 404
+    assert client.get("/api/collections/v", headers=su).json()["viewQuery"] == "select id from users"
+
+
+def test_a_slow_view_of_an_imported_collection_is_stopped_soon(client, su, monkeypatch):
+    monkeypatch.setattr(view, "LOCKED_SECONDS", 0.2)
+    new = {"name": "fresh", "type": "base", "fields": [{"name": "text", "type": "text"}]}
+    slow = ENDLESS.replace("where id < 0", "where id < 0 union all select id from fresh")
+    start = time.monotonic()
+    r = client.put("/api/collections/import", headers=su, json={"collections": [new, {"name": "v", "type": "view", "viewQuery": slow}]})
+    assert r.status_code == 400 and "too slow" in r.text and time.monotonic() - start < 5
+    good = {"name": "v", "type": "view", "viewQuery": "select id, text from fresh"}
+    assert client.put("/api/collections/import", headers=su, json={"collections": [new, good]}).status_code == 204
+
+
+def test_checking_a_query_does_not_run_it(app):
+    query = "with m as materialized (select count(*) n from (" + ENDLESS + ")) select u.id, m.n from users u join m join m m2"
+    with dbx.time_limit(app.db.reader(), 2):
+        assert [f["name"] for f in view.fields_of(app.db.reader(), query)] == ["id", "n"]
+
+
 def test_views_follow_their_collections(client, app, su, demo):
     app.records("demo1").create({"text": "x", "select_many": ["a", "b"]})
     make_view(client, su, "v", "select id, text, select_many from demo1")
