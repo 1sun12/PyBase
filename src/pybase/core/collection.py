@@ -478,6 +478,8 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             raise ValidationError("validation_collection_name_id_duplicate", "The name must not match an existing collection id.")
         if not saved and (is_new or name.lower() != old["name"].lower()) and has_table(conn, name):
             raise ValidationError("validation_collection_name_invalid", "The name shouldn't match with an existing internal table.")
+        if name.lower() == "json_each":  # its table would hide the SQLite function that reads fields with several values
+            raise ValidationError("validation_collection_name_invalid", "The name is used by SQLite.")
 
     def check_fields() -> None:
         fields = col["fields"]
@@ -970,7 +972,7 @@ def sync_table(conn: sqlite3.Connection, new: dict[str, Any], old: dict[str, Any
             name = parse_index(sql).index_name
             if not name:
                 raise ValueError(f"failed to drop index - missing index name: {sql}")
-            conn.execute(f"DROP INDEX IF EXISTS `{name}`")
+            conn.execute("DROP INDEX IF EXISTS `" + name.replace("`", "``") + "`")
     if renamed:
         conn.execute(f"ALTER TABLE `{old['name']}` RENAME TO `{table}`")
 

@@ -187,24 +187,54 @@ def _guess(conn: sqlite3.Connection, query: str) -> dict[str, tuple[dict[str, An
 
 # a view's records may be public, so its query may not read the server's secrets (a deliberate difference from the reference)
 _SECRET_TABLES = {"_params", "_collections", "_otps", "_mfas", "_authorigins", "_externalauths",
-                  "sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"}  # fmt: skip
+                  "sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema", "sqlite_dbpage", "sqlite_stmt", "dbstat"}  # fmt: skip
+_COMMENT_OR_TOKEN = re.compile(r"""--[^\n]*|/\*[\s\S]*?(?:\*/|\Z)|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\w$]+|\S""")
+_JOIN_WORDS = {"left", "right", "full", "inner", "cross", "outer", "join"}
+
+
+def _merges_secret(cols: list[dict[str, Any]], secret: set[tuple[str, str]], query: str) -> str:
+    """What the query, or a view that it uses, may not merge with ``USING`` or ``NATURAL``, or an empty string.
+
+    SQLite joins such columns without asking the authorizer about them.
+    """
+    views = {c["name"].lower(): c["options"].get("viewQuery") or "" for c in cols if c["type"] == "view"}
+    waiting = [query]
+    while waiting:
+        tokens = [t for t in _COMMENT_OR_TOKEN.findall(waiting.pop()) if not t.startswith(("--", "/*"))]
+        words = [t.lower() for t in tokens]  # keywords are never quoted, names may be
+        names = [w[1:-1].replace(w[0] * 2, w[0]) if w[0] in "'\"`[" and len(w) > 1 else w for w in words]
+        if table := next((n for n in names if n in _SECRET_TABLES), ""):
+            return table
+        columns = {column: f"{table}.{column}" for table, column in secret if table in names}
+        for i, word in enumerate(words):
+            if columns and word == "natural" and words[i + 1 : i + 2] and words[i + 1] in _JOIN_WORDS:
+                return next(iter(columns.values())) + " with a NATURAL JOIN"
+            if word == "using" and words[i + 1 : i + 2] == ["("]:
+                merged = names[i + 2 : words.index(")", i)] if ")" in words[i:] else []
+                if column := next((c for c in merged if c in columns), ""):
+                    return columns[column]
+        waiting += [views.pop(n) for n in set(names) if n in views]
+    return ""
 
 
 def _guard(conn: sqlite3.Connection, query: str) -> None:
     """Raise ``ViewError`` if the query reads a secret table, a password field or an auth collection's ``tokenKey``."""
+    cols = C.find_all(conn)
     secret = {
         (c["name"].lower(), f["name"].lower())
-        for c in C.find_all(conn)
+        for c in cols
         for f in c["fields"]
         if f["type"] == "password" or (c["type"] == "auth" and f["name"] == "tokenKey")
     }
+    if merged := _merges_secret(cols, secret, query):
+        raise ViewError(f"the view may not read {merged}")
     denied: list[str] = []
     base = writes_in_transaction(conn)
 
     def check(action: int, table: str | None, column: str | None, _db: str | None, _source: str | None) -> int:
-        # pragma_database_list and the like show the server's files and schema
+        # pragma_database_list, sqlite_dbpage and the like show the server's files and schema
         if action == sqlite3.SQLITE_READ and table and (
-            table.lower() in _SECRET_TABLES or table.lower().startswith("pragma_") or (table.lower(), (column or "").lower()) in secret
+            table.lower() in _SECRET_TABLES or table.lower().startswith(("pragma_", "sqlite_")) or (table.lower(), (column or "").lower()) in secret
         ):
             denied.append(f"{table}.{column}" if column else table)
             return sqlite3.SQLITE_DENY

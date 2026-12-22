@@ -54,6 +54,7 @@ def load_app(path: str | None, data_dir: str | None) -> App:
             raise ValueError(f"can't load {file}")
         module = importlib.util.module_from_spec(spec)
         sys.modules["main"] = module
+        sys.path.insert(0, str(file.resolve().parent))  # as with `python main.py`
         spec.loader.exec_module(module)
         app = getattr(module, "app", None)
     if not isinstance(app, App):
