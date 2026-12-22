@@ -72,9 +72,7 @@ SYSTEM = ["_superusers", "users", "_externalAuths", "_mfas", "_otps", "_authOrig
 
 @pytest.mark.parametrize("name", SYSTEM)
 @pytest.mark.parametrize("way", ["update", "import"])
-def test_what_logins_depend_on_cannot_be_removed(client, app, su, name, way, request):
-    if name in ("_externalAuths", "_authOrigins"):
-        request.applymarker(pytest.mark.xfail(strict=True, reason="#151: their unique indexes can be removed"))
+def test_what_logins_depend_on_cannot_be_removed(client, app, su, name, way):
     before = app.find_collection(name)
     fields = [f for f in before["fields"] if f.get("system")]
     if not fields or not (before["system"] or before["type"] == "auth"):
