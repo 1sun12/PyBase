@@ -8,13 +8,13 @@ Who works on what, until every contributor has their own GitHub account here. Th
 
 | Issue | Ticket | Branch | Who | State | Shares files with |
 | --- | --- | --- | --- | --- | --- |
-| [#2](https://github.com/1sun12/PyBase/issues/2) | A field pattern can take exponential time | `fix/0020-pattern-engine` | CodeDemon | in review | #8, #24 |
-| [#3](https://github.com/1sun12/PyBase/issues/3) | Password guessing spread over many addresses isn't limited | `fix/0021-per-account-login-limit` | CodeDemon | in review |  |
-| [#4](https://github.com/1sun12/PyBase/issues/4) | Strangers can use up an account's one-time code emails | `fix/0022-otp-mail-cap` | CodeDemon | in review |  |
+| [#2](https://github.com/1sun12/PyBase/issues/2) | A field pattern can take exponential time | `fix/0020-pattern-engine` | CodeDemon | done | #8, #24 |
+| [#3](https://github.com/1sun12/PyBase/issues/3) | Password guessing spread over many addresses isn't limited | `fix/0021-per-account-login-limit` | CodeDemon | done |  |
+| [#4](https://github.com/1sun12/PyBase/issues/4) | Strangers can use up an account's one-time code emails | `fix/0022-otp-mail-cap` | CodeDemon | done |  |
 | [#5](https://github.com/1sun12/PyBase/issues/5) | A cascade delete sends hidden records to realtime subscribers | `fix/0023-cascade-realtime-rules` | CodeDemon | claimed | #21, #23 |
 | [#6](https://github.com/1sun12/PyBase/issues/6) | A guest can keep every worker busy with slow filters | `fix/0024-parallel-filters` | CodeDemon | claimed | #13 |
 | [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | `fix/0024-excerpt-cost` | Mango | claimed |  |
-| [#8](https://github.com/1sun12/PyBase/issues/8) | Long lists of ids are very slow | `fix/0024-id-list-cost` | CodeDemon | in review | #2, #24 |
+| [#8](https://github.com/1sun12/PyBase/issues/8) | Long lists of ids are very slow | `fix/0024-id-list-cost` | CodeDemon | done | #2, #24 |
 | [#9](https://github.com/1sun12/PyBase/issues/9) | Views made before 0.2.7 can still read secrets | `fix/0025-recheck-stored-views` | CodeDemon | done | #11 |
 | [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | `fix/0026-import-ids` | Mango | claimed | #15 |
 | [#11](https://github.com/1sun12/PyBase/issues/11) | A view preview can block all writes for 10 seconds | `fix/0027-dry-run-lock` | CodeDemon | done | #9 |
@@ -30,7 +30,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#21](https://github.com/1sun12/PyBase/issues/21) | Deleting the top of a long cascade chain fails | `fix/0016-deep-cascade` | CodeDemon | claimed | #5 |
 | [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | `fix/0017-autogenerate-escapes` | CodeDemon | claimed | #12, #14 |
 | [#23](https://github.com/1sun12/PyBase/issues/23) | An open realtime stream delays shutdown | `fix/0018-shutdown-realtime` | CodeDemon | claimed | #5, #27 |
-| [#24](https://github.com/1sun12/PyBase/issues/24) | Two outdated comments | `docs/0012-stale-comments` | CodeDemon | in review | #2, #8 |
+| [#24](https://github.com/1sun12/PyBase/issues/24) | Two outdated comments | `docs/0012-stale-comments` | CodeDemon | done | #2, #8 |
 | [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | `test/0019-oauth-providers` |  | open |  |
 | [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | `test/0019-smtp-and-mfa` |  | open | #12 |
 | [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | `test/0019-proxies` |  | open | #23 |
