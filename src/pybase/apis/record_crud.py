@@ -19,7 +19,7 @@ from pybase.core.events import RecordRequestEvent, RecordsListRequestEvent
 from pybase.core.record import Record
 from pybase.core.record_field_resolver import RecordFieldResolver
 from pybase.tools.dbx import Expr
-from pybase.tools.search.filter import build_filter
+from pybase.tools.search.filter import build_filter, pseudorandom
 from pybase.tools.search.provider import Provider
 from pybase.tools.security import random_string
 from pybase.tools.validation import ValidationErrors
@@ -84,14 +84,16 @@ def bind_record_crud_api(router: Router) -> None:
                     if prefix in value:
                         raise forbidden(f"Only superusers can filter by {prefix}")
         conn = e.app.db.reader()
-        resolver = RecordFieldResolver(conn, col, info, True)
         q = records.record_query(col)
         if not superuser and col["listRule"]:
+            rule_resolver = RecordFieldResolver(conn, col, info, True)
             try:
-                q.and_where(build_filter(col["listRule"], resolver))
+                q.and_where(build_filter(col["listRule"], rule_resolver))
+                rule_resolver.update_query(q)
             except Exception as err:
                 raise bad_request() from err
-        resolver.allow_hidden = superuser
+        # joins of its own (the suffix), because the rule sees records that the filter must not see
+        resolver = RecordFieldResolver(conn, col, info, superuser, alias_suffix=pseudorandom(8))
         try:
             rows, meta = Provider(resolver, q).parse(e.request.query_params).exec(conn)
         except Exception:
