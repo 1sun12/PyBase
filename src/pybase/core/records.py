@@ -372,12 +372,12 @@ def register_system_hooks(app: Any) -> None:
 
     def on_execute(e: RecordEvent) -> Any:
         rec, kind = e.record, e.type
+        now = datetime_now()  # once, so all dates of one save are the same
         for f in rec.collection["fields"]:
             if f["type"] == "autodate" and f.get("onCreate" if kind == "create" else "onUpdate"):
                 key = _LAST_AUTODATE + f["name"]
                 last = rec.get_raw(key) or rec.original.get(f["name"], "")
                 if rec.get_raw(f["name"]) == last or (kind == "create" and not rec.get_raw(f["name"])):
-                    now = datetime_now()
                     rec.set_raw(f["name"], now)
                     rec.set_raw(key, now)
         col = rec.collection
