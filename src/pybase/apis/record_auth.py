@@ -10,8 +10,9 @@ from typing import Any
 import bcrypt
 from starlette.responses import Response
 
-from pybase.apis.errors import bad_request, forbidden, not_found
+from pybase.apis.errors import ApiError, bad_request, forbidden, not_found
 from pybase.apis.middlewares import require_auth, token_from_request
+from pybase.apis.rate_limit import _client_key
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, enrich, request_info
 from pybase.apis.router import RequestEvent, Router, bind_body, json_response
@@ -28,11 +29,13 @@ from pybase.tools.security import parse_unverified_jwt, random_string
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, collect, length, required
 
-__all__ = ["auth_collection", "auth_response", "bind_record_auth_api", "require_same_collection"]
+__all__ = ["auth_collection", "auth_response", "bind_record_auth_api", "known_device", "require_same_collection"]
 
 log = logging.getLogger("pybase.auth")
 
 MAX_AUTH_ORIGINS = 5
+FAILED_LOGINS = 100  # per identity an hour, from all addresses; a device the owner used before isn't blocked
+FAILED_LOGINS_PER_ADDRESS = 20  # per identity and client IP an hour, so one stranger can't block the owner's new devices
 
 
 def auth_collection(e: RequestEvent) -> dict[str, Any]:
@@ -51,26 +54,41 @@ def require_same_collection(e: RequestEvent, col: dict[str, Any]) -> None:
         raise forbidden(f"The request requires auth record from {e.auth.collection['name']} collection.")
 
 
-def _auth_alert(e: RequestEvent, rec: Record) -> None:
-    """Remember the device of this login, and email the owner when it's a new one (``authAlert``)."""
-    app = e.app
-    ip, agent = e.ip, e.request.headers.get("user-agent", "")
+def _device(e: RequestEvent) -> tuple[str, str]:
+    """The user agent and the fingerprint of the device that sent this request."""
+    agent = e.request.headers.get("user-agent", "")
     agent = agent if len(agent) <= 200 else agent[:200] + "..."
-    fingerprint = hashlib.md5((ip + agent).encode(), usedforsecurity=False).hexdigest()
-    origins = app.find_collection("_authOrigins")
-    known = app.db.conn().execute(
+    return agent, hashlib.md5((e.ip + agent).encode(), usedforsecurity=False).hexdigest()
+
+
+def _known_devices(app: Any, rec: Record) -> list[Any]:
+    return app.db.conn().execute(
         "SELECT `id`, `fingerprint` FROM `_authOrigins` WHERE `collectionRef` = ? AND `recordRef` = ? ORDER BY `created` DESC",
         (rec.collection["id"], rec.id),
     ).fetchall()  # fmt: skip
+
+
+def known_device(e: RequestEvent, rec: Record) -> bool:
+    """Whether the record has logged in from the device of this request before."""
+    return any(row["fingerprint"] == _device(e)[1] for row in _known_devices(e.app, rec))
+
+
+def _remember_device(e: RequestEvent, rec: Record) -> None:
+    """Remember the device of this login, and email the owner when it's a new one (``authAlert``)."""
+    app = e.app
+    agent, fingerprint = _device(e)
+    known = _known_devices(app, rec)
     if any(row["fingerprint"] == fingerprint for row in known):
         return
+    origins = app.find_collection("_authOrigins")
     origin = Record(origins)
     origin.load({"collectionRef": rec.collection["id"], "recordRef": rec.id, "fingerprint": fingerprint})
     app.save(origin)
     for row in known[MAX_AUTH_ORIGINS - 1 :]:
         app.delete(records.find_by_id(app, origins, row["id"]))
-    if known and rec.get("email") and app.settings["smtp"]["enabled"]:  # not for the first login
-        info = f"{datetime_now()} - {ip} {agent}"
+    alert = (rec.collection["options"].get("authAlert") or {}).get("enabled")
+    if alert and known and rec.get("email") and app.settings["smtp"]["enabled"]:  # not for the first login
+        info = f"{datetime_now()} - {e.ip} {agent}"
         app.send_in_background("auth alert", rec, lambda a, r: mails.send_auth_alert(a, r, info))
 
 
@@ -121,9 +139,9 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
         own = dataclasses.replace(info, auth=auth_export(ev.record))  # enrich as the record itself
         enrich(e.app, [ev.record], own)
         ev.record.ignore_email_visibility = True
-        if ev.auth_method and (col["options"].get("authAlert") or {}).get("enabled"):
+        if ev.auth_method:
             try:
-                _auth_alert(e, ev.record)
+                _remember_device(e, ev.record)
             except Exception:  # noqa: BLE001 - a login never fails because of its alert
                 log.warning("failed to record or alert about a login", exc_info=True)
         ev.response = e.json(200, {"record": ev.record.public_export(), "token": ev.token} | ({"meta": meta} if meta is not None else {}))
@@ -221,7 +239,14 @@ def bind_record_auth_api(router: Router) -> None:
         event = RecordAuthWithPasswordRequestEvent(e, col, found, identity, identity_field, password)
 
         def respond(ev: RecordAuthWithPasswordRequestEvent) -> Response:
+            # by the identity as sent and not by record, so the answer doesn't show which accounts exist
+            key, limiter = (col["id"], identity.lower()), e.app.limiter
+            counts = ((("failed-login-ip", _client_key(e.ip), *key), FAILED_LOGINS_PER_ADDRESS, 3600), (("failed-login", *key), FAILED_LOGINS, 3600))
+            if any(limiter.spent(*c) for c in counts) and not (ev.record and known_device(e, ev.record)):
+                raise ApiError(429)
             if ev.record is None or not ev.record.validate_password(ev.password):
+                for count in counts:
+                    limiter.allow(*count)
                 if ev.record is None:
                     _dummy_password_check(e.app, col)
                 raise bad_request("Failed to authenticate.")
