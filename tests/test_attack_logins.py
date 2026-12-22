@@ -53,7 +53,7 @@ def test_the_limit_on_failed_logins_looks_the_same(client, account):
     assert answers[0] == answers[1] and answers[0][-1][0] == 429
 
 
-@pytest.mark.xfail(strict=True, reason="NEW: past the mail limit a real account keeps getting the same otpId")
+@pytest.mark.xfail(strict=True, reason="#132: past the mail limit a real account keeps getting the same otpId")
 def test_the_limit_on_code_mails_looks_the_same(client, su, outbox, account):
     setup(client, su, otp={"enabled": True})
     for address in (account[0].get("email"), email()):
