@@ -26,7 +26,7 @@ curl "http://127.0.0.1:8090/api/collections/post_stats/records?filter=total>3&so
 
 A view has a `listRule` and a `viewRule`. The other three rules must be `null`, and it has no indexes.
 
-**The query can read every table, and the rules of those collections don't apply to it.** Whoever may read the view sees everything that it selects, for example an email address, whatever its `emailVisibility`. A query that reads a password field, the `tokenKey` of an auth collection, the settings (`_params`), the collection definitions (`_collections`), the tables `_otps`, `_mfas`, `_authOrigins` and `_externalAuths`, `sqlite_master`, or a pragma function such as `pragma_database_list` is refused with 400. The reference server allows it.
+**The query can read every table, and the rules of those collections don't apply to it.** Whoever may read the view sees everything that it selects, for example an email address, whatever its `emailVisibility`. A query that reads a password field, the `tokenKey` of an auth collection, the settings (`_params`), the collection definitions (`_collections`), the tables `_otps`, `_mfas`, `_authOrigins` and `_externalAuths`, SQLite's own tables such as `sqlite_master` and `dbstat`, or a pragma function such as `pragma_database_list` is refused with 400. So is a `USING` with one of these columns, and a `NATURAL` join in a query that uses an auth collection or another one with a password field. The reference server allows it.
 
 Versions before 0.2.7 didn't check this. When the server starts, a stored view that reads any of these gets `null` as its `listRule` and `viewRule`, so only superusers can read it. The log names the view and its old rules. Change its `viewQuery`, then set the rules again.
 

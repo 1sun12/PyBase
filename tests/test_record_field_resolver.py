@@ -91,7 +91,7 @@ def ids(db, filter, info=None, allow_hidden=False, collection="posts"):
         ("meta.n.1 = 2", ["p1"]),
         ("views > 5 && views < 15", ["p1"]),
         ("comments_via_post.text ?= 'hi'", ["p1", "p2"]),
-        ("comments_via_post.text = 'hi'", ["p2"]),  # p1's other public comment... and the list rule hides private ones
+        ("comments_via_post.text = 'hi'", ["p1", "p2"]),  # p1's other comment is private, so it doesn't count
         ("title:lower = 'hello'", ["p1"]),
         ("@collection.comments.text = 'yo' && @collection.comments.post = id", []),  # 'yo' is private: list rule applies
     ],
