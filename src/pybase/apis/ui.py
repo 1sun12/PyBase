@@ -1,4 +1,4 @@
-"""The pages under ``/_/``: for now, only the ones the default emails link to."""
+"""The dashboard under ``/_/``, with the pages that the default emails link to."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ __all__ = ["bind_ui"]
 
 _DIR = Path(__file__).parent.parent / "ui"
 _HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-cache",
 }
