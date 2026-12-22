@@ -119,6 +119,19 @@ def test_otp_mail_is_capped_per_account_and_per_address(client, app, su, outbox,
     assert len(outbox()) == 14  # 20 an hour per account
 
 
+def test_strangers_cannot_use_up_the_owners_codes(client, app, su, outbox, account, monkeypatch):
+    setup(client, su, otp={"enabled": True})
+    monkeypatch.setattr("pybase.apis.record_otp.MAX_ACTIVE", 1000)
+    client.patch("/api/settings", headers=su, json={"trustedProxy": {"headers": ["X-Real-IP"]}})
+    email, home = account[0].get("email"), {"X-Real-IP": "10.0.0.1"}
+    assert post(client, "auth-with-password", {"identity": email, "password": account[1]}, headers=home).status_code == 200
+    for i in range(30):
+        post(client, "request-otp", {"email": email}, headers={"X-Real-IP": f"10.0.1.{i}"})
+    assert len(outbox()) == 20
+    post(client, "request-otp", {"email": email}, headers=home)  # a device the owner has used before
+    assert len(outbox()) == 1
+
+
 def test_otp_expiry_and_owner(client, app, su, outbox, account):
     setup(client, su, otp={"enabled": True, "duration": 10})
     login = ask_code(client, outbox, account[0].get("email"))
