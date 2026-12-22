@@ -5,7 +5,6 @@ import pytest
 URL = "/api/collections"
 RULES = {"closed": None, "owned": "owner = @request.auth.id", "public": ""}
 READERS = {"closed": {"superuser"}, "owned": {"superuser", "owner"}, "public": {"guest", "owner", "other", "staff", "superuser"}}
-HIDDEN_RECORDS = pytest.mark.xfail(strict=True, reason="#114")
 HIDDEN_EMAILS = pytest.mark.xfail(strict=True, reason="#115")
 
 
@@ -186,24 +185,55 @@ def posts(app, client, su):
 @pytest.mark.parametrize("template", [
     "comments_via_post.text ?~ 'GUESS%'",
     "comments_via_post.text ?!~ 'GUESS%'",
-    pytest.param("comments_via_post.text !~ 'GUESS%'", marks=HIDDEN_RECORDS),
-    pytest.param("comments_via_post.text != 'GUESS'", marks=HIDDEN_RECORDS),
+    "comments_via_post.text !~ 'GUESS%'",
+    "comments_via_post.text != 'GUESS'",
 ])  # fmt: skip
 def test_closed_records_cannot_be_guessed(client, posts, template):
     assert not differs(client, "posts", template)
 
 
-@HIDDEN_RECORDS
 def test_a_filter_does_not_show_which_records_have_closed_ones(client, posts):
     found = {name: total(client, "posts", filter=f"title = '{name}' && (comments_via_post.id = '' || title != '')") for name in ("quiet", "empty")}
     assert found["quiet"] == found["empty"]
 
 
-@pytest.mark.parametrize("params", [{"filter": "next.title ~ '%'"}, {"filter": "next.next.title ~ '%'"}, {"sort": "next.title"}])
-def test_relations_follow_the_list_rule(client, visitors, targets, params):
-    answers = {v: client.get(f"{URL}/public/records", params=params, headers=headers).json() for v, headers in visitors.items()}
-    reached = {v for v, answer in answers.items() if answer.get("totalItems")}
-    assert reached == ({"superuser"} if "next.next" in str(params) else {"superuser", "owner"})
+@pytest.mark.parametrize("path", ["next.title", "next.next.title"])
+def test_relations_follow_the_list_rule(client, app, visitors, targets, path):
+    if path == "next.next.title":
+        for visitor, headers in visitors.items():
+            r = client.get(f"{URL}/public/records", params={"filter": f"{path} ~ '%'"}, headers=headers)
+            assert r.status_code == (200 if visitor == "superuser" else 400), visitor
+        # now everyone may see the last record, but not the owned one that leads to it
+        assert client.patch(f"{URL}/closed", headers=visitors["superuser"], json={"listRule": ""}).status_code == 200
+    # `lonely` has no relation. To those who can't see where it leads, the target looks the same
+    app.records("public").create({"id": "lonely000000000", "title": "lonely"})
+    target = targets["public"].id
+    for visitor, headers in visitors.items():
+
+        def found(headers=headers, **params):
+            return {i["id"] for i in client.get(f"{URL}/public/records", params=params, headers=headers).json()["items"]}
+
+        sees = visitor in READERS["owned"]
+        assert found(filter=f"{path} ~ '%'") == ({target} if sees else set()), visitor
+        assert found(filter=f"{path} = ''") == ({"lonely000000000"} if sees else {target, "lonely000000000"}), visitor
+        assert found(sort=path) == {target, "lonely000000000"}, visitor
+
+
+def test_a_list_rule_still_sees_closed_records(client, app, su, posts):
+    # the rule and the filter use the same relation, but only the rule may see the closed comment
+    rule = "comments_via_post.text ?= 'bob'"
+    assert client.patch(f"{URL}/posts", headers=su, json={"listRule": rule}).status_code == 200
+    assert total(client, "posts") == 2
+    assert total(client, "posts", filter="comments_via_post.text = 'hello'") == 1
+    assert total(client, "posts", filter=rule) == 0
+
+
+def test_a_list_rule_with_relations_hides_records_from_filters(client, su, posts):
+    rule = "post.title = 'quiet' && post.comments_via_post.open = false"
+    assert client.patch(f"{URL}/comments", headers=su, json={"listRule": rule}).status_code == 200
+    for op in ("=", "?="):
+        assert total(client, "posts", filter=f"comments_via_post.text {op} 'bob'") == 1
+    assert total(client, "posts", filter="comments_via_post.text = ''") == 2
 
 
 def test_a_closed_record_looks_like_a_missing_one(client, visitors, targets, rig):
