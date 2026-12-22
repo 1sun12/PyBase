@@ -1,6 +1,12 @@
 """Shared fixtures. Accounts are made per test with random emails and passwords: the repo holds no credentials."""
 
+import ipaddress
+import os
 import secrets
+import socket
+import subprocess
+import sys
+import time
 
 import pytest
 from starlette.testclient import TestClient
@@ -8,6 +14,47 @@ from starlette.testclient import TestClient
 from pybase.apis import new_asgi
 from pybase.core.app import App
 from pybase.core.tokens import new_auth_token
+
+BLOCKED = []  # what the running test tried to reach
+BLOCKED_EXIT = 97  # how a `server` process ends when it tries the same
+LOOKUPS = {"socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"}
+CONNECTS = {"socket.connect", "socket.sendto", "socket.sendmsg"}
+os.environ["no_proxy"] = "*"  # a proxy on this machine would lead out of it
+
+
+def stay_on_this_machine(event, args):
+    """An audit hook: Python calls it before every connection and name lookup, in all threads."""
+    if event in LOOKUPS:
+        host = args[0]
+    elif event in CONNECTS and isinstance(args[1], tuple):  # a unix socket has a path instead
+        host = args[1][0]
+    else:
+        return
+    host = host.decode(errors="replace") if isinstance(host, (bytes, bytearray)) else host
+    if host in (None, "", "localhost"):
+        return
+    try:
+        if ipaddress.ip_address(host).is_loopback or event in LOOKUPS:  # parsing an IP address sends nothing
+            return
+    except ValueError:
+        pass
+    BLOCKED.append(f"{event} {host}")
+    if __name__ == "__main__":
+        print(f"blocked: {BLOCKED[-1]}", file=sys.stderr, flush=True)
+        os._exit(BLOCKED_EXIT)
+    raise PermissionError(f"tests may only reach this machine, not {host}")
+
+
+sys.addaudithook(stay_on_this_machine)
+
+
+@pytest.fixture(autouse=True)
+def only_this_machine():
+    """Fails the test at its end too, because the code under test may have caught the error."""
+    BLOCKED.clear()
+    yield
+    assert not BLOCKED, "the test tried to reach another host"
+
 
 @pytest.fixture
 def app(tmp_path):
@@ -38,3 +85,76 @@ def su(app):
 @pytest.fixture
 def user_auth(app):
     return make_auth(app, "users", id="user00000000001")
+
+
+@pytest.fixture
+def visitors(app, client, su, user_auth):
+    """The headers of every kind of visitor. `staff` is a second auth collection that everyone can read."""
+    r = client.post("/api/collections", headers=su, json={"name": "staff", "type": "auth", "listRule": "", "viewRule": ""})
+    assert r.status_code == 200, r.text
+    return {
+        "guest": {},
+        "owner": user_auth,
+        "other": make_auth(app, "users", id="user00000000002"),
+        "staff": make_auth(app, "staff", id="staff0000000001"),
+        "superuser": su,
+    }
+
+
+@pytest.fixture
+def targets(app, client, visitors):
+    """One record in each of three collections, by name. All rules of a collection are the same:
+
+    - `closed`: null, only superusers
+    - `owned`: a filter, only the owner. Its `next` is the record in `closed`
+    - `public`: empty, everyone. Its `next` is the record in `owned`
+
+    `secret` is a hidden field with a random value, so finding it in an answer is always a leak.
+    """
+    records = {}
+    previous = None
+    for name, rule in {"closed": None, "owned": "owner = @request.auth.id", "public": ""}.items():
+        fields = [
+            {"type": "text", "name": "title"},
+            {"type": "text", "name": "secret", "hidden": True},
+            {"type": "relation", "name": "owner", "collectionId": app.find_collection("users")["id"]},
+        ]
+        if previous:
+            fields.append({"type": "relation", "name": "next", "collectionId": previous.collection["id"]})
+        rules = dict.fromkeys(["listRule", "viewRule", "createRule", "updateRule", "deleteRule"], rule)
+        r = client.post("/api/collections", headers=visitors["superuser"], json={"name": name, "fields": fields, **rules})
+        assert r.status_code == 200, r.text
+        data = {"title": name, "secret": secrets.token_hex(8), "owner": "user00000000001"}
+        previous = records[name] = app.records(name).create(data | ({"next": previous.id} if previous else {}))
+    return records
+
+
+@pytest.fixture
+def server(app, targets, tmp_path):
+    """`pybase serve` as its own process, with the data of `app`: (process, port). For raw connections, else use `client`."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    # this file instead of `-m pybase.cli`, so that the process can't reach other hosts either
+    args = [sys.executable, __file__, "serve", "--dir", str(app.data_dir), "--http", f"127.0.0.1:{port}"]
+    process = subprocess.Popen(args, cwd=tmp_path)
+    try:
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port), 1).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            pytest.fail("the server didn't start")
+        yield process, port
+    finally:
+        process.kill()
+        process.wait()
+    assert process.returncode != BLOCKED_EXIT, "the server tried to reach another host"
+
+
+if __name__ == "__main__":
+    from pybase.cli import main
+
+    sys.exit(main())
