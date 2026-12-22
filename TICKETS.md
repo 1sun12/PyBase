@@ -23,7 +23,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#12](https://github.com/1sun12/PyBase/issues/12) | Passwords over 72 bytes fail without a useful error | 0.2.8 | `fix/0028-long-passwords` | CodeDemon | done |  | #14, #22, #26 |
 | [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | 0.2.8 | `fix/0029-join-order` | CodeDemon | done |  | #6, #14 |
 | [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | 0.2.8 | `fix/0029-multi-value-json` | CodeDemon | done |  | #12, #13, #22 |
-| [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | 0.2.8 | `fix/0011-import-broken-view` | Mango | in review |  | #10 |
+| [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | 0.2.8 | `fix/0011-import-broken-view` | Mango | done |  | #10 |
 | [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | 0.2.8 | `fix/0014-route-exceptions` | Mango | claimed |  | #17, #18, #19, #20 |
 | [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | 0.2.8 | `fix/0014-shadowed-routes` | Mango | claimed |  | #16, #18, #19, #20 |
 | [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | 0.2.8 | `fix/0015-app-imports` | Mango | claimed |  | #16, #17, #19, #20 |
