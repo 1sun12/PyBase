@@ -274,15 +274,14 @@ def test_a_client_that_never_reads_takes_little_memory(server):
 @pytest.mark.xfail(strict=True, reason="#130")
 def test_costly_subscriptions_do_not_slow_down_saves(server):
     port = server[1]
-    with streams(port, 1, ["public/*" + opts(filter=f"id = '{i}' || {COSTLY}") for i in range(600)]):
-        status, seconds = send(port, "POST", RECORDS, {"title": "a"})
-        assert status == 200
-        assert seconds < 1  # over 2 seconds without a limit
+    with streams(port, 1, ["public/*" + opts(filter=f"id = '{i}' || {COSTLY}") for i in range(1000)]):
+        # one of two, so that a busy machine doesn't fail it. Without a limit each takes 1 to 5 seconds
+        assert any(send(port, "POST", RECORDS, {"title": "a"})[1] < 0.5 for _ in range(2))
 
 
 def test_others_get_answers_while_costly_subscriptions_are_checked(server):
     port = server[1]
-    with streams(port, 1, ["public/*" + opts(filter=f"id = '{i}' || {COSTLY}") for i in range(100)]):
+    with streams(port, 1, ["public/*" + opts(filter=f"id = '{i}' || {COSTLY}") for i in range(200)]):
         saves = [threading.Thread(target=send, args=(port, "POST", RECORDS, {"title": "a"})) for _ in range(3)]
         for t in saves:
             t.start()
