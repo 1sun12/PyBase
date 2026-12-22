@@ -105,6 +105,7 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 - **The last save wins, per field.** A save only writes the fields it changed. If two people change the same field of one record at nearly the same moment, the later save keeps its value.
 - **Files** are kept on the server's disk only.
 - **One process.** PyBase can't be spread over several servers.
+- **Slow connections.** PyBase doesn't close connections that send a request very slowly or never finish it, and doesn't limit how many one address opens. That's the proxy's job. nginx gives up on silent clients after 60 seconds, and [`limit_conn`](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html) limits the connections of an address. For Caddy, set [`timeouts`](https://caddyserver.com/docs/caddyfile/options#timeouts).
 
 ## Backups
 
