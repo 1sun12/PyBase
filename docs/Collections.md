@@ -43,7 +43,7 @@ Two collections exist from the start: `_superusers` (id `pbc_3142635823`) and `u
 
 ## Fields
 
-Every field has `name`, `type`, and the common options `id`, `system`, `hidden`, `presentable`, `required` and `help`. A field name can't be one of `id` (taken), `collectionId`, `collectionName`, `expand`, `null`, `true`, `false` or `_rowid_`.
+Every field has `name`, `type`, and the common options `id`, `system`, `hidden`, `presentable`, `required` and `help`. A field name can't be one of `id` (taken), `collectionId`, `collectionName`, `expand`, `null`, `true`, `false` or `_rowid_`. An option of the wrong type, such as `"cascadeDelete": "false"` as text, returns 400. `null` means the default.
 
 | Type | Stored value | Options |
 |---|---|---|
@@ -51,7 +51,7 @@ Every field has `name`, `type`, and the common options `id`, `system`, `hidden`,
 | `number` | number | `min`, `max`, `onlyInt` |
 | `bool` | boolean | none (`required` means it must be `true`) |
 | `email` | string | `onlyDomains`, `exceptDomains` |
-| `url` | string | `onlyDomains`, `exceptDomains` |
+| `url` | string, `scheme://...`. `javascript://` addresses and addresses with a backslash are refused. | `onlyDomains`, `exceptDomains` (compared with the domain that a browser opens, without user name and port) |
 | `editor` | string (HTML) | `maxSize` (bytes), `convertURLs` |
 | `date` | string, `YYYY-MM-DD HH:MM:SS.sssZ` | `min`, `max` |
 | `autodate` | date string set by the server | `onCreate`, `onUpdate` |
@@ -177,6 +177,7 @@ Creates and updates many collections in one step, for example to copy the struct
 
 - A collection is matched by `id`, or by `name` if it has no `id`. Keys that you don't send stay as they are.
 - Collections can refer to each other, in any order.
+- A view that was already broken and isn't in the import is skipped and logged.
 - Either everything is imported, or nothing is. A problem returns 400 `Failed to import collections.`, with the reason in `data.collections`.
 - A field with the same name and type as a stored one keeps its data, even if its id differs.
 

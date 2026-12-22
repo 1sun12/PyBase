@@ -431,10 +431,10 @@ def test_secrets_survive_a_round_trip(client, app, su, provider):
 
 def test_avatars_never_come_from_the_inside(client, app, provider, monkeypatch):
     base = provider.config["userInfoURL"]
-    for url in (base, "file:///etc/passwd", "http://localhost:1/", "http://[::1]:1/", "http://169.254.169.254/", "ftp://x/y", "nope"):
+    for url in (base, "file:///etc/passwd", "http://localhost:1/", "http://[::1]:1/", "ftp://x/y", "nope"):
         with pytest.raises(OAuth2Error):
             download_public_file(url)
-    for ip in ("127.0.0.1", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.1.1", "0.0.0.0", "::1", "::ffff:127.0.0.1", "fe80::1%eth0", "fd00::1", "224.0.0.1"):
+    for ip in ("127.0.0.1", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254", "0.0.0.0", "::1", "::ffff:127.0.0.1", "fe80::1%eth0", "fd00::1", "224.0.0.1"):
         assert not oauth2._is_public(ip)
     assert oauth2._is_public("1.1.1.1") and oauth2._is_public("2606:4700::1111")
     provider.state["user"]["picture"] = base
