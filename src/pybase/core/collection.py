@@ -300,7 +300,7 @@ def bind(col: dict[str, Any], body: dict[str, Any]) -> None:
             try:
                 field = normalize(item)
             except ValidationError as e:
-                raise BindError(f"missing or unknown field type in {json.dumps(item)}") from e
+                raise BindError(f"{e} In: {json.dumps(item)}") from e
             add_field(col, field)
     # Options are flattened into the top level of the JSON.
     if col["type"] == "auth" or any(k in body for k in _AUTH_OPTION_KEYS):
@@ -851,7 +851,11 @@ def import_all(conn: sqlite3.Connection, items: list[dict[str, Any]], delete_mis
     if not items:
         raise ImportFailed("no collections to import")  # would delete everything
     merged = [_merged(conn, data, delete_missing) for data in items]
-    for col, _ in merged:  # these end up in SQL before the full validation
+    for col, original in merged:  # these end up in SQL before the full validation
+        # the id of a new collection names its storage folder; the full validation below no longer sees it as new
+        cid = col["id"]
+        if not original and cid and not (isinstance(cid, str) and len(cid) <= 100 and _NAME_CHARS.match(cid)):
+            raise ImportFailed(f"invalid id {cid!r}")
         for name in (col["name"], *(f["name"] for f in col["fields"])):
             if not isinstance(name, str) or not _NAME_CHARS.match(name):
                 raise ImportFailed(f"invalid name {name!r}")

@@ -43,7 +43,7 @@ Two collections exist from the start: `_superusers` (id `pbc_3142635823`) and `u
 
 ## Fields
 
-Every field has `name`, `type`, and the common options `id`, `system`, `hidden`, `presentable`, `required` and `help`. A field name can't be one of `id` (taken), `collectionId`, `collectionName`, `expand`, `null`, `true`, `false` or `_rowid_`.
+Every field has `name`, `type`, and the common options `id`, `system`, `hidden`, `presentable`, `required` and `help`. A field name can't be one of `id` (taken), `collectionId`, `collectionName`, `expand`, `null`, `true`, `false` or `_rowid_`. An option of the wrong type, such as `"cascadeDelete": "false"` as text, returns 400. `null` means the default.
 
 | Type | Stored value | Options |
 |---|---|---|
