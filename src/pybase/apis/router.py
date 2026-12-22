@@ -246,8 +246,8 @@ class Middleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        headers = {k.decode().lower(): v.decode() for k, v in scope["headers"]}
-        origin = headers.get("origin")
+        headers = {k.lower(): v for k, v in scope["headers"]}  # bytes: clients may send any
+        origin = headers.get(b"origin")
         extra: list[tuple[bytes, bytes]] = [(b"vary", b"Origin")]
         if origin:
             extra.append((b"access-control-allow-origin", b"*"))
@@ -259,8 +259,8 @@ class Middleware:
                     (b"vary", b"Access-Control-Request-Headers"),
                     (b"access-control-allow-methods", CORS_METHODS.encode()),
                 ]
-                if "access-control-request-headers" in headers:
-                    extra.append((b"access-control-allow-headers", headers["access-control-request-headers"].encode()))
+                if b"access-control-request-headers" in headers:
+                    extra.append((b"access-control-allow-headers", headers[b"access-control-request-headers"]))
             await send({"type": "http.response.start", "status": 204, "headers": extra + SECURITY_HEADERS})
             await send({"type": "http.response.body", "body": b""})
             return
@@ -284,7 +284,7 @@ class Middleware:
                 limit = await run_in_threadpool(self.body_limit, scope["method"], scope["path"])
             return size > limit
 
-        length = headers.get("content-length", "")
+        length = headers.get(b"content-length", b"")
         if length.isdigit() and await too_large(int(length)):
             await json_response(413, ApiError(413).to_json())(scope, receive, send_with_headers)
             return
