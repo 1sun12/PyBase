@@ -76,7 +76,9 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
-When PyBase stops, it closes the realtime connections and gives other running requests up to 10 seconds to finish. Clients of the JS SDK reconnect on their own once it's back.
+When PyBase stops, it closes the realtime connections and gives other running requests up to 10 seconds to finish. Clients of the JS SDK reconnect on their own once it's back. Then it sends the emails that are still waiting and closes the database.
+
+systemd usually allows 90 seconds for all of this, which is enough unless many emails wait. Docker allows only 10 before it ends the process, so give it more time, for example with `docker stop -t 60` or `stop_grace_period: 60s` in a Compose file.
 
 ## Before you open it to others
 
