@@ -357,6 +357,25 @@ def test_a_redirected_avatar_sends_no_request_to_the_inside(client, provider, in
     assert requests == []
 
 
+def test_the_body_of_an_avatar_redirect_is_not_read(client, provider, monkeypatch):
+    monkeypatch.setattr(oauth2, "RESPONSE_SECONDS", 2)
+    monkeypatch.setattr(oauth2, "_is_public", lambda ip: True)
+    image = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(image, "PNG")
+
+    def redirect(handler):
+        handler.send_response(302)
+        handler.send_header("Location", "/new.png")
+        handler.end_headers()
+        while True:
+            handler.wfile.write(b"a" * 65536)
+            time.sleep(0.01)  # endless, but without filling the memory if the test fails
+
+    provider.answers |= {"/me.png": redirect, "/new.png": image.getvalue()}
+    provider.answers["/user"] = profile(picture=provider.config["userInfoURL"].replace("/user", "/me.png"))
+    assert sign_in(client).json()["record"]["avatar"] != ""
+
+
 @pytest.mark.parametrize("path", ["/token", "/user"])
 def test_the_provider_cannot_redirect_pybase(client, provider, inside, path):
     port, connections, _ = inside
