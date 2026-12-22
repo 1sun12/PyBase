@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pybase.core import collection as C
-from pybase.core.fields import is_multiple, to_string, to_unique_strings
+from pybase.core.fields import is_multiple, prepare_value, to_string, to_unique_strings
 from pybase.tools.dbutils import find_single_column_unique_index
 from pybase.tools.dbx import Expr, SelectQuery, and_, enclose
 from pybase.tools.search.filter import (
@@ -335,6 +335,15 @@ class _Runner:
     def body_changed(self, f: dict[str, Any]) -> ResolverResult:
         n = f["name"]
         sub = build_filter(f"@request.body.{n}:isset = true && @request.body.{n} != {n}", self.r)
+        if f["type"] == "json" and n in self.r.info.body:  # type: ignore[union-attr]
+            # the filter compares a sent "abc", with its quotes, to a stored abc; here both are JSON
+            col, value = f"[[{self.alias}.{columnify(n)}]]", "v" + pseudorandom(10)
+            stored = f"ifnull(iif(json_valid({col}), json({col}), {col}), 'null')"
+            # the first comparison also finds equal numbers, because the column stores them as numbers
+            sub = Expr(
+                f"({col} IS NOT {{:{value}}} AND {stored} IS NOT json({{:{value}}}))",
+                {value: prepare_value(f, self.r.info.body[n]) or "null"},  # type: ignore[union-attr]
+            )
         ph = f"@changed@{n}{pseudorandom(8)}"
 
         def replace(expr: Expr) -> Expr:
