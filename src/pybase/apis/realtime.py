@@ -67,7 +67,7 @@ def bind_realtime_api(router: Router) -> None:
                 deadline = loop.time() + MAX_TIMEOUT
                 while (left := deadline - loop.time()) > 0:
                     try:
-                        message = await asyncio.wait_for(client.queue.get(), min(IDLE_TIMEOUT, left))
+                        message = await asyncio.wait_for(client.next(), min(IDLE_TIMEOUT, left))
                     except TimeoutError:
                         return  # idle or too old: the SDK reconnects on its own
                     if message is None:

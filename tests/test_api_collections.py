@@ -273,3 +273,20 @@ def test_deleting_an_auth_collection_deletes_its_login_rows(client, su, app):
     assert client.delete("/api/collections/members", headers=su).status_code == 204
     for table in ("_otps", "_mfas", "_authOrigins", "_externalAuths"):
         assert app.db.conn().execute(f"SELECT count(*) FROM `{table}` WHERE `collectionRef` = ?", (col,)).fetchone()[0] == 0, table
+
+
+@pytest.mark.parametrize("name", ["_externalAuths", "_authOrigins"])
+def test_the_unique_indexes_of_logins_stay(client, app, su, name):
+    indexes = app.find_collection(name)["indexes"]
+    plain = [sql.replace("UNIQUE ", "") for sql in indexes]
+    partial = [sql + " WHERE 1 = 0" for sql in indexes]
+    fewer = [sql.replace(", recordRef", "") for sql in indexes]
+    for bad in ([], indexes[1:], plain, partial, fewer):
+        r = client.patch(f"/api/collections/{name}", headers=su, json={"indexes": bad})
+        assert (r.status_code, list(r.json()["data"])) == (400, ["indexes"]), bad
+        r = client.put("/api/collections/import", headers=su, json={"collections": [{"name": name, "indexes": bad}]})
+        assert r.status_code == 400, bad
+    assert app.find_collection(name)["indexes"] == indexes
+    extra = [*indexes, f"CREATE INDEX extra ON {name} (created)"]  # others can come and go
+    for good in (extra, indexes):
+        assert client.patch(f"/api/collections/{name}", headers=su, json={"indexes": good}).status_code == 200

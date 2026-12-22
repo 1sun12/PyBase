@@ -278,12 +278,18 @@ def new_provider(config: dict[str, Any]) -> Provider:
 # --- avatars ---------------------------------------------------------------------------------
 
 
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> urllib.request.Request | None:
+        fp.close()  # or the whole body would be read into memory first, however long it is
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def download_public_file(url: str) -> File:
     """Download a small file from the public internet, never from this machine or its network."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         raise OAuth2Error("not a web address")
-    opener = _opener(urllib.request.HTTPRedirectHandler, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor, public=True)
+    opener = _opener(_Redirect, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor, public=True)
     try:
         with opener.open(urllib.request.Request(url, headers={"User-Agent": "PyBase"})) as response:
             content = response.read(MAX_AVATAR + 1)

@@ -29,6 +29,7 @@ data:{"clientId":"Xr1kq8...40 characters..."}
 Every event's `id:` line is the client id. In a browser, `EventSource` exposes it as `lastEventId`.
 
 - The connection closes after 5 minutes without an event, or 30 minutes in total. Reconnect and subscribe again; each connection is a new client.
+- A client that doesn't read its events is disconnected once about 4 MB of them are waiting. It has missed events then, so load the records again after you reconnect.
 - The stream itself carries no auth (browsers can't send headers on an `EventSource`). Auth is set by the subscription request.
 
 ## Set subscriptions
