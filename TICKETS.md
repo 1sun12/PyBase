@@ -43,7 +43,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#57](https://github.com/1sun12/PyBase/issues/57) | `cascadeDelete: "false"` sent as text deletes the children | 0.2.8 | `fix/0046-field-setting-types` | CodeDemon | done |  | #10, #15, #58 |
 | [#58](https://github.com/1sun12/PyBase/issues/58) | url fields accept javascript:// links and domains that aren't allowed | 0.2.8 | `fix/0047-url-checks` | CodeDemon | done |  | #57 |
 | [#59](https://github.com/1sun12/PyBase/issues/59) | A header that isn't UTF-8 gives a plain 500 error | 0.2.8 | `fix/0048-header-bytes` | CodeDemon | done |  | #16, #17 |
-| [#112](https://github.com/1sun12/PyBase/issues/112) | `:changed` is always true for plain values in json fields | 0.2.8 | `fix/0082-json-changed` | CodeDemon | claimed |  |  |
+| [#112](https://github.com/1sun12/PyBase/issues/112) | `:changed` is always true for plain values in json fields | 0.2.8 | `fix/0082-json-changed` | CodeDemon | done |  |  |
 | [#114](https://github.com/1sun12/PyBase/issues/114) | Filters through relations reveal hidden records | 0.2.8 | `fix/0083-related-record-leak` | CodeDemon | claimed |  | #112, #115 |
 | [#115](https://github.com/1sun12/PyBase/issues/115) | Hidden emails can be worked out by sorting and filtering | 0.2.8 | `fix/0084-hidden-email-leak` | CodeDemon | claimed |  | #112, #114 |
 | [#116](https://github.com/1sun12/PyBase/issues/116) | `expand` shows whether hidden records point to a record | 0.2.8 | `fix/0085-expand-existence` | CodeDemon | claimed |  | #118 |
