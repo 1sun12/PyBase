@@ -234,3 +234,38 @@ def test_superusers_can_filter_by_hidden_fields(app, client, su, user_auth):
     app.records("notes").create({"title": "a", "secret": "s"})
     assert [d["record"]["title"] for _, d in boss.sent] == ["a"]
     assert user.sent == []  # still hidden from everyone else
+
+
+def test_a_stream_that_connects_while_the_server_stops_ends(app, client):
+    app.subscriptions.close()
+    with client.stream("GET", "/api/realtime") as r:
+        assert "event:PB_CONNECT" in list(r.iter_lines())  # hangs if the stream stays open
+
+
+def test_the_server_stops_while_a_stream_is_open(tmp_path):
+    import http.client
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    args = [sys.executable, "-m", "pybase.cli", "serve", "--dir", str(tmp_path / "data"), "--http", f"127.0.0.1:{port}"]
+    server = subprocess.Popen(args, cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port), 1).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        stream = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        stream.request("GET", "/api/realtime")
+        assert stream.getresponse().readline().startswith(b"id:")
+        server.terminate()
+        server.wait(5)
+    finally:
+        server.kill()
+        server.wait()
