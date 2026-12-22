@@ -63,12 +63,12 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | done | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | claimed | #60 |  |
-| [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | 0.3.0 | `test/0037-attack-tokens` | CodeDemon | in review | #60 |  |
+| [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | 0.3.0 | `test/0037-attack-tokens` | CodeDemon | done | #60 |  |
 | [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | 0.3.0 | `test/0038-attack-logins` | Mango | in review | #60 |  |
 | [#65](https://github.com/1sun12/PyBase/issues/65) | Attack suite: a hostile OAuth2 provider | 0.3.0 | `test/0039-attack-oauth2` | CodeDemon | done | #60 |  |
 | [#66](https://github.com/1sun12/PyBase/issues/66) | Attack suite: realtime | 0.3.0 | `test/0040-attack-realtime` | CodeDemon | in review | #60 |  |
 | [#67](https://github.com/1sun12/PyBase/issues/67) | Attack suite: uploads and downloads | 0.3.0 | `test/0041-attack-files` | Mango | in review | #60 |  |
-| [#68](https://github.com/1sun12/PyBase/issues/68) | Attack suite: injection through filters, sorting and names | 0.3.0 | `test/0042-attack-injection` | CodeDemon | claimed | #60 |  |
+| [#68](https://github.com/1sun12/PyBase/issues/68) | Attack suite: injection through filters, sorting and names | 0.3.0 | `test/0042-attack-injection` | CodeDemon | in review | #60 |  |
 | [#69](https://github.com/1sun12/PyBase/issues/69) | Attack suite: malformed requests and values | 0.3.0 | `test/0043-attack-bad-input` | Mango | claimed | #60 |  |
 | [#70](https://github.com/1sun12/PyBase/issues/70) | Attack suite: overloading the server | 0.3.0 | `test/0044-attack-overload` | CodeDemon | claimed | #60 |  |
 | [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | claimed | #60 |  |
