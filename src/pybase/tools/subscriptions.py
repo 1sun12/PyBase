@@ -1,7 +1,7 @@
 """Realtime clients and their subscriptions (``tools/subscriptions``).
 
 A client lives in the event loop that streams its SSE response; ``send`` may be
-called from any thread (broadcasts run in the database writer thread).
+called from any thread (broadcasts run in the thread that made the change, once the write lock is released).
 """
 
 from __future__ import annotations

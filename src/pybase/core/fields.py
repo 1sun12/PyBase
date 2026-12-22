@@ -259,7 +259,7 @@ def validate_value(field: dict[str, Any], value: Any, *, pattern_cap: bool = Tru
     """Check a prepared value against the field's settings (``ValidateValue``).
 
     shortcut: checks that need the database (text primary key uniqueness, relation ids exist,
-    file uploads) run in the record save pipeline (M5), not here.
+    file uploads) run in the record save pipeline (``core/records.py``), not here.
     """
     t = field["type"]
     req = field.get("required", False)
