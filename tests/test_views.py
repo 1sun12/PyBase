@@ -153,6 +153,17 @@ def test_views_can_read_other_auth_fields(client, app, su):
     assert items(client, "v")[0]["verified"] is False
 
 
+@pytest.mark.xfail(strict=True, reason="0025: stored views aren't checked at startup")
+def test_a_stored_view_that_reads_secrets_is_closed_at_startup(client, app, su, monkeypatch):
+    user = app.records("users").create({"email": "a@example.com", "password": "12345678"})
+    with monkeypatch.context() as m:
+        m.setattr(view, "_guard", lambda *_: None)  # saved by a version without the check
+        make_view(client, su, "v", "select id, (tokenKey || '') as k from users")
+    assert user.get("tokenKey") in client.get("/api/collections/v/records").text
+    app.bootstrap()
+    assert user.get("tokenKey") not in client.get("/api/collections/v/records").text
+
+
 def test_validation(client, su, demo):
     base = {"name": "v", "type": "view", "viewQuery": "select id from demo1"}
     for extra, key, code in (({"createRule": ""}, "createRule", "validation_nil"), ({"indexes": ["create index a on v (id)"]}, "indexes", "validation_indexes_not_supported"),
