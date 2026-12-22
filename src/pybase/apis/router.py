@@ -213,6 +213,13 @@ def build_asgi(
 
         return run
 
+    seen: set[tuple[str, str]] = set()
+    for method, path, _ in router.routes:
+        key = (method, re.sub(r"\{\w+", "{", path))  # {id} and {name} match the same requests
+        if key in seen:
+            log.warning("the route %s %s is never called: an earlier one has the same method and path", method, path)
+        seen.add(key)
+
     routes = [Route(path, endpoint(handler, path), methods=[method]) for method, path, handler in router.routes]
 
     async def http_error(request: Request, exc: Exception) -> Response:
