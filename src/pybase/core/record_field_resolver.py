@@ -3,8 +3,8 @@
 It turns names such as
 ``title``, ``author.name``, ``comments_via_post.text``, ``tags:length``,
 ``@request.auth.id`` or ``@collection.posts.title`` into SQL, registering the joins
-it needs. Without ``allow_hidden``, every joined collection's list rule is ANDed in
-and hidden fields are refused.
+it needs. Without ``allow_hidden``, a joined record that its collection's list rule hides
+counts as if it didn't exist, and hidden fields are refused.
 """
 
 from __future__ import annotations
@@ -141,7 +141,6 @@ class RecordFieldResolver:
         self.suffix = alias_suffix
         self.base_alias = base_alias
         self.joins: dict[str, JoinSpec] = {}  # by alias; a dict, because a repeated join must stay ahead of the ones that need it
-        self.list_rule_joins: dict[str, dict[str, Any]] = {}
         self.static: dict[str, Any] = {}
         if info is not None:
             self.static = {
@@ -158,14 +157,25 @@ class RecordFieldResolver:
             return self.base
         return C.find(self.conn, name_or_id)
 
+    def join_spec(self, table: str, alias: str, on: Expr | None = None) -> JoinSpec:
+        """A join that, without ``allow_hidden``, only finds the records that the list rule of ``table`` shows."""
+        c = self.load_collection(table) if not self.allow_hidden and "(" not in table else None
+        if c is None or c["listRule"] == "":
+            return JoinSpec(table, alias, on)
+        if c["listRule"] is None:
+            raise ResolveError(f"{c['name']!r} fields can be accessed only when allowHiddenFields is enabled or by superusers")
+        row = "__lr-" + pseudorandom(8)
+        clone = RecordFieldResolver(self.conn, c, self.info, True, alias_suffix=pseudorandom(8), base_alias=row)
+        try:
+            rule = build_filter(c["listRule"], clone)
+        except Exception as err:
+            raise ResolveError(f"failed to build {c['name']!r} ListRule join subquery filter expression: {err}") from err
+        # the rule of the one row that is joined; a subquery, because the rule may need joins of its own
+        sub = MultiMatchSubquery(alias, table, row, f"({rule.sql})", list(clone.joins.values()), rule.params).build()
+        return JoinSpec(table, alias, and_(on, Expr(f"1 IN ({sub.sql})", sub.params)))
+
     def register_join(self, table: str, alias: str, on: Expr | None) -> None:
-        if not self.allow_hidden:
-            c = self.load_collection(table) if "(" not in table else None
-            if c is not None:
-                if c["listRule"] is None:
-                    raise ResolveError(f"{c['name']!r} fields can be accessed only when allowHiddenFields is enabled or by superusers")
-                self.list_rule_joins[alias] = c
-        self.joins[alias] = JoinSpec(table, alias, on)
+        self.joins[alias] = self.join_spec(table, alias, on)
 
     def resolve(self, name: str) -> ResolverResult:
         if not any(p.match(name) for p in _ALLOWED):
@@ -177,19 +187,6 @@ class RecordFieldResolver:
             q.distinct = True
             for j in self.joins.values():
                 q.join("LEFT JOIN", j.table, j.alias, j.on)
-        for alias, c in self.list_rule_joins.items():
-            if self.allow_hidden or not c.get("listRule"):
-                continue
-            clone = RecordFieldResolver(self.conn, c, self.info, True, alias_suffix=pseudorandom(8), base_alias=alias)
-            try:
-                expr = build_filter("id='' || (\n" + c["listRule"] + "\n)", clone)
-            except Exception as err:
-                raise ResolveError(f"failed to build {c['name']!r} ListRule join subquery filter expression: {err}") from err
-            q.and_where(expr)
-            if clone.joins:
-                q.distinct = True
-                for j in clone.joins.values():
-                    q.join("LEFT JOIN", j.table, j.alias, j.on)
 
 
 class _Runner:
@@ -284,7 +281,7 @@ class _Runner:
         self.r.register_join(columnify(coll["name"]), self.alias, Expr(f"[[{self.alias}.id]]={{:{ph}}}", {ph: auth["id"]}))
         self.mm_alias = "__mm-" + self.alias
         ph2 = "p" + pseudorandom(10)
-        self.mm.joins.append(JoinSpec(columnify(coll["name"]), self.mm_alias, Expr(f"[[{self.mm_alias}.id]]={{:{ph2}}}", {ph2: auth["id"]})))
+        self.mm.joins.append(self.r.join_spec(columnify(coll["name"]), self.mm_alias, Expr(f"[[{self.mm_alias}.id]]={{:{ph2}}}", {ph2: auth["id"]})))
         self.props = self.props[2:]
         return self.active_props()
 
@@ -300,7 +297,7 @@ class _Runner:
         if is_multiple(f):
             self.with_mm = True
         self.mm_alias = "__mm-" + self.alias
-        self.mm.joins.append(JoinSpec(rel["name"], self.mm_alias, _in(f"{self.mm_alias}.id", ids)))
+        self.mm.joins.append(self.r.join_spec(rel["name"], self.mm_alias, _in(f"{self.mm_alias}.id", ids)))
         self.collection = rel
         self.props = self.props[3:]
         return self.active_props()
@@ -364,7 +361,7 @@ class _Runner:
         self.with_mm = True
         self.r.register_join(columnify(coll["name"]), self.alias, None)
         self.mm_alias = "__mm-" + self.alias
-        self.mm.joins.append(JoinSpec(columnify(coll["name"]), self.mm_alias))
+        self.mm.joins.append(self.r.join_spec(columnify(coll["name"]), self.mm_alias))
         self.collection = coll
         self.props = self.props[2:]
         return self.active_props()
@@ -423,13 +420,13 @@ class _Runner:
                     self.r.register_join(back_table, new_alias, Expr(
                         f"[[{self.alias}.id]] IN (SELECT [[__je-{new_alias}.value]] FROM {json_each(f'{new_alias}.{bname}')} {{{{__je-{new_alias}}}}})"
                     ))  # fmt: skip
-                    self.mm.joins.append(JoinSpec(back_table, new_mm, Expr(
+                    self.mm.joins.append(self.r.join_spec(back_table, new_mm, Expr(
                         f"[[{self.mm_alias}.id]] IN (SELECT [[__je-{new_mm}.value]] FROM {json_each(f'{new_mm}.{bname}')} {{{{__je-{new_mm}}}}})"
                     )))  # fmt: skip
                     self.with_mm = True
                 else:
                     self.r.register_join(back_table, new_alias, Expr(f"[[{new_alias}.{bname}]] = [[{self.alias}.id]]"))
-                    self.mm.joins.append(JoinSpec(back_table, new_mm, Expr(f"[[{new_mm}.{bname}]] = [[{self.mm_alias}.id]]")))
+                    self.mm.joins.append(self.r.join_spec(back_table, new_mm, Expr(f"[[{new_mm}.{bname}]] = [[{self.mm_alias}.id]]")))
                     if not self.with_mm:
                         self.with_mm = find_single_column_unique_index(back["indexes"], bf["name"]) is None
                 self.collection, self.alias, self.mm_alias = back, new_alias, new_mm
@@ -451,11 +448,11 @@ class _Runner:
                 self.r.register_join(rel_table, new_alias, Expr(f"[[{new_alias}.id]] = [[__je-{new_alias}.value]]"))
                 je_mm = f"{self.mm_alias}-{name}-je"
                 self.mm.joins.append(JoinSpec(json_each(f"{self.mm_alias}.{name}"), je_mm))
-                self.mm.joins.append(JoinSpec(rel_table, new_mm, Expr(f"[[{new_mm}.id]] = [[{je_mm}.value]]")))
+                self.mm.joins.append(self.r.join_spec(rel_table, new_mm, Expr(f"[[{new_mm}.id]] = [[{je_mm}.value]]")))
                 self.with_mm = True
             else:
                 self.r.register_join(rel_table, new_alias, Expr(f"[[{new_alias}.id]] = [[{self.alias}.{name}]]"))
-                self.mm.joins.append(JoinSpec(rel_table, new_mm, Expr(f"[[{new_mm}.id]] = [[{self.mm_alias}.{name}]]")))
+                self.mm.joins.append(self.r.join_spec(rel_table, new_mm, Expr(f"[[{new_mm}.id]] = [[{self.mm_alias}.{name}]]")))
             self.collection, self.alias, self.mm_alias = rel, new_alias, new_mm
         raise ResolveError(f"failed to resolve field {self.name!r}")
 

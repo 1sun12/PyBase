@@ -1,0 +1,248 @@
+"""Attacks that try to keep PyBase from answering others."""
+
+import http.client
+import json
+import os
+import socket
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+RECORDS = "/api/collections/public/records"
+OWNED = "/api/collections/owned/records"
+
+
+def visit(port, path="/api/health"):
+    """How long another visitor waits for an answer of the `server` process."""
+    start = time.monotonic()
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    conn.request("GET", path)
+    assert conn.getresponse().status == 200
+    conn.close()
+    return time.monotonic() - start
+
+
+@pytest.fixture
+def ask(client, app, su):
+    """``ask(ip, method, path, **options)``: a request from that address, as ``(status, seconds)``."""
+    app.save_settings({"trustedProxy": {"headers": ["X-Real-IP"]}})
+
+    def send(ip, method, path, **options):
+        start = time.monotonic()
+        r = client.request(method, path, headers={"X-Real-IP": ip}, **options)
+        return r.status_code, time.monotonic() - start
+
+    return send
+
+
+@pytest.fixture
+def endless(client, su):
+    """A view whose rows never end, for queries that take forever on any machine. `slow` has a create rule that reads all of it."""
+    query = "with recursive t(id) as (select 1 union all select id + 1 from t) select id from t"
+    r = client.post("/api/collections", headers=su, json={"name": "endless", "type": "view", "viewQuery": query, "listRule": ""})
+    assert r.status_code == 200, r.text
+    r = client.post("/api/collections", headers=su, json={
+        "name": "slow", "createRule": "@collection.endless.id ?= @request.body.title", "fields": [{"type": "text", "name": "title"}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+
+
+def ends_within(app, seconds, call):
+    """Whether ``call`` ends in time. If not, its queries are interrupted, so that the test ends."""
+    thread = threading.Thread(target=call)
+    thread.start()
+    thread.join(seconds)
+    late = thread.is_alive()
+    while thread.is_alive():
+        for _, conn in list(app.db._readers):
+            conn.interrupt()
+        thread.join(0.002)
+    return not late
+
+
+# --- slow connections --------------------------------------------------------------------------
+
+
+HEAD = b"POST /api/collections/public/records HTTP/1.1\r\nHost: x\r\n"
+UNFINISHED = {
+    "nothing": b"",
+    "headers": b"GET /api/health HTTP/1.1\r\nHost: x\r\nX-A: ",
+    "a json body": HEAD + b"Content-Type: application/json\r\nContent-Length: 1000\r\n\r\n{",
+    "a form": HEAD + b"Content-Type: multipart/form-data; boundary=b\r\nContent-Length: 1000\r\n\r\n--b\r\n",
+    "chunks": HEAD + b"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n{",
+}
+
+
+def test_requests_that_never_finish_hold_no_worker(server):
+    port = server[1]
+    connections = []
+    try:
+        for i in range(150):  # there are 40 workers
+            connections.append(socket.create_connection(("127.0.0.1", port), 10))
+            connections[-1].sendall(list(UNFINISHED.values())[i % len(UNFINISHED)])
+        for _ in range(3):  # and some send a byte now and then
+            for c in connections:
+                c.sendall(b"a")
+            assert visit(port) < 2
+        assert visit(port, RECORDS) < 2
+    finally:
+        for c in connections:
+            c.close()
+
+
+def test_the_server_recovers_when_its_connections_ran_out(server):
+    resource = pytest.importorskip("resource")
+    if not hasattr(resource, "prlimit"):
+        pytest.skip("needs Linux")
+    process, port = server
+    visit(port)
+    limit = len(os.listdir(f"/proc/{process.pid}/fd")) + 20
+    resource.prlimit(process.pid, resource.RLIMIT_NOFILE, (limit, resource.prlimit(process.pid, resource.RLIMIT_NOFILE)[1]))
+    connections = [socket.create_connection(("127.0.0.1", port), 10) for _ in range(60)]
+    time.sleep(0.5)
+    for c in connections:
+        c.close()
+    assert visit(port) < 10
+    assert process.poll() is None
+
+
+# --- slow queries ------------------------------------------------------------------------------
+
+
+def test_a_slow_list_ends(app, ask, endless, monkeypatch):
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
+    for path in ("/api/collections/endless/records", "/api/collections/endless/records?filter=id=0", "/api/collections/endless/records?sort=-id"):
+        assert ends_within(app, 5, lambda path=path: ask("10.0.0.1", "GET", path)), path
+
+
+@pytest.mark.xfail(strict=True, reason="#142")
+def test_a_slow_create_rule_ends(app, ask, endless, monkeypatch):
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
+    assert ends_within(app, 5, lambda: ask("10.0.0.1", "POST", "/api/collections/slow/records", json={"title": "no"}))
+
+
+@pytest.mark.xfail(strict=True, reason="#143")
+def test_back_relations_in_expand_end(app, client, su, ask, targets, monkeypatch):
+    """Each of 500 records looks through 20,000 others, again for each path."""
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
+    assert client.patch("/api/collections/owned", headers=su, json={"listRule": "", "viewRule": ""}).status_code == 200
+    with app.db.write() as tx:
+        tx.executemany("INSERT INTO `public` (`id`, `title`) VALUES (?, '')", [(f"p{i:014}",) for i in range(20_000)])
+        tx.executemany("INSERT INTO `owned` (`id`, `title`) VALUES (?, '')", [(f"o{i:014}",) for i in range(500)])
+    paths = ",".join(f"public_via_next.x{i}" for i in range(80))
+    assert ends_within(app, 5, lambda: ask("10.0.0.1", "GET", f"{OWNED}?perPage=500&expand={paths}"))
+
+
+@pytest.mark.xfail(strict=True, reason="#144")
+def test_slow_requests_from_a_few_addresses_leave_room_for_others(ask, endless, monkeypatch):
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 3)
+    with ThreadPoolExecutor(40) as pool:
+        for i in range(40):
+            pool.submit(ask, f"10.0.0.{i % 4}", "GET", "/api/collections/endless/records")
+        time.sleep(0.5)
+        status, seconds = ask("10.0.1.1", "GET", "/api/health")
+    assert status == 200 and seconds < 1
+
+
+# --- expensive work ----------------------------------------------------------------------------
+
+
+def test_many_logins_at_once_leave_room_for_others(ask):
+    login = {"identity": "nobody@example.com", "password": "x" * 20}
+    with ThreadPoolExecutor(60) as pool:
+        logins = [pool.submit(ask, f"10.0.0.{i}", "POST", "/api/collections/users/auth-with-password", json=login) for i in range(60)]
+        time.sleep(0.05)
+        status, seconds = ask("10.0.1.1", "GET", "/api/health")
+        assert {f.result()[0] for f in logins} == {400}
+    assert status == 200 and seconds < 5
+
+
+def test_long_values_are_checked_quickly(client, su, ask):
+    r = client.post("/api/collections", headers=su, json={
+        "name": "checked", "createRule": "@request.body.tags:each != 'admin' && @request.body.tags:length > 0", "listRule": "", "fields": [
+            {"type": "select", "name": "tags", "maxSelect": 2, "values": ["a", "admin"]},
+            {"type": "text", "name": "code", "pattern": "^(a|b|ab)*c$"},
+        ]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    url = "/api/collections/checked/records"
+    for body in ({"tags": ["a"] * 50_000 + ["admin"]}, {"tags": ["a"] * 50_000}, {"tags": ["a"], "code": "ab" * 2500}):
+        status, seconds = ask("10.0.0.1", "POST", url, json=body)
+        assert status in (200, 400) and seconds < 3, str(body)[:40]
+    pattern = "%a" * 5000 + "%b"
+    for flt in (f"tags ~ '{pattern}'", " || ".join(["tags:each = 'a'"] * 200), "(" * 5000 + "tags = 'a'" + ")" * 5000):
+        status, seconds = ask("10.0.0.1", "GET", url, params={"filter": flt})
+        assert status in (200, 400) and seconds < 3, flt[:20]
+
+
+# --- writes ------------------------------------------------------------------------------------
+
+
+def test_batches_of_strangers_do_not_block_other_writes(app, ask, targets, endless):
+    app.save_settings({"batch": {"enabled": True, "timeout": 1}})
+    body = {"requests": [{"method": "POST", "url": "/api/collections/slow/records", "body": {"title": "no"}}]}
+    with ThreadPoolExecutor(20) as pool:
+        batches = [pool.submit(ask, f"10.0.0.{i}", "POST", "/api/batch", json=body) for i in range(8)]
+        time.sleep(0.3)
+        writes = [pool.submit(ask, "10.0.1.1", "POST", RECORDS, json={"title": "a"}) for _ in range(5)]
+        assert {f.result()[0] for f in writes} == {200}
+        assert {f.result()[0] for f in batches} == {400}
+    assert max(f.result()[1] for f in writes) < 4
+
+
+def test_a_large_cascade_does_not_block_readers(app, client, su, ask, targets):
+    fields = client.get("/api/collections/public", headers=su).json()["fields"]
+    fields = [f | {"cascadeDelete": True} if f["name"] == "next" else f for f in fields]
+    assert client.patch("/api/collections/public", headers=su, json={"fields": fields}).status_code == 200
+    top = targets["owned"].id
+    with app.db.write() as tx:
+        tx.executemany("INSERT INTO `public` (`id`, `title`, `next`) VALUES (?, '', ?)", [(f"p{i:014}", top) for i in range(3000)])
+    delete = threading.Thread(target=client.delete, args=(f"{OWNED}/{top}",), kwargs={"headers": su})
+    delete.start()
+    time.sleep(0.1)
+    for path in ("/api/health", RECORDS):
+        status, seconds = ask("10.0.0.1", "GET", path)
+        assert status == 200 and seconds < 2, path
+    delete.join()
+    assert app.records("public").all() == []
+
+
+# --- memory ------------------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(not Path("/proc/self/statm").exists(), reason="reads the memory use from /proc")
+@pytest.mark.xfail(strict=True, reason="#145")
+def test_large_bodies_at_the_same_time_take_little_memory(server):
+    process, port = server
+    used = lambda: int(Path(f"/proc/{process.pid}/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")  # noqa: E731
+    visit(port)
+    before, connections = used(), []
+    try:
+        for _ in range(6):  # one byte is missing, so that they all wait
+            c = socket.create_connection(("127.0.0.1", port), 10)
+            connections.append(c)
+            c.sendall(HEAD + b"Content-Type: application/json\r\nContent-Length: 20000001\r\n\r\n" + b"a" * 20_000_000)
+        time.sleep(0.5)
+        assert visit(port) < 2
+        assert used() - before < 60_000_000
+    finally:
+        for c in connections:
+            c.close()
+
+
+def test_the_limits_forget_old_visitors(app, ask, monkeypatch):
+    now = [time.monotonic()]
+    monkeypatch.setattr("pybase.tools.limiter.time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr("pybase.core.record.bcrypt.checkpw", lambda *_: False)
+    app.save_settings({"rateLimits": {"enabled": True, "rules": [{"label": "/api/", "duration": 10, "maxRequests": 300}]}})
+    for i in range(200):
+        login = {"identity": f"nobody{i}@example.com", "password": "x"}
+        assert ask(f"10.0.0.{i}", "POST", "/api/collections/users/auth-with-password", json=login)[0] == 400
+        assert ask(f"10.0.0.{i}", "POST", "/api/collections/users/request-otp", json={"email": login["identity"]})[0] in (200, 403)
+    size = lambda: len(json.dumps([str(k) for k in app.limiter._windows]))  # noqa: E731
+    assert size() > 10_000
+    now[0] += 3700
+    ask("10.0.1.1", "GET", "/api/health")
+    assert size() < 1000

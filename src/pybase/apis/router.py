@@ -27,6 +27,7 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pybase.apis.errors import ApiError, bad_request, to_api_error
+from pybase.core.records import RecordError
 from pybase.tools.filesystem import File
 from pybase.tools.types import json_loads
 from pybase.tools.validation import ValidationErrors
@@ -212,7 +213,7 @@ def build_asgi(
             except Exception as exc:  # noqa: BLE001 - every error becomes an API-shaped response
                 # in an app's own route, only these are answers; anything else is a bug. A missing
                 # record is a plain LookupError, while KeyError and IndexError are subclasses.
-                if in_custom and not isinstance(exc, (ApiError, ValidationErrors)) and type(exc) is not LookupError:
+                if in_custom and not isinstance(exc, (ApiError, ValidationErrors, RecordError)) and type(exc) is not LookupError:
                     log.error("error in the route %s", route, exc_info=exc)
                     return json_response(500, ApiError(500).to_json())
                 return error_response(exc)
@@ -221,6 +222,13 @@ def build_asgi(
                     await e.form.close()
 
         return run
+
+    seen: set[tuple[str, str]] = set()
+    for method, path, _ in router.routes:
+        key = (method, re.sub(r"\{\w+", "{", path))  # {id} and {name} match the same requests
+        if key in seen:
+            log.warning("the route %s %s is never called: an earlier one has the same method and path", method, path)
+        seen.add(key)
 
     routes = [
         Route(path, endpoint(handler, path, i >= router.builtin), methods=[method])

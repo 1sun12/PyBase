@@ -83,10 +83,42 @@ def test_an_error_in_a_custom_route_is_a_500_and_logged(app, caplog):
     assert [r for r in caplog.records if r.levelname == "ERROR" and r.exc_info]
 
 
+def test_a_refused_delete_in_a_custom_route_is_a_400(app):
+    from starlette.testclient import TestClient
+
+    from pybase.apis import new_asgi, new_router
+    from pybase.core import collection as C
+
+    with app.db.write() as tx:
+        posts = C.new_collection("base", "posts")
+        C.save(tx, posts, auto_id=True)
+        comments = C.new_collection("base", "comments")
+        C.bind(comments, {"fields": [{"type": "relation", "name": "post", "collectionId": posts["id"], "maxSelect": 1, "required": True}]})
+        C.save(tx, comments, auto_id=True)
+    post = app.records("posts").create({})
+    app.records("comments").create({"post": post.id})
+    router = new_router()
+    router.delete("/post")(lambda e: app.records("posts").delete(post.id))
+    with TestClient(new_asgi(app, router)) as c:
+        assert c.delete("/post").status_code == 400
+
+
 def test_body_limit(client, su):
     r = client.post("/api/collections", headers=su | {"Content-Length": str(33 << 20)}, content=b"{}")
     assert r.status_code == 413
     assert r.json() == {"data": {}, "message": "Request entity too large.", "status": 413}
+
+
+def test_a_route_that_is_never_called_gives_a_warning(app, caplog):
+    from starlette.testclient import TestClient
+
+    from pybase.apis import new_asgi, new_router
+
+    router = new_router()
+    router.get("/api/health")(lambda e: e.json(200, {"mine": True}))
+    with TestClient(new_asgi(app, router)) as c:
+        assert c.get("/api/health").status_code == 200
+    assert [r for r in caplog.records if r.levelname == "WARNING" and "/api/health" in r.getMessage()]
 
 
 @pytest.mark.parametrize(
