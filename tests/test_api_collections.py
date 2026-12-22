@@ -42,6 +42,19 @@ def test_body_limit(client, su):
     assert r.json() == {"data": {}, "message": "Request entity too large.", "status": 413}
 
 
+@pytest.mark.xfail(strict=True, reason="0014: nothing warns about the route")
+def test_a_route_that_is_never_called_gives_a_warning(app, caplog):
+    from starlette.testclient import TestClient
+
+    from pybase.apis import new_asgi, new_router
+
+    router = new_router()
+    router.get("/api/health")(lambda e: e.json(200, {"mine": True}))
+    with TestClient(new_asgi(app, router)) as c:
+        assert c.get("/api/health").status_code == 200
+    assert [r for r in caplog.records if r.levelname == "WARNING" and "/api/health" in r.getMessage()]
+
+
 @pytest.mark.parametrize(
     "method, path",
     [
