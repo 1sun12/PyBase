@@ -226,10 +226,22 @@ def test_indexes_cannot_hold_other_sql(client, app, su):
             assert refused(client, su, name="notes", type="base", fields=[{"type": "text", "name": "title"}], indexes=[index]), index
 
 
-@pytest.mark.xfail(strict=True, reason="#120")
 def test_an_index_name_cannot_hold_sql(client, app, su):
-    index = "CREATE UNIQUE INDEX i`/**/on/**/`_superusers`(`verified`)--`x ON notes (title)"
-    assert refused(client, su, name="notes", type="base", fields=[{"type": "text", "name": "title"}], indexes=[index])
+    fields = [{"type": "text", "name": "title"}]
+    save(client, su, "existing", fields=fields)
+    with nothing_changes(app):
+        for name in ("i`/**/on/**/`_superusers`(`verified`)--`x", "main`.`i`/**/on/**/`_superusers`(`verified`)--`", "`main`.`i`` `", "i``x"):
+            index = f"CREATE UNIQUE INDEX {name} ON notes (title)"
+            assert refused(client, su, name="notes", type="base", fields=fields, indexes=[index]), name
+            assert client.patch(f"{URL}/existing", headers=su, json={"indexes": [index]}).status_code == 400, name
+
+
+def test_an_index_with_a_bad_name_can_be_removed(client, app, su):
+    """One that was saved before such names were refused."""
+    col = save(client, su, "notes", fields=[{"type": "text", "name": "title"}])
+    with app.db.write() as conn:
+        conn.execute("UPDATE _collections SET indexes = ? WHERE id = ?", (json.dumps(["CREATE INDEX i`x`y ON notes (title)"]), col["id"]))
+    assert client.patch(f"{URL}/notes", headers=su, json={"indexes": []}).status_code == 200
 
 
 def test_an_index_stays_on_its_own_collection(client, app, su, targets):
