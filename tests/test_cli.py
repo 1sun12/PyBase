@@ -75,7 +75,7 @@ def test_serve_loads_hooks_file(tmp_path, monkeypatch, capsys):
     assert sys.modules["main"].calls == ["bootstrap", "serve"]
     assert (data / "data.db").exists()  # --dir overrides the hooks file's default
     out = capsys.readouterr().out
-    assert "Server started at http://127.0.0.1:9999" in out
+    assert "Server started at http://127.0.0.1:9999" in out and "http://127.0.0.1:9999/_/" in out
     assert "pybase superuser upsert EMAIL PASS" in out  # no superuser yet
 
 

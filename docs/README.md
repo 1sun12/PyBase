@@ -81,4 +81,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-Logs, backups through the API, scheduled jobs, S3 storage and a dashboard. Their routes return 404. For backups, see [Running PyBase](Running.md#backups).
+Logs, backups through the API, scheduled jobs and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and a list of your collections so far. For backups, see [Running PyBase](Running.md#backups).
