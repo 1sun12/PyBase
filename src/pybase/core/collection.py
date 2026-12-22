@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import re
 import sqlite3
 from collections.abc import Collection
@@ -44,6 +45,7 @@ _RECORD_ID_PATTERN = "^[a-z0-9]+$"
 _RULES = ("listRule", "viewRule", "createRule", "updateRule", "deleteRule")
 _WEB_URL = re.compile(r"https?://[^\s/?#]+\S*")
 _NAME_CHARS = re.compile(r"^\w+\Z", re.ASCII)
+log = logging.getLogger("pybase")
 
 # --- defaults -------------------------------------------------------------------------------
 
@@ -876,9 +878,12 @@ def import_all(
         raise ImportFailed("the same collection is listed twice")
 
     stored = find_all(conn)
+    # views that don't work before the import and aren't part of it mustn't block it
+    broken = {c["id"] for c in stored if c["type"] == "view" and c["id"] not in ids and _view_error(conn, c)}
     # SQLite refuses to change a table while a view is broken, so the views come back at the end
-    for row in conn.execute("SELECT `name` FROM `sqlite_master` WHERE `type` = 'view'").fetchall():
-        conn.execute(f"DROP VIEW `{row[0]}`")
+    sql_views = dict(conn.execute("SELECT `name`, `sql` FROM `sqlite_master` WHERE `type` = 'view'").fetchall())
+    for name in sql_views:
+        conn.execute(f"DROP VIEW `{name}`")
     deleted = [c for c in stored if delete_missing and c["id"] not in ids and not c["system"]]
     for col in deleted:
         delete(conn, col, check=False)
@@ -902,7 +907,21 @@ def import_all(
                 waiting.append((col, original))
                 errors.append(f"failed to save collection {col['name']!r}: {err}")
         if len(waiting) == len(views):
-            raise ImportFailed(errors[0])
+            for (col, _), error in zip(waiting, errors, strict=True):
+                if col["id"] not in broken:
+                    raise ImportFailed(error)
+            # one that still runs stays as it was: superusers may be reading it
+            skipped = [col["name"] for col, _ in waiting if col["name"] in sql_views]
+            for name in skipped:
+                conn.execute(sql_views[name])
+            for name in skipped:  # after all are back, as they can use each other
+                try:
+                    conn.execute(f"SELECT * FROM `{name}` LIMIT 0")
+                except sqlite3.Error:
+                    conn.execute(f"DROP VIEW `{name}`")  # it would block table changes
+            for error in errors:
+                log.warning("skipped a broken view, fix its viewQuery and save it again: %s", error)
+            break
         views = waiting
 
     for col, original in merged:  # last, so that collections can refer to each other
