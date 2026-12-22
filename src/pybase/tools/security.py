@@ -25,8 +25,11 @@ def new_jwt(payload: dict[str, Any], key: str, seconds: int) -> str:
 
 
 def parse_jwt(token: str, key: str) -> dict[str, Any]:
-    """Verify signature and expiry (HS256 only). Raises ``jwt.InvalidTokenError``."""
-    return jwt.decode(token, key, algorithms=["HS256"])
+    """Verify signature and expiry (HS256 only). Raises ``jwt.InvalidTokenError``, also without a numeric ``exp``."""
+    claims = jwt.decode(token, key, algorithms=["HS256"], options={"require": ["exp"]})
+    if not isinstance(claims["exp"], (int, float)):  # the library also accepts a number as text
+        raise jwt.InvalidTokenError("exp must be a number")
+    return claims
 
 
 def parse_unverified_jwt(token: str) -> dict[str, Any]:
