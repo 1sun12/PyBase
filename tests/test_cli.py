@@ -2,6 +2,8 @@
 
 import secrets
 
+import pytest
+
 from pybase.cli import main
 from pybase.core.app import App
 
@@ -77,6 +79,14 @@ def test_serve_loads_hooks_file(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Server started at http://127.0.0.1:9999" in out
     assert "pybase superuser upsert EMAIL PASS" in out  # no superuser yet
+
+
+@pytest.mark.xfail(strict=True, reason="0015: the superuser command doesn't load main.py")
+def test_superuser_uses_the_data_folder_of_the_app_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.py").write_text('from pybase import PyBase\n\napp = PyBase("my_data")\n')
+    assert main(["superuser", "upsert", f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)]) == 0
+    assert (tmp_path / "my_data" / "data.db").exists() and not (tmp_path / "pb_data").exists()
 
 
 def test_serve_without_hooks_file(tmp_path, monkeypatch, capsys):
