@@ -18,6 +18,9 @@ from pybase.tools.security import random_string
 __all__ = ["Broker", "Client", "frame"]
 
 
+MAX_WAITING = 4_000_000  # characters of events a client may leave unread before its stream ends
+
+
 def frame(client_id: str, name: str, data: str) -> str:
     """One SSE message. The ``id`` line always carries the client id (the SDK reads it as lastEventId)."""
     return f"id:{client_id}\nevent:{name}\ndata:{data}\n\n"
@@ -47,6 +50,8 @@ class Client:
         self.auth: Any = None  # the Record bound by the last subscription request
         self.subscriptions: dict[str, dict[str, dict[str, str]]] = {}
         self.queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()  # None ends the stream
+        self.waiting = 0  # the size of what is in the queue
+        self.broker: Broker | None = None  # while it's registered
         self.loop: asyncio.AbstractEventLoop | None = None
         self.pending_oauth2: dict[str, dict[str, str]] = {}  # a login finished from another address, until confirmed
 
@@ -62,7 +67,28 @@ class Client:
 
     def send(self, name: str, data: str) -> None:
         if self.loop is not None and not self.loop.is_closed():
-            self.loop.call_soon_threadsafe(self.queue.put_nowait, (name, data))
+            self.loop.call_soon_threadsafe(self._put, name, data)
+
+    def _put(self, name: str, data: str) -> None:
+        """Runs in the event loop, like everything that uses the queue."""
+        if self.broker is None:
+            return
+        size = len(name) + len(data)
+        if self.waiting and self.waiting + size > MAX_WAITING:  # one large event alone is fine
+            # end the stream instead of leaving out events: the client reconnects and knows that it missed some
+            self.broker.unregister(self.id)
+            self.queue = asyncio.Queue()
+            self.queue.put_nowait(None)
+            return
+        self.waiting += size
+        self.queue.put_nowait((name, data))
+
+    async def next(self) -> tuple[str, str] | None:
+        """The next event, or None when the stream should end."""
+        message = await self.queue.get()
+        if message is not None:
+            self.waiting -= len(message[0]) + len(message[1])
+        return message
 
     def close(self) -> None:
         if self.loop is not None and not self.loop.is_closed():
@@ -79,6 +105,7 @@ class Broker:
     def register(self, client: Client) -> None:
         with self._lock:
             self._clients[client.id] = client
+            client.broker = self
             closed = self._closed
         if closed:  # it connected while the server was stopping
             client.close()
@@ -94,7 +121,9 @@ class Broker:
 
     def unregister(self, client_id: str) -> None:
         with self._lock:
-            self._clients.pop(client_id, None)
+            client = self._clients.pop(client_id, None)
+        if client is not None:
+            client.broker = None
 
     def client(self, client_id: str) -> Client | None:
         return self._clients.get(client_id)
