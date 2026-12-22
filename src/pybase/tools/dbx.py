@@ -127,7 +127,7 @@ class SelectQuery:
 
     table: str
     select: list[str] = field(default_factory=lambda: ["*"])
-    joins: list[Join] = field(default_factory=list)
+    joins: dict[str, Join] = field(default_factory=dict)
     where: Expr | None = None
     order_by: list[str] = field(default_factory=list)
     distinct: bool = False
@@ -139,17 +139,15 @@ class SelectQuery:
         return self
 
     def join(self, kind: str, table: str, alias: str = "", on: Expr | None = None) -> SelectQuery:
-        """Add a join, replacing an earlier one with the same alias (or table, without an alias)."""
-        key = alias or table
-        self.joins = [j for j in self.joins if (j.alias or j.table) != key]
-        self.joins.append(Join(kind, table, alias, on))
+        """Add a join, replacing in place an earlier one with the same alias (or table, without an alias)."""
+        self.joins[alias or table] = Join(kind, table, alias, on)
         return self
 
     def build(self, select: list[str] | None = None, *, paginate: bool = True, order: bool = True) -> tuple[str, dict[str, Any]]:
         params: dict[str, Any] = {}
         sql = "SELECT " + ("DISTINCT " if self.distinct and select is None else "") + ", ".join(select or self.select)
         sql += " FROM " + quote_table(self.table)
-        for j in self.joins:
+        for j in self.joins.values():
             sql += f" {j.kind} {quote_table(j.table)}" + (f" {quote_table(j.alias)}" if j.alias else "")
             if j.on is not None:
                 sql += f" ON {j.on.sql}"
