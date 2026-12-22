@@ -8,12 +8,14 @@ That keeps ``pb_data`` interchangeable with other compatible servers in both dir
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
+from typing import Any
 
 from pybase.core import migrations
 from pybase.core.collection import add_field, add_index, new_collection, save
 from pybase.core.db import DB
-from pybase.core.fields import is_multiple, new_field
+from pybase.core.fields import DEFAULTS, fits, is_multiple, new_field, to_bool, to_datetime, to_float, to_string, to_unique_strings
 
 __all__ = ["SYSTEM", "run_system"]
 
@@ -138,8 +140,39 @@ def _compact_lists(tx: sqlite3.Connection) -> None:
                 )
 
 
+def _typed(field: dict[str, Any], key: str) -> Any:
+    """A stored setting in its right type, so that the field keeps working the way it did."""
+    value, default = field[key], DEFAULTS[field["type"]][key]
+    if key == "cascadeDelete":
+        return to_bool(value)  # "false" deleted records so far
+    if isinstance(default, bool):
+        return bool(value)  # "false" counted as true, and a hidden field must stay hidden
+    if isinstance(default, int):
+        return math.ceil(to_float(value))  # up, because maxSelect 1.5 made a list
+    if isinstance(default, list):
+        return to_unique_strings(value)
+    if default is None:
+        number = to_float(value)
+        return number if value != "" and math.isfinite(number) else None
+    return to_datetime(value) if field["type"] == "date" else to_string(value)
+
+
+def _typed_settings(tx: sqlite3.Connection) -> None:
+    """Correct the field settings that PyBase up to 0.2.7 stored with a wrong type."""
+    for id, raw in tx.execute("SELECT id, fields FROM `_collections`").fetchall():
+        fields = json.loads(raw)
+        for f in fields:
+            f |= {k: _typed(f, k) for k, default in DEFAULTS.get(f["type"], {}).items() if k in f and not fits(default, f[k])}
+        fixed = json.dumps(fields, separators=(",", ":"))
+        if fixed != json.dumps(json.loads(raw), separators=(",", ":")):
+            tx.execute("UPDATE `_collections` SET fields = ? WHERE id = ?", (fixed, id))
+
+
 # PyBase's own data changes. Not in SYSTEM, whose names decide if a database is up to date.
-DATA: list[migrations.Migration] = [("pybase_0001_compact_lists.py", _compact_lists)]
+DATA: list[migrations.Migration] = [
+    ("pybase_0001_compact_lists.py", _compact_lists),
+    ("pybase_0002_typed_settings.py", _typed_settings),
+]
 
 
 def run_system(db: DB) -> list[str]:
