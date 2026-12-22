@@ -1,7 +1,11 @@
 """HTTP tests for the app skeleton and the collections API, checked against the expected responses."""
 
 import secrets
+from types import NoneType
+
 import pytest
+
+from pybase.core.fields import DEFAULTS
 
 
 def test_health(client):
@@ -171,6 +175,40 @@ def test_superusers_cannot_be_locked_out(client, su, body, key):
 def test_superusers_keep_password_login(client, su):
     r = client.patch("/api/collections/_superusers", headers=su, json={"passwordAuth": {"enabled": False}, "oauth2": {"enabled": True}})
     assert (r.status_code, r.json()["passwordAuth"]["enabled"], r.json()["oauth2"]["enabled"]) == (200, True, False)
+
+
+def test_field_settings_are_type_checked(client, su):
+    client.post("/api/collections", headers=su, json={"name": "stored"})
+    for type, settings in DEFAULTS.items():
+        for key, default in settings.items():
+            wrong = {bool: ["false", 1], int: ["1", 1.5, True], str: [1], list: ["a", [1]], NoneType: ["1", True]}[default.__class__]
+            for value in wrong:
+                fields = {"fields": [{"name": "f", "type": type, key: value}]}
+                for r in (
+                    client.post("/api/collections", headers=su, json={"name": "new"} | fields),
+                    client.patch("/api/collections/stored", headers=su, json=fields),
+                    client.put("/api/collections/import", headers=su, json={"collections": [{"name": "new"} | fields]}),
+                ):
+                    # refused for its type, not by a later check
+                    text = r.json()["message"] + str(r.json()["data"])
+                    assert r.status_code == 400 and ("invalid formatting" in text or "Invalid type for" in text), (type, key, value, text)
+    nulls = {"name": "f", "type": "number", **dict.fromkeys(DEFAULTS["number"])}
+    r = client.post("/api/collections", headers=su, json={"name": "nulls", "fields": [nulls]})
+    assert r.status_code == 200 and r.json()["fields"][1].items() >= DEFAULTS["number"].items()
+
+
+def test_children_are_kept_without_cascade_delete(client, su):
+    parents = client.post("/api/collections", headers=su, json={"name": "parents"}).json()
+
+    def children(cascade):
+        field = {"type": "relation", "name": "parent", "collectionId": parents["id"], "maxSelect": 1, "cascadeDelete": cascade}
+        return client.post("/api/collections", headers=su, json={"name": "children", "fields": [field]}).status_code
+
+    assert [children("false"), children(False)] == [400, 200]
+    parent = client.post("/api/collections/parents/records", headers=su, json={}).json()["id"]
+    child = client.post("/api/collections/children/records", headers=su, json={"parent": parent}).json()["id"]
+    assert client.delete(f"/api/collections/parents/records/{parent}", headers=su).status_code == 204
+    assert client.get(f"/api/collections/children/records/{child}", headers=su).json()["parent"] == ""
 
 
 @pytest.mark.parametrize("body", [
