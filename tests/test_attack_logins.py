@@ -76,6 +76,22 @@ def test_both_cost_the_same_number_of_password_hashes(client, su, outbox, accoun
     assert counts[0] == counts[1] > 0
 
 
+@pytest.mark.xfail(strict=True, reason="#132: past the mail limit a real account costs no password hash")
+def test_both_cost_the_same_past_the_mail_limit(client, su, outbox, account, monkeypatch):
+    setup(client, su, otp={"enabled": True})
+    calls = []
+    real = bcrypt.hashpw
+    monkeypatch.setattr(bcrypt, "hashpw", lambda *a: calls.append(1) or real(*a))
+    counts = []
+    for address in (account[0].get("email"), email()):
+        counts.append([])
+        for _ in range(8):
+            calls.clear()
+            post(client, "request-otp", {"email": address})
+            counts[-1].append(len(calls))
+    assert counts[0] == counts[1]
+
+
 def test_the_password_alone_never_gives_a_token(client, mfa, account):
     rec, password = account
     by_password = {"identity": rec.get("email"), "password": password}
@@ -105,6 +121,8 @@ def test_a_session_of_another_collection_is_refused(client, app, su, mfa, outbox
 
 def test_a_code_is_for_one_account_and_one_use(client, app, su, outbox, account):
     setup(client, su, otp={"enabled": True})
+    account[0].set("verified", True)  # else the first login changes the password, which cancels the code anyway
+    app.save(account[0])
     mine = ask_code(client, outbox, account[0].get("email"))
     victim = app.records("users").create({"email": email(), "password": secrets.token_hex(8)})
     theirs = ask_code(client, outbox, victim.get("email"))
@@ -146,8 +164,11 @@ def test_the_auth_rule_applies_to_every_way_in(client, su, outbox, account, prov
     assert post(client, "auth-with-password", {"identity": rec.get("email"), "password": password}).status_code == 403
     assert post(client, "auth-with-otp", ask_code(client, outbox, rec.get("email"))).status_code == 403
     assert sign_in(client).status_code == 403
-    assert post(client, f"impersonate/{rec.id}", {}, headers=su).status_code == 200  # on purpose: superusers pass every rule
+    theirs = post(client, f"impersonate/{rec.id}", {}, headers=su)
+    assert theirs.status_code == 200  # on purpose: superusers pass every rule
     assert post(client, "auth-refresh", {}, headers={"Authorization": token}).status_code != 200  # the rule changes the token secret
+    # a token that is valid under the new rule
+    assert post(client, "auth-refresh", {}, headers={"Authorization": theirs.json()["token"]}).status_code == 403
 
 
 @pytest.mark.parametrize("spelling", ["upper", "identity-field", "collection-id", "collection-case"])
@@ -165,9 +186,20 @@ def test_another_spelling_does_not_reset_the_failed_login_limit(client, app, acc
 
 def test_logins_are_not_part_of_a_batch(client, app, account):
     app.save_settings({"batch": {"enabled": True, "maxRequests": 10}})
-    action, body = wrong_password(account[0].get("email"))
-    r = client.post("/api/batch", json={"requests": [{"method": "POST", "url": f"{URL}/{action}", "body": body}]})
-    assert r.status_code == 400
+    rec, password = account
+    body = {"identity": rec.get("email"), "password": password}
+    r = client.post("/api/batch", json={"requests": [{"method": "POST", "url": f"{URL}/auth-with-password", "body": body}]})
+    assert r.status_code == 400 and "token" not in r.text
+
+
+def test_renaming_the_collection_does_not_reset_the_failed_login_limit(client, su, account):
+    address = account[0].get("email")
+    for _ in range(20):
+        post(client, *wrong_password(address))
+    r = client.patch("/api/collections/users", headers=su, json={"name": "members"})
+    assert r.status_code == 200, r.text
+    action, body = wrong_password(address)
+    assert client.post(f"/api/collections/members/{action}", json=body).status_code == 429
 
 
 def test_another_spelling_does_not_get_more_code_mails(client, su, outbox, account):
