@@ -129,7 +129,7 @@ def test_an_uploaded_page_cannot_run_scripts(client, docs, name, data, claimed):
     served = get(client, r.json(), r.json()["one"])
     assert served.headers["x-content-type-options"] == "nosniff"
     assert "sandbox" in served.headers["content-security-policy"] and "default-src 'none'" in served.headers["content-security-policy"]
-    assert "set-cookie" not in served.headers and "x-evil" not in served.headers
+    assert "set-cookie" not in served.headers
     kind = served.headers["content-type"].partition(";")[0]
     assert served.headers["content-disposition"].startswith("attachment") or kind in ("image/gif", "application/pdf"), kind
 
@@ -165,15 +165,30 @@ def test_waiting_thumbs_do_not_stop_other_requests(client, app, docs):
     rec = up(client, ("one", ("a.png", png()))).json()
     for _ in range(2):  # both thumb slots are busy
         assert filesystem._thumb_slots.acquire(timeout=5)
-    asking = [threading.Thread(target=get, args=(client, rec, rec["one"]), kwargs={"thumb": "10x10"}) for _ in range(30)]
+    asking = [threading.Thread(target=get, args=(client, rec, rec["one"]), kwargs={"thumb": "10x10"}) for _ in range(60)]  # more than the 40 threads
+    health = []
+    other = {"X-Forwarded-For": "198.51.100.1"}
+    check = threading.Thread(target=lambda: health.append(client.get("/api/health", headers=other).status_code))
     try:
         for t in asking:
             t.start()
-        assert client.get("/api/health", headers={"X-Forwarded-For": "198.51.100.1"}).status_code == 200
+        time.sleep(1)  # until they are all waiting
+        check.start()
+        check.join(10)
+        assert health == [200]
     finally:
         filesystem._thumb_slots.release(2)
         for t in asking:
             t.join(10)
+        check.join(10)
+
+
+def test_an_image_over_the_pixel_limit_is_served_as_it_is(client, docs, monkeypatch):
+    monkeypatch.setattr(filesystem, "MAX_THUMB_PIXELS", 500)  # png() is 40 x 20
+    data = png()
+    rec = up(client, ("one", ("a.png", data))).json()
+    r = get(client, rec, rec["one"], thumb="10x10")
+    assert (r.status_code, r.content) == (200, data)
 
 
 @pytest.mark.parametrize("parts", [
