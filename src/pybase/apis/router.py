@@ -7,6 +7,7 @@ thread pool, because the database is synchronous. A handler returns a ``Response
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import logging
@@ -14,6 +15,7 @@ import re
 from decimal import Decimal
 from collections.abc import Callable
 from typing import Any
+from weakref import WeakValueDictionary
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -33,6 +35,7 @@ __all__ = ["RequestEvent", "Router", "build_asgi", "dumps"]
 log = logging.getLogger("pybase")
 
 DEFAULT_MAX_BODY_SIZE = 32 << 20
+MAX_PARALLEL = 10  # handlers one client may run at once; the thread pool has 40 threads for everyone
 CORS_METHODS = "GET,HEAD,PUT,PATCH,POST,DELETE"
 SECURITY_HEADERS = [
     (b"x-xss-protection", b"1; mode=block"),
@@ -177,6 +180,9 @@ def build_asgi(
 
     ``before(e, route)`` runs ahead of every handler, and before the body is read.
     """
+    from pybase.apis.rate_limit import _client_key  # local import: rate_limit imports this module
+
+    slots: WeakValueDictionary[str, asyncio.Semaphore] = WeakValueDictionary()  # by client, only while it has requests
 
     def endpoint(handler: Handler, route: str) -> Callable[[Request], Any]:
         async def run(request: Request) -> Response:
@@ -195,7 +201,9 @@ def build_asgi(
                         raise
                     except Exception as err:  # noqa: BLE001 - reported by bind_body as a bad request
                         e.form_error = err
-                response = await run_in_threadpool(handler, e)
+                slot = slots.setdefault(_client_key(e.ip), asyncio.Semaphore(MAX_PARALLEL))
+                async with slot:  # the rest wait here, without holding a thread
+                    response = await run_in_threadpool(handler, e)
                 return response if response is not None else Response(status_code=204)
             except Exception as exc:  # noqa: BLE001 - every error becomes an API-shaped response
                 return error_response(exc)

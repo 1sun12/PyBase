@@ -123,7 +123,6 @@ def test_a_batch_is_not_a_way_around(client, su, posts):
     assert client.get(POSTS).json()["totalItems"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="0024: slow queries aren't limited per client")
 def test_slow_queries_of_one_client_do_not_block_others(client, su, monkeypatch):
     import time
     from concurrent.futures import ThreadPoolExecutor
@@ -142,6 +141,13 @@ def test_slow_queries_of_one_client_do_not_block_others(client, su, monkeypatch)
         assert client.get("/api/health", headers={"X-Real-IP": "10.0.0.2"}).status_code == 200
         waited = time.monotonic() - start
     assert waited < 1
+
+
+def test_many_parallel_requests_of_one_client_all_work(client, posts):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(60) as pool:
+        assert set(pool.map(lambda _: client.get(POSTS).status_code, range(120))) == {200}
 
 
 def test_client_ips(client, app, su, posts):
