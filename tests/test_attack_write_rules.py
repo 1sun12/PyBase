@@ -1,5 +1,6 @@
 """Attack suite: changing records you may not change. An attack works when a stored row changes that shouldn't have."""
 
+import itertools
 import json
 import secrets
 
@@ -11,6 +12,7 @@ VISITORS = ["guest", "owner", "other", "staff", "superuser"]
 FILTER = "owner = @request.auth.id"
 RULES = {"null": None, "empty": "", "filter": FILTER}
 WRITES = ("createRule", "updateRule", "deleteRule")
+WAYS = ["json", "form", "batch", "batch-form"]
 
 
 def rows(app, table):
@@ -28,6 +30,8 @@ def things(app, client, su, **rules):
     fields = [
         {"type": "text", "name": "title"},
         {"type": "text", "name": "secret", "hidden": True},
+        {"type": "number", "name": "score", "hidden": True},
+        {"type": "select", "name": "tags", "values": ["a", "b"], "maxSelect": 2, "hidden": True},
         {"type": "relation", "name": "owner", "collectionId": users},
         {"type": "file", "name": "doc"},
         {"type": "autodate", "name": "created", "onCreate": True},
@@ -52,23 +56,23 @@ def allowed(rule, visitor):
     return visitor == "superuser" or rule == "empty" or (rule == "filter" and visitor == "owner")
 
 
-@pytest.mark.parametrize("way", ["json", "form", "batch", "batch-form"])
-@pytest.mark.parametrize("action", ["create", "update", "delete"])
+# one app per rule and visitor: one per action and way too is too slow
 @pytest.mark.parametrize("rule", RULES)
 @pytest.mark.parametrize("visitor", VISITORS)
-def test_only_the_rules_let_a_record_change(app, client, visitors, visitor, rule, action, way):
+def test_only_the_rules_let_a_record_change(app, client, visitors, visitor, rule):
     things(app, client, visitors["superuser"], **dict.fromkeys(WRITES, RULES[rule]))
-    rec = app.records("things").create({"title": "old", "owner": OWNER})
     url = "/api/collections/things/records"
-    before = rows(app, "things")
-    method, target, body = {
-        "create": ("POST", url, {"title": "new", "owner": OWNER}),
-        "update": ("PATCH", f"{url}/{rec.id}", {"title": "new"}),
-        "delete": ("DELETE", f"{url}/{rec.id}", None),
-    }[action]
-    r = send(client, visitors[visitor], way, method, target, body)
-    assert (rows(app, "things") != before) == allowed(rule, visitor), r.text
-    assert (r.status_code < 300) == allowed(rule, visitor), r.text
+    for action, way in itertools.product(("create", "update", "delete"), WAYS):
+        rec = app.records("things").create({"title": "old", "owner": OWNER})
+        before = rows(app, "things")
+        method, target, body = {
+            "create": ("POST", url, {"title": "new", "owner": OWNER}),
+            "update": ("PATCH", f"{url}/{rec.id}", {"title": "new"}),
+            "delete": ("DELETE", f"{url}/{rec.id}", None),
+        }[action]
+        r = send(client, visitors[visitor], way, method, target, body)
+        assert (rows(app, "things") != before) == allowed(rule, visitor), (action, way, r.text)
+        assert (r.status_code < 300) == allowed(rule, visitor), (action, way, r.text)
 
 
 @pytest.mark.parametrize("rule", [None, "@request.auth.collectionName = 'staff'"])  # "" is refused
@@ -105,18 +109,17 @@ def takeovers():
     yield {"collectionId": "_pb_users_auth_x", "collectionName": "_superusers"}
 
 
-@pytest.mark.parametrize("way", ["json", "form", "batch", "batch-form", "payload"])
 @pytest.mark.parametrize("visitor", ["owner", "other", "guest", "staff"])
-def test_nobody_becomes_someone_else(app, client, visitors, visitor, way):
+def test_nobody_becomes_someone_else(app, client, visitors, visitor):
     app.save_settings({"batch": {"enabled": True, "maxRequests": 10}})
     before = login_fields(app)
     url = f"/api/collections/users/records/{OWNER}"
-    for body in takeovers():
+    for way, body in itertools.product([*WAYS, "payload"], list(takeovers())):
         if way == "payload":
             r = client.patch(url, headers=visitors[visitor], data={"@jsonPayload": json.dumps(body)})
         else:
             r = send(client, visitors[visitor], way, "PATCH", url, body)
-        assert login_fields(app) == before, (body, r.text)
+        assert login_fields(app) == before, (way, body, r.text)
 
 
 def test_signing_up_cannot_choose_what_the_server_decides(app, client):
@@ -128,27 +131,49 @@ def test_signing_up_cannot_choose_what_the_server_decides(app, client):
             assert not row["verified"] and row["tokenKey"] != "x" * 50 and not row["created"].startswith("2000"), (extra, r.text)
 
 
-@pytest.mark.parametrize("key", ["secret", "secret+", "+secret", "secret:autogenerate"])
-@pytest.mark.parametrize("way", ["json", "form", "batch", "batch-form"])
-def test_hidden_fields_are_not_written(app, client, visitors, way, key):
+HIDDEN = [("secret", "stolen"), ("secret+", "stolen"), ("+secret", "stolen"), ("secret:autogenerate", "stolen"),
+          ("score", 9), ("score+", 9), ("+score", 9), ("score-", 9), ("tags", "b"), ("tags+", "b"), ("+tags", "b"), ("tags-", "a")]  # fmt: skip
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_hidden_fields_are_not_written(app, client, visitors, way):
     things(app, client, visitors["superuser"], **dict.fromkeys(WRITES, ""))
-    rec = app.records("things").create({"secret": "keep"})
+    rec = app.records("things").create({"secret": "keep", "score": 5, "tags": ["a"]})
     url = "/api/collections/things/records"
-    send(client, {}, way, "PATCH", f"{url}/{rec.id}", {key: "stolen"})
-    send(client, {}, way, "POST", url, {key: "stolen"})
-    assert sorted(r["secret"] for r in rows(app, "things")) == ["", "keep"]
+    for key, value in HIDDEN:
+        send(client, {}, way, "PATCH", f"{url}/{rec.id}", {key: value})
+        send(client, {}, way, "POST", url, {key: value})
+        stored = {r["id"]: (r["secret"], r["score"], r["tags"]) for r in rows(app, "things")}
+        assert stored.pop(rec.id) == ("keep", 5, '["a"]'), key
+        assert set(stored.values()) <= {("", 0, "[]")}, key
+
+
+def giveaways():
+    bodies = [{"owner": o} for o in (OTHER, [OWNER, OTHER], [OTHER, OWNER])]
+    return bodies + [{"owner": OWNER, "owner+": OTHER}, {"owner": OWNER, "+owner": OTHER}, {"owner": OWNER, "owner-": OWNER}]
 
 
 @pytest.mark.parametrize("rule", [FILTER, "@request.body.owner = @request.auth.id"])
 def test_a_new_record_is_stored_with_the_owner_the_rule_saw(app, client, visitors, rule):
     things(app, client, visitors["superuser"], createRule=rule)
     url = "/api/collections/things/records"
-    bodies = [{"owner": o} for o in (OTHER, [OWNER, OTHER], [OTHER, OWNER])]
-    bodies += [{"owner": OWNER, "owner+": OTHER}, {"owner": OWNER, "+owner": OTHER}, {"owner": OWNER, "owner-": OWNER}]
-    for body in bodies:
+    for body in giveaways():
         client.post(url, headers=visitors["owner"], json=body)
         client.post(url, headers=visitors["owner"], data={"owner": OWNER, "@jsonPayload": json.dumps(body)})
     assert {r["owner"] for r in rows(app, "things")} <= {OWNER}
+
+
+# an update resolves modifiers a second time while saving, so it's attacked on its own
+@pytest.mark.parametrize("rule", ["@request.body.owner = @request.auth.id", FILTER + " && @request.body.owner:isset = false"])
+def test_a_record_cannot_be_given_away_by_an_update(app, client, visitors, rule):
+    things(app, client, visitors["superuser"], updateRule=rule)
+    for body in [*giveaways(), {"owner+": OTHER}]:
+        rec = app.records("things").create({"owner": OWNER})
+        url = f"/api/collections/things/records/{rec.id}"
+        r = client.patch(url, headers=visitors["owner"], json=body)
+        assert app.records("things").get(rec.id).get("owner") != OTHER, (body, r.text)
+        r = client.patch(url, headers=visitors["owner"], data={"owner": OWNER, "@jsonPayload": json.dumps(body)})
+        assert app.records("things").get(rec.id).get("owner") != OTHER, (body, r.text)
 
 
 def test_writing_does_not_show_or_change_unreadable_records(app, client, visitors):
@@ -212,15 +237,17 @@ SUPERUSER_ROUTES = [
     ("POST", "/api/collections/meta/dry-run-view"),
     ("GET", "/api/settings"),
     ("PATCH", "/api/settings"),
+    ("POST", "/api/settings/test/email"),
     ("POST", f"/api/collections/users/impersonate/{OWNER}"),
 ]
 
 
-@pytest.mark.parametrize(("method", "url"), SUPERUSER_ROUTES)
 @pytest.mark.parametrize("visitor", ["guest", "owner", "other", "staff"])
-def test_superuser_routes_refuse_everyone_else(app, client, visitors, visitor, method, url):
+def test_superuser_routes_refuse_everyone_else(app, client, visitors, visitor):
     state = lambda: (rows(app, "_collections"), rows(app, "_params"), rows(app, "users"))  # noqa: E731
     before = state()
-    r = client.request(method, url, headers=visitors[visitor], json={"name": "x", "collections": [{"name": "x"}], "query": "select 1 as id"})
-    assert r.status_code == (401 if visitor == "guest" else 403), r.text
-    assert state() == before
+    body = {"name": "x", "collections": [{"name": "x"}], "query": "select 1 as id", "email": "a@example.com", "template": "verification"}
+    for method, url in SUPERUSER_ROUTES:
+        r = client.request(method, url, headers=visitors[visitor], json=body)
+        assert r.status_code == (401 if visitor == "guest" else 403), (method, url, r.text)
+        assert state() == before, (method, url)
