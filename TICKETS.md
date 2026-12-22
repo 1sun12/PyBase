@@ -87,7 +87,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#101](https://github.com/1sun12/PyBase/issues/101) | Send webhooks when records change | 0.2.9 | `feat/0077-webhooks` | CodeDemon | claimed | #56, #81 | #73, #76, #77, #80, #81, #82, #83, #103 |
 | [#103](https://github.com/1sun12/PyBase/issues/103) | Webhooks: retries and history | 0.2.9 | `feat/0078-webhook-retries` | Mango | claimed | #73, #77, #101 | #101 |
 | [#85](https://github.com/1sun12/PyBase/issues/85) | Sketch the dashboard | 0.3.0 |  | CodeDemon | done |  |  |
-| [#86](https://github.com/1sun12/PyBase/issues/86) | Dashboard: login and page frame | 0.3.0 | `feat/0062-dashboard-frame` | CodeDemon | in review | sketch approved (#85) | #76, #79, #82 |
+| [#86](https://github.com/1sun12/PyBase/issues/86) | Dashboard: login and page frame | 0.3.0 | `feat/0062-dashboard-frame` | CodeDemon | done | sketch approved (#85) | #76, #79, #82 |
 | [#87](https://github.com/1sun12/PyBase/issues/87) | Test the dashboard in a real browser | 0.3.0 | `test/0063-dashboard-browser` | Mango | claimed | #86, sketch approved (#85) | #97 |
 | [#88](https://github.com/1sun12/PyBase/issues/88) | Dashboard: browse records | 0.3.0 | `feat/0064-dashboard-records` | Mango | claimed | #86, sketch approved (#85) |  |
 | [#89](https://github.com/1sun12/PyBase/issues/89) | Dashboard: create, edit and delete records | 0.3.0 | `feat/0065-dashboard-record-form` | CodeDemon | claimed | #88, sketch approved (#85) |  |
