@@ -63,3 +63,5 @@ POST /api/collections/meta/dry-run-view
 ```
 
 Superusers only. Returns the `fields` and up to 10 records in `sample`, without saving anything. A query that doesn't work returns 400 with the reason. It must finish within 10 seconds.
+
+Saving a view tries out its query in the same way. In an [import](Collections.md#import-collections), a new query that uses a collection from the same import has only 1 second, because other saves have to wait for it.

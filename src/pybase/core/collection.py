@@ -10,6 +10,7 @@ import copy
 import json
 import re
 import sqlite3
+from collections.abc import Collection
 from typing import Any
 
 from pybase.core.fields import column_type, crc32, is_multiple, new_field, normalize, validate_settings
@@ -427,10 +428,11 @@ def _check_rule(conn: sqlite3.Connection, col: dict[str, Any], rule: Any) -> Non
         raise ValidationError("validation_invalid_rule", f"Invalid rule. Raw error: {err}") from None
 
 
-def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, Any] | None, *, saved: bool = False) -> ValidationErrors:
+def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, Any] | None, *, saved: bool = False, tried: bool = False) -> ValidationErrors:
     """``collectionValidator``: every rule, keyed like its JSON (first failure per key).
 
     ``saved`` means ``col`` is already written (an import), so its own table isn't a conflict.
+    ``tried`` means a view's query has been run before, so it isn't run again.
     """
     is_view = col["type"] == "view"
     is_new = original is None
@@ -593,7 +595,8 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
 
             required(col["options"].get("viewQuery"))
             try:
-                view.dry_run(conn, col["options"]["viewQuery"])
+                # an import holds the write lock here: the query may use a collection that only this transaction sees
+                view.dry_run(conn, col["options"]["viewQuery"], 0 if tried else 10, view.LOCKED_SECONDS if saved else None)
             except view.ViewError as err:
                 raise ValidationError("validation_invalid_view_query", f"Invalid query - {str(err)[:500]}") from None
 
@@ -729,18 +732,25 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
     return collect(rules)
 
 
-def save(conn: sqlite3.Connection, col: dict[str, Any], *, auto_id: bool = False) -> None:
+def check(conn: sqlite3.Connection, col: dict[str, Any], *, auto_id: bool = False, tried: bool = False) -> dict[str, Any] | None:
+    """Prepare and validate a collection like ``save``, without writing. Returns the stored one."""
+    original = _stored(conn, col)
+    _prepare(conn, col, original, auto_id)
+    errors = validate(conn, col, original, tried=tried)
+    if errors:
+        raise errors
+    return original
+
+
+def save(conn: sqlite3.Connection, col: dict[str, Any], *, auto_id: bool = False, tried: bool = False) -> None:
     """Validate and persist a collection, then sync its record table. Runs in the caller's transaction.
 
     A collection with an empty ``created`` is new (``IsNew``); otherwise the stored
     row with the same id is updated. ``auto_id`` means the id came from the scaffold, so it's
-    recomputed from the final type and name. Raises ``ValidationErrors`` when it's invalid.
+    recomputed from the final type and name. ``tried`` means that ``check`` has run a view's query already.
+    Raises ``ValidationErrors`` when it's invalid.
     """
-    original = _stored(conn, col)
-    _prepare(conn, col, original, auto_id)
-    errors = validate(conn, col, original)
-    if errors:
-        raise errors
+    original = check(conn, col, auto_id=auto_id, tried=tried)
     working = {v["id"] for v in find_all(conn) if v["type"] == "view" and v["id"] != col["id"] and not _view_error(conn, v)}
     _write(conn, col, original)
     _refresh_views(conn, working)
@@ -805,7 +815,7 @@ def _refresh_views(conn: sqlite3.Connection, working: set[str]) -> None:
             if error:
                 raise ValueError(f"the view {col['name']!r} uses it ({error}). Change or delete the view first, or import both changes together")
             if shape(view.fields_of(conn, col["options"]["viewQuery"])) != shape(col["fields"]):
-                save(conn, col)
+                save(conn, col, tried=True)
 
 
 # --- import ----------------------------------------------------------------------------------
@@ -840,11 +850,13 @@ def _merged(conn: sqlite3.Connection, data: dict[str, Any], delete_missing: bool
     return col, existing
 
 
-def import_all(conn: sqlite3.Connection, items: list[dict[str, Any]], delete_missing: bool = False) -> list[dict[str, Any]]:
+def import_all(
+    conn: sqlite3.Connection, items: list[dict[str, Any]], delete_missing: bool = False, tried: Collection[str] = ()
+) -> list[dict[str, Any]]:
     """Create or update many collections at once (``ImportCollections``). Runs in the caller's transaction.
 
     With ``delete_missing``, every other collection that isn't a system one is deleted with its records,
-    and so are the fields that aren't in ``items``. Returns the deleted collections.
+    and so are the fields that aren't in ``items``. The view queries in ``tried`` aren't run again. Returns the deleted collections.
     """
     from pybase.core import view  # circular: views read collections
 
@@ -894,7 +906,7 @@ def import_all(conn: sqlite3.Connection, items: list[dict[str, Any]], delete_mis
         views = waiting
 
     for col, original in merged:  # last, so that collections can refer to each other
-        errs = validate(conn, col, original or col, saved=True)
+        errs = validate(conn, col, original or col, saved=True, tried=col["options"].get("viewQuery") in tried)
         if errs:
             details = json.dumps(errs.to_data(), indent=2)
             raise ImportFailed(f"Data validations failed for collection {col['name']!r} ({col['id']}):\n{details}")

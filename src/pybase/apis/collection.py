@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import sqlite3
 from typing import Any
 
@@ -33,8 +34,10 @@ def _find(e: RequestEvent, id_or_name: str) -> dict[str, Any]:
 
 def _save(e: RequestEvent, col: dict[str, Any], action: str, *, auto_id: bool = False) -> Response:
     try:
+        if col["type"] == "view":  # run its query before taking the write lock, so a slow one doesn't hold up other saves
+            C.check(e.app.db.reader(), copy.deepcopy(col), auto_id=auto_id)
         with e.app.db.write() as tx:
-            C.save(tx, col, auto_id=auto_id)
+            C.save(tx, col, auto_id=auto_id, tried=True)
     except ValidationErrors as err:
         raise bad_request(f"Failed to {action} collection.", err) from None
     except (ValueError, LookupError, sqlite3.Error) as err:
@@ -105,9 +108,17 @@ def bind_collection_api(router: Router) -> None:
         if errs:
             raise bad_request("An error occurred while validating the submitted data.", errs)
         before = C.find_all(e.app.db.reader())
+        tried = {c["options"].get("viewQuery") for c in before}  # those are saved already
+        for query in (i.get("viewQuery") for i in items):
+            if isinstance(query, str) and query not in tried:
+                try:  # before taking the write lock, so a slow query doesn't hold up other saves
+                    view_queries.dry_run(e.app.db.reader(), query)
+                    tried.add(query)
+                except view_queries.ViewError:
+                    pass  # it may use a collection of this import, so the import tries it again
         try:
             with e.app.db.write() as tx:
-                for col in C.import_all(tx, items, delete_missing):
+                for col in C.import_all(tx, items, delete_missing, tried):
                     e.app.db.after_commit(lambda col=col: e.app.storage.delete_dir(col["id"]))
         except (ValidationErrors, ValueError, LookupError, sqlite3.Error) as err:
             failed = ValidationError("validation_collections_import_failure", f"Failed to import the collections configuration. Raw error:\n{err}")
