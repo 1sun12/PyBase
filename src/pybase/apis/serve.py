@@ -33,7 +33,7 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
     def run(e: AppEvent) -> None:
         asgi = new_asgi(app, e.router)  # built last, so on_serve handlers can still add routes
         base = f"http://{host}:{port}"
-        print(f"Server started at {base}\n└─ REST API:  {base}/api/", flush=True)
+        print(f"Server started at {base}\n├─ REST API:  {base}/api/\n└─ Dashboard: {base}/_/", flush=True)
         if not app.db.reader().execute("SELECT 1 FROM `_superusers` LIMIT 1").fetchone():
             print("You can create your first superuser by running: pybase superuser upsert EMAIL PASS", flush=True)
         uvicorn.run(

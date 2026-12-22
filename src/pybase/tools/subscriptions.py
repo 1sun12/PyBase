@@ -74,6 +74,7 @@ class Broker:
         self._clients: dict[str, Client] = {}
         self._lock = threading.Lock()
         self._closed = False
+        self.auth_lock = threading.Lock()  # held while a client's ``auth`` is checked and set, or dropped
 
     def register(self, client: Client) -> None:
         with self._lock:
