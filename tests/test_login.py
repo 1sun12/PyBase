@@ -119,7 +119,6 @@ def test_otp_mail_is_capped_per_account_and_per_address(client, app, su, outbox,
     assert len(outbox()) == 14  # 20 an hour per account
 
 
-@pytest.mark.xfail(strict=True, reason="0022: strangers can use up the hourly codes")
 def test_strangers_cannot_use_up_the_owners_codes(client, app, su, outbox, account, monkeypatch):
     setup(client, su, otp={"enabled": True})
     monkeypatch.setattr("pybase.apis.record_otp.MAX_ACTIVE", 1000)
