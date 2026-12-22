@@ -41,3 +41,15 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#57](https://github.com/1sun12/PyBase/issues/57) | `cascadeDelete: "false"` sent as text deletes the children | `fix/0046-field-setting-types` | CodeDemon | claimed | #10, #15, #58 |
 | [#58](https://github.com/1sun12/PyBase/issues/58) | url fields accept javascript:// links and domains that aren't allowed | `fix/0047-url-checks` | CodeDemon | claimed | #57 |
 | [#59](https://github.com/1sun12/PyBase/issues/59) | A header that isn't UTF-8 gives a plain 500 error | `fix/0048-header-bytes` | CodeDemon | claimed | #16, #17 |
+| [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | `test/0034-attack-setup` | CodeDemon | claimed |  |
+| [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | `test/0035-attack-read-rules` | CodeDemon | claimed |  |
+| [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | `test/0036-attack-write-rules` | Mango | claimed |  |
+| [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | `test/0037-attack-tokens` | CodeDemon | claimed |  |
+| [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | `test/0038-attack-logins` | Mango | claimed |  |
+| [#65](https://github.com/1sun12/PyBase/issues/65) | Attack suite: a hostile OAuth2 provider | `test/0039-attack-oauth2` | CodeDemon | claimed |  |
+| [#66](https://github.com/1sun12/PyBase/issues/66) | Attack suite: realtime | `test/0040-attack-realtime` | CodeDemon | claimed |  |
+| [#67](https://github.com/1sun12/PyBase/issues/67) | Attack suite: uploads and downloads | `test/0041-attack-files` | Mango | claimed |  |
+| [#68](https://github.com/1sun12/PyBase/issues/68) | Attack suite: injection through filters, sorting and names | `test/0042-attack-injection` | CodeDemon | claimed |  |
+| [#69](https://github.com/1sun12/PyBase/issues/69) | Attack suite: malformed requests and values | `test/0043-attack-bad-input` | Mango | claimed |  |
+| [#70](https://github.com/1sun12/PyBase/issues/70) | Attack suite: overloading the server | `test/0044-attack-overload` | CodeDemon | claimed |  |
+| [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | `test/0045-attack-settings` | Mango | claimed |  |
