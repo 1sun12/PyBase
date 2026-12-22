@@ -2,6 +2,8 @@
 
 import secrets
 
+import pytest
+
 from pybase.cli import main
 from pybase.core.app import App
 
@@ -90,3 +92,20 @@ def test_serve_without_hooks_file(tmp_path, monkeypatch, capsys):
     assert main(["serve"]) == 0
     assert (tmp_path / "pb_data" / "data.db").exists()
     assert "superuser upsert" not in capsys.readouterr().out  # a superuser exists: no hint
+
+
+@pytest.mark.xfail(strict=True, reason="0015: a missing app variable goes unnoticed")
+def test_an_app_file_without_an_app_is_an_error(tmp_path, monkeypatch, capsys):
+    import contextlib
+
+    import pybase.apis.serve as serve_mod
+
+    started = []
+    monkeypatch.setattr(serve_mod.uvicorn, "run", lambda *a, **k: started.append(True))
+    hooks = tmp_path / "hooks.py"
+    hooks.write_text("from pybase import PyBase\n\nmy_app = PyBase()\n")
+    code = None
+    with contextlib.suppress(SystemExit):
+        code = main(["serve", "--dir", str(tmp_path / "data"), "--app", str(hooks)])
+    assert not started and code != 0
+    assert "app" in capsys.readouterr().err
