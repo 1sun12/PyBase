@@ -251,3 +251,29 @@ def test_the_server_stops_while_a_stream_is_open(server):
     assert stream.getresponse().readline().startswith(b"id:")
     process.terminate()
     process.wait(5)
+
+
+def test_a_client_that_stops_reading_is_disconnected(app, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr("pybase.tools.subscriptions.MAX_WAITING", 100)
+
+    async def run():
+        c = Client()
+        c.loop = asyncio.get_running_loop()
+        app.subscriptions.register(c)
+        c.send("t", "x" * 1000)  # one large event is fine
+        await asyncio.sleep(0)
+        assert await c.next() == ("t", "x" * 1000)
+        for _ in range(3):  # and so is a client that keeps up
+            c.send("t", "x" * 60)
+            await asyncio.sleep(0)
+            assert await c.next() == ("t", "x" * 60)
+        assert app.subscriptions.client(c.id) is c
+        for _ in range(3):
+            c.send("t", "x" * 60)
+        await asyncio.sleep(0)
+        assert app.subscriptions.client(c.id) is None
+        assert await c.next() is None and c.queue.empty()
+
+    asyncio.run(run())

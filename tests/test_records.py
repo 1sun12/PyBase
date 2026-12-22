@@ -236,6 +236,19 @@ def test_a_long_cascade_chain_can_be_deleted(app):
     assert nodes.all() == []
 
 
+def test_passwords_are_hashed_with_enough_work(app, monkeypatch):
+    """The tests themselves use less, see conftest.py, so this looks at what is asked for."""
+    import bcrypt
+
+    asked, cheap = [], bcrypt.gensalt
+    monkeypatch.setattr(bcrypt, "gensalt", lambda cost: asked.append(cost) or cheap(cost))
+    app.records("users").create({"email": "a@example.com", "password": PASSWORD})
+    users = app.find_collection("users")
+    next(f for f in users["fields"] if f["name"] == "password")["cost"] = 13
+    Record(users).set("password", PASSWORD)
+    assert asked == [10, 13]
+
+
 def test_2a_password_hashes_verify(app):
     # Go servers write "$2a$" bcrypt hashes; Python's bcrypt writes "$2b$". Both must verify.
     import bcrypt
