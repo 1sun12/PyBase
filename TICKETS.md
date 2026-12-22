@@ -61,9 +61,9 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#129](https://github.com/1sun12/PyBase/issues/129) | A realtime client that never reads fills the memory | 0.2.8 | `fix/0097-realtime-queue-limit` | CodeDemon | claimed |  | #128, #130 |
 | [#130](https://github.com/1sun12/PyBase/issues/130) | A guest's realtime subscriptions can make every save slow | 0.2.8 | `fix/0098-realtime-filter-cost` | CodeDemon | claimed |  | #128, #129 |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
-| [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | in review | #60 |  |
+| [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | done | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | claimed | #60 |  |
-| [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | 0.3.0 | `test/0037-attack-tokens` | CodeDemon | claimed | #60 |  |
+| [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | 0.3.0 | `test/0037-attack-tokens` | CodeDemon | in review | #60 |  |
 | [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | 0.3.0 | `test/0038-attack-logins` | Mango | claimed | #60 |  |
 | [#65](https://github.com/1sun12/PyBase/issues/65) | Attack suite: a hostile OAuth2 provider | 0.3.0 | `test/0039-attack-oauth2` | CodeDemon | done | #60 |  |
 | [#66](https://github.com/1sun12/PyBase/issues/66) | Attack suite: realtime | 0.3.0 | `test/0040-attack-realtime` | CodeDemon | claimed | #60 |  |
