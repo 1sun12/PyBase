@@ -46,7 +46,7 @@ Send your `Authorization` header here: the client receives events as that record
 | Error | When |
 |---|---|
 | 400 | `clientId` missing, more than 1000 subscriptions, or one longer than 2500 characters. |
-| 400 `Invalid realtime client.` | The request comes from a different IP than the stream. |
+| 401 | The token is invalid, or its login ended while the request was running. |
 | 403 `The current and the previous request authorization don't match.` | The client already has a login and this request uses a different one. Going from guest to logged in is allowed. |
 | 404 `Missing or invalid client id.` | No open stream has this id. |
 

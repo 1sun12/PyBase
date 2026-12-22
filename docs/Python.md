@@ -19,9 +19,8 @@ if __name__ == "__main__":
 
 Restart the server after a change.
 
-Two things to know:
+One thing to know:
 
-- `main.py` can't import modules from its own folder when `pybase serve` loads it. Start it with `python main.py` instead, or install your modules as a package.
 - `pybase superuser` doesn't read `main.py`. If your data isn't in `pb_data`, add `--dir`.
 
 ## Hooks
@@ -194,7 +193,7 @@ def like(e):
 - There are `get`, `post`, `put`, `patch` and `delete`. A handler is a plain function. It returns `e.json(status, data)`, `e.no_content()` or any Starlette response.
 - `e.auth`, `e.request`, `e.app`, `e.files` and `e.ip` work as in request hooks. Query parameters are in `e.request.query_params`.
 - **Your routes aren't protected by API rules.** Check who is calling, and what they send.
-- Built-in routes win over yours. Use paths that don't exist yet, and change built-in ones with a hook.
+- Built-in routes win over yours, and the server logs a warning at startup about a route that is never called. Use paths that don't exist yet, and change built-in ones with a hook.
 - [Rate limits](Settings.md#rate-limits) cover your routes, too.
 - Below `/api/`, a request with an unknown `Authorization` token gets 401 before your handler runs. Routes outside `/api/` (for example `/webhooks/...`) may use their own scheme, such as Basic auth.
 
