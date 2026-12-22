@@ -76,10 +76,13 @@ The response always includes the record's own email. `expand` and `fields` query
 |---|---|
 | 400 `Failed to authenticate.` | Wrong identity or password (deliberately the same message for both). |
 | 400 `An error occurred while validating the submitted data.` | `identity` or `password` missing, or an `identityField` that isn't allowed. |
+| 429 | Too many failed logins, see below. |
 | 403 `The collection is not configured to allow password authentication.` | `passwordAuth.enabled` is `false`. |
 | 403 `The request doesn't satisfy the collection requirements to authenticate.` | The record doesn't match the collection's `authRule`. In that rule, `@request.context` is `password`. |
 
 If the collection requires [MFA](#mfa), the answer is 401 with an `mfaId` instead.
+
+**Failed logins** are counted per identity, whether or not the account exists: at most 100 an hour from all addresses together, and 20 an hour from one IP address. After that, logins with that identity from that address, or from everywhere, get 429, even with the right password. Only the last 5 devices (IP address and browser) that the account logged in from aren't blocked, so a stranger can't lock the owner out of them. Changing the password forgets these devices. This limit always applies, also when [rate limits](Settings.md#rate-limits) are off.
 
 ## One-time codes
 

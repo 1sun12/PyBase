@@ -108,7 +108,6 @@ def test_login_guesses_are_limited(client, app, su):
             assert client.post(url.format(name), json=body, headers=headers).status_code == 429
 
 
-@pytest.mark.xfail(strict=True, reason="0021: failed logins aren't counted per account")
 def test_login_guesses_from_many_addresses_are_limited(client, app, su, monkeypatch):
     client.patch("/api/settings", headers=su, json={"trustedProxy": {"headers": ["X-Real-IP"]}})
     email, password = f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)
@@ -124,6 +123,22 @@ def test_login_guesses_from_many_addresses_are_limited(client, app, su, monkeypa
     assert login("10.0.0.1", password) == 200  # a stranger can't lock the owner out
     unknown = "nobody@example.com"  # the answer doesn't show which accounts exist
     assert [login(f"10.2.{i // 250}.{i % 250}", "wrong-guess", unknown) for i in range(300)][-1] == 429
+
+
+def test_login_guesses_from_one_address_do_not_block_other_devices(client, app, su, monkeypatch):
+    limit(client, su, {"label": "*:auth", "maxRequests": 1000})
+    email, password = f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)
+    app.records("users").create({"email": email, "password": password})
+    client.patch("/api/collections/users", headers=su, json={"authAlert": {"enabled": False}})  # devices are remembered anyway
+    monkeypatch.setattr("pybase.core.record.bcrypt.checkpw", lambda given, _: given == password.encode())
+    login = lambda ip, guess, identity=email: at(app, ip).post(  # noqa: E731
+        "/api/collections/users/auth-with-password", json={"identity": identity, "password": guess}
+    ).status_code
+    assert login("10.0.0.1", password) == 200
+    for ip in ("10.0.0.1", "10.0.0.2"):
+        assert [login(ip, "wrong-guess") for _ in range(20)] == [400] * 20
+    assert [login("10.0.0.2", password), login("10.0.0.2", password, email.upper())] == [429, 429]  # not even the right one
+    assert [login("10.0.0.1", password), login("10.0.0.3", password)] == [200, 200]  # a known device, and a new one
 
 
 def test_audience(client, app, su, posts, user_auth):
