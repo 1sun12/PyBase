@@ -53,16 +53,16 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#120](https://github.com/1sun12/PyBase/issues/120) | An index name can put an index on another table | 0.2.8 | `fix/0089-index-name-escape` | CodeDemon | claimed |  | #15, #121 |
 | [#121](https://github.com/1sun12/PyBase/issues/121) | A collection named `json_each` breaks lists and rules | 0.2.8 | `fix/0090-json-each-name` | CodeDemon | claimed |  | #15, #120 |
 | [#122](https://github.com/1sun12/PyBase/issues/122) | Tokens without an expiry time are accepted | 0.2.8 | `fix/0091-require-exp` | CodeDemon | claimed |  |  |
-| [#123](https://github.com/1sun12/PyBase/issues/123) | Avatar downloads can reach the local network | 0.2.8 | `fix/0092-avatar-network` | CodeDemon | claimed |  |  |
-| [#124](https://github.com/1sun12/PyBase/issues/124) | Slow headers of an OAuth2 or avatar server hold a worker forever | 0.2.8 | `fix/0093-oauth2-slow-headers` | CodeDemon | claimed |  | #123 |
-| [#125](https://github.com/1sun12/PyBase/issues/125) | A provider's error text goes into the log unchecked | 0.2.8 | `fix/0094-oauth2-log-text` | CodeDemon | claimed |  | #123 |
-| [#126](https://github.com/1sun12/PyBase/issues/126) | ID tokens that aren't valid yet are accepted | 0.2.8 | `fix/0095-id-token-nbf` | CodeDemon | claimed |  | #123 |
+| [#123](https://github.com/1sun12/PyBase/issues/123) | Avatar downloads can reach the local network | 0.2.8 | `fix/0092-avatar-network` | CodeDemon | claimed |  | #124, #125, #126, #101 |
+| [#124](https://github.com/1sun12/PyBase/issues/124) | Slow headers of an OAuth2 or avatar server hold a worker forever | 0.2.8 | `fix/0093-oauth2-slow-headers` | CodeDemon | claimed |  | #123, #125, #126 |
+| [#125](https://github.com/1sun12/PyBase/issues/125) | A provider's error text goes into the log unchecked | 0.2.8 | `fix/0094-oauth2-log-text` | CodeDemon | claimed |  | #123, #124, #126 |
+| [#126](https://github.com/1sun12/PyBase/issues/126) | ID tokens that aren't valid yet are accepted | 0.2.8 | `fix/0095-id-token-nbf` | CodeDemon | claimed |  | #123, #124, #125 |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | claimed | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | claimed | #60 |  |
 | [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | 0.3.0 | `test/0037-attack-tokens` | CodeDemon | claimed | #60 |  |
 | [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | 0.3.0 | `test/0038-attack-logins` | Mango | claimed | #60 |  |
-| [#65](https://github.com/1sun12/PyBase/issues/65) | Attack suite: a hostile OAuth2 provider | 0.3.0 | `test/0039-attack-oauth2` | CodeDemon | claimed | #60 |  |
+| [#65](https://github.com/1sun12/PyBase/issues/65) | Attack suite: a hostile OAuth2 provider | 0.3.0 | `test/0039-attack-oauth2` | CodeDemon | in review | #60 |  |
 | [#66](https://github.com/1sun12/PyBase/issues/66) | Attack suite: realtime | 0.3.0 | `test/0040-attack-realtime` | CodeDemon | claimed | #60 |  |
 | [#67](https://github.com/1sun12/PyBase/issues/67) | Attack suite: uploads and downloads | 0.3.0 | `test/0041-attack-files` | Mango | claimed | #60 |  |
 | [#68](https://github.com/1sun12/PyBase/issues/68) | Attack suite: injection through filters, sorting and names | 0.3.0 | `test/0042-attack-injection` | CodeDemon | claimed | #60 |  |
