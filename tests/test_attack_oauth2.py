@@ -10,7 +10,7 @@ import secrets
 import socket
 import threading
 import time
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote, quote_plus
 
 import jwt
 import pytest
@@ -357,6 +357,25 @@ def test_a_redirected_avatar_sends_no_request_to_the_inside(client, provider, in
     assert requests == []
 
 
+def test_the_body_of_an_avatar_redirect_is_not_read(client, provider, monkeypatch):
+    monkeypatch.setattr(oauth2, "RESPONSE_SECONDS", 2)
+    monkeypatch.setattr(oauth2, "_is_public", lambda ip: True)
+    image = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(image, "PNG")
+
+    def redirect(handler):
+        handler.send_response(302)
+        handler.send_header("Location", "/new.png")
+        handler.end_headers()
+        while True:
+            handler.wfile.write(b"a" * 65536)
+            time.sleep(0.01)  # endless, but without filling the memory if the test fails
+
+    provider.answers |= {"/me.png": redirect, "/new.png": image.getvalue()}
+    provider.answers["/user"] = profile(picture=provider.config["userInfoURL"].replace("/user", "/me.png"))
+    assert sign_in(client).json()["record"]["avatar"] != ""
+
+
 @pytest.mark.parametrize("path", ["/token", "/user"])
 def test_the_provider_cannot_redirect_pybase(client, provider, inside, path):
     port, connections, _ = inside
@@ -490,7 +509,6 @@ def test_the_client_secret_is_in_no_answer(client, app, su, user_auth, provider,
         assert secret not in text and encoded not in text
 
 
-@pytest.mark.xfail(strict=True, reason="#125")
 def test_what_a_provider_says_cannot_rewrite_the_log(client, provider, caplog):
     secret = provider.config["clientSecret"]
     provider.answers["/token"] = {"error": f"wrong secret {secret}\n2026-01-01 ERROR forged line" + "a" * 500_000}
@@ -498,3 +516,25 @@ def test_what_a_provider_says_cannot_rewrite_the_log(client, provider, caplog):
     assert secret not in caplog.text
     assert "\n2026-01-01" not in caplog.text
     assert len(caplog.text) < 10_000
+
+
+def test_a_request_repeated_by_the_provider_keeps_the_secret_out_of_the_log(client, su, provider, caplog):
+    secret = provider.config["clientSecret"] + "/+ ü"
+    enable(client, su, provider.config | {"clientSecret": secret})
+    basic = base64.b64encode(f"cid:{quote(secret, '')}".encode()).decode()
+    provider.answers["/token"] = lambda h: h.wfile.write(provider.requests[-1][1].encode() + b"\r\n\r\n")  # not HTTP
+    assert sign_in(client).status_code == 400
+    for text in (secret, quote(secret, ""), quote_plus(secret), f"Basic {basic}"):
+        provider.answers["/token"] = {"error_description": "x" * 290 + text}  # cutting it first would leave a part of it
+        assert sign_in(client).status_code == 400
+        assert basic[:20] not in caplog.text
+    assert provider.config["clientSecret"][:8] not in caplog.text
+
+
+def test_what_an_avatar_server_says_cannot_rewrite_the_log(client, provider, monkeypatch, caplog):
+    monkeypatch.setattr(oauth2, "_is_public", lambda ip: True)
+    provider.answers["/me.png"] = lambda h: h.wfile.write(b"HTTP/1.1 500 a\r\x1b[2Jforged" + b"a" * 50_000 + b"\r\n\r\n")
+    provider.answers["/user"] = profile(picture=provider.config["userInfoURL"].replace("/user", "/me.png"))
+    assert sign_in(client).status_code == 200
+    assert "failed to fetch the avatar" in caplog.text
+    assert "\r" not in caplog.text and "\x1b" not in caplog.text and len(caplog.text) < 10_000

@@ -44,6 +44,11 @@ TYPES = ("base", "auth", "view")
 _RECORD_ID_PATTERN = "^[a-z0-9]+$"
 _RULES = ("listRule", "viewRule", "createRule", "updateRule", "deleteRule")
 _WEB_URL = re.compile(r"https?://[^\s/?#]+\S*")
+# without these, one provider account could log in to several records, and a device could be stored twice
+_LOGIN_INDEXES = {
+    "_externalAuths": ({"collectionRef", "recordRef", "provider"}, {"collectionRef", "provider", "providerId"}),
+    "_authOrigins": ({"collectionRef", "recordRef", "fingerprint"},),
+}
 _NAME_CHARS = re.compile(r"^\w+\Z", re.ASCII)
 log = logging.getLogger("pybase")
 
@@ -478,6 +483,8 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             raise ValidationError("validation_collection_name_id_duplicate", "The name must not match an existing collection id.")
         if not saved and (is_new or name.lower() != old["name"].lower()) and has_table(conn, name):
             raise ValidationError("validation_collection_name_invalid", "The name shouldn't match with an existing internal table.")
+        if name.lower() == "json_each":  # its table would hide the SQLite function that reads fields with several values
+            raise ValidationError("validation_collection_name_invalid", "The name is used by SQLite.")
 
     def check_fields() -> None:
         fields = col["fields"]
@@ -572,6 +579,12 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             if definition in definitions:
                 raise ValidationErrors({str(i): ValidationError("validation_duplicated_index_definition", "The index definition already exists.")})
             definitions.add(definition)
+        if col["system"] and col["name"] in _LOGIN_INDEXES:
+            unique = [{c.name for c in idx.columns} for idx in map(parse_index, col["indexes"]) if idx.unique and not idx.where]
+            for columns in _LOGIN_INDEXES[col["name"]]:
+                if columns not in unique:
+                    names = ", ".join(sorted(columns))
+                    raise ValidationError("validation_missing_required_unique_index", f"Missing required unique index for the fields {names}.")
         if col["type"] == "auth":
             for name in ("tokenKey", "email"):
                 if not find_single_column_unique_index(col["indexes"], name):
@@ -970,7 +983,7 @@ def sync_table(conn: sqlite3.Connection, new: dict[str, Any], old: dict[str, Any
             name = parse_index(sql).index_name
             if not name:
                 raise ValueError(f"failed to drop index - missing index name: {sql}")
-            conn.execute(f"DROP INDEX IF EXISTS `{name}`")
+            conn.execute("DROP INDEX IF EXISTS `" + name.replace("`", "``") + "`")
     if renamed:
         conn.execute(f"ALTER TABLE `{old['name']}` RENAME TO `{table}`")
 

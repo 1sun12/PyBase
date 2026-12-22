@@ -10,18 +10,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import threading
 from typing import Any
 
 from starlette.responses import Response, StreamingResponse
 
-from pybase.apis.errors import bad_request, forbidden, not_found
+from pybase.apis.errors import bad_request, forbidden, not_found, unauthorized
 from pybase.apis.record_helpers import auth_export, enrich
 from pybase.apis.router import RequestEvent, Router, dumps, bind_body
 from pybase.core import records
 from pybase.core.events import RecordEvent
 from pybase.core.record import Record
 from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, can_access_record
+from pybase.core.tokens import _key
 from pybase.tools.dbx import Expr, SelectQuery
 from pybase.tools.hook import Handler
 from pybase.tools.picker import pick
@@ -44,6 +44,14 @@ def _same_auth(a: Any, b: Any) -> bool:
     return a.id == b.id and a.collection["id"] == b.collection["id"]
 
 
+def _current(app: Any, rec: Record) -> Record | None:
+    # ``rec`` may be out of date (the after hooks run without the write lock) or hold uncommitted changes
+    try:
+        return records.find_by_id(app, rec.collection["id"], rec.id)
+    except LookupError:
+        return None
+
+
 def bind_realtime_api(router: Router) -> None:
     @router.get("/api/realtime")
     def connect(e: RequestEvent) -> Response:
@@ -59,7 +67,7 @@ def bind_realtime_api(router: Router) -> None:
                 deadline = loop.time() + MAX_TIMEOUT
                 while (left := deadline - loop.time()) > 0:
                     try:
-                        message = await asyncio.wait_for(client.queue.get(), min(IDLE_TIMEOUT, left))
+                        message = await asyncio.wait_for(client.next(), min(IDLE_TIMEOUT, left))
                     except TimeoutError:
                         return  # idle or too old: the SDK reconnects on its own
                     if message is None:
@@ -95,7 +103,11 @@ def bind_realtime_api(router: Router) -> None:
         if client.auth is not None and not _same_auth(client.auth, e.auth):
             raise forbidden("The current and the previous request authorization don't match.")
         # shortcut: no realtime connect/subscribe/message hooks yet; add them when a user asks
-        client.auth = e.auth
+        with e.app.subscriptions.auth_lock:  # a login that ends later finds this client, one that ended since the token check is refused
+            auth = _current(e.app, e.auth) if e.auth is not None else None
+            if e.auth is not None and (auth is None or _key(auth, "auth") != _key(e.auth, "auth")):
+                raise unauthorized("The request requires valid record authorization token.")
+            client.auth = auth
         client.unsubscribe()
         client.subscribe(*subs)
         return e.no_content()
@@ -163,23 +175,16 @@ def messages_for(app: Any, action: str, rec: Record) -> list[tuple[Client, str, 
 
 def unset_clients_auth(app: Any, collection_id: str, record_id: str | None = None) -> None:
     """Drop the auth of clients bound to a deleted or rotated auth record (or a whole collection)."""
-    for client in app.subscriptions.clients():
-        auth = client.auth
-        if auth is not None and auth.collection["id"] == collection_id and record_id in (None, auth.id):
-            client.auth = None
+    with app.subscriptions.auth_lock:
+        for client in app.subscriptions.clients():
+            auth = client.auth
+            if auth is not None and auth.collection["id"] == collection_id and record_id in (None, auth.id):
+                client.auth = None
 
 
 def bind_realtime_events(app: Any) -> None:
     """Broadcast record changes and keep client auth in sync. Safe to call more than once."""
     hooks = app.hooks
-    auth_lock = threading.Lock()
-
-    def current(rec: Record) -> Record | None:
-        # ``rec`` may be out of date (the after hooks run without the write lock) or hold uncommitted changes
-        try:
-            return records.find_by_id(app, rec.collection["id"], rec.id)
-        except LookupError:
-            return None
 
     def send(messages: list[tuple[Client, str, str]]) -> None:
         for client, name, data in messages:
@@ -189,7 +194,7 @@ def bind_realtime_events(app: Any) -> None:
         def handler(e: RecordEvent) -> Any:
             if e.app.subscriptions.clients():
                 with e.app.db.snapshot():  # check access on exactly the version that is sent
-                    rec = current(e.record)
+                    rec = _current(e.app, e.record)
                     messages = messages_for(e.app, action, rec) if rec else []
                 send(messages)
             return e.next()
@@ -200,15 +205,15 @@ def bind_realtime_events(app: Any) -> None:
         if e.app.subscriptions.clients():
             # what subscribers could see before the transaction: a cascade or batch may already have removed what the rules look at
             with e.app.db.snapshot():
-                rec = current(e.record)
+                rec = _current(e.app, e.record)
                 messages = messages_for(e.app, "delete", rec) if rec else []
             e.app.db.after_commit(lambda: send(messages))  # only if the delete commits
         return e.next()
 
     def on_auth_update(e: RecordEvent) -> Any:
         if e.record.collection["type"] == "auth" and e.app.subscriptions.clients():
-            with auth_lock:  # read and assign together, so a slower update can't restore an older record
-                rec = current(e.record)
+            with e.app.subscriptions.auth_lock:  # read and assign together, so a slower update can't restore an older record
+                rec = _current(e.app, e.record)
                 for client in e.app.subscriptions.clients():
                     auth = client.auth
                     if auth is not None and auth.id == e.record.id and auth.collection["id"] == e.record.collection["id"]:
