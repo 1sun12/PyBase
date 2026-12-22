@@ -8,30 +8,30 @@ Who works on what, until every contributor has their own GitHub account here. Th
 
 | Issue | Ticket | Branch | Who | State | Shares files with |
 | --- | --- | --- | --- | --- | --- |
-| [#2](https://github.com/1sun12/PyBase/issues/2) | A field pattern can take exponential time | `fix/0020-pattern-engine` |  | open | #8, #24 |
-| [#3](https://github.com/1sun12/PyBase/issues/3) | Password guessing spread over many addresses isn't limited | `fix/0021-per-account-login-limit` |  | open |  |
-| [#4](https://github.com/1sun12/PyBase/issues/4) | Strangers can use up an account's one-time code emails | `fix/0022-otp-mail-cap` |  | open |  |
-| [#5](https://github.com/1sun12/PyBase/issues/5) | A cascade delete sends hidden records to realtime subscribers | `fix/0023-cascade-realtime-rules` |  | open | #21, #23 |
-| [#6](https://github.com/1sun12/PyBase/issues/6) | A guest can keep every worker busy with slow filters | `fix/0024-parallel-filters` |  | open | #13 |
-| [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | `fix/0024-excerpt-cost` |  | open |  |
-| [#8](https://github.com/1sun12/PyBase/issues/8) | Long lists of ids are very slow | `fix/0024-id-list-cost` |  | open | #2, #24 |
-| [#9](https://github.com/1sun12/PyBase/issues/9) | Views made before 0.2.7 can still read secrets | `fix/0025-recheck-stored-views` |  | open | #11 |
-| [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | `fix/0026-import-ids` |  | open | #15 |
-| [#11](https://github.com/1sun12/PyBase/issues/11) | A view preview can block all writes for 10 seconds | `fix/0027-dry-run-lock` |  | open | #9 |
-| [#12](https://github.com/1sun12/PyBase/issues/12) | Passwords over 72 bytes fail without a useful error | `fix/0028-long-passwords` |  | open | #14, #22, #26 |
-| [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | `fix/0029-join-order` |  | open | #6, #14 |
-| [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | `fix/0029-multi-value-json` |  | open | #12, #13, #22 |
-| [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | `fix/0011-import-broken-view` |  | open | #10 |
-| [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | `fix/0014-route-exceptions` |  | open | #17, #18, #19, #20 |
-| [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | `fix/0014-shadowed-routes` |  | open | #16, #18, #19, #20 |
-| [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | `fix/0015-app-imports` |  | open | #16, #17, #19, #20 |
-| [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | `fix/0015-superuser-data-dir` |  | open | #16, #17, #18, #20 |
-| [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | `fix/0015-missing-app` |  | open | #16, #17, #18, #19 |
-| [#21](https://github.com/1sun12/PyBase/issues/21) | Deleting the top of a long cascade chain fails | `fix/0016-deep-cascade` |  | open | #5 |
-| [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | `fix/0017-autogenerate-escapes` |  | open | #12, #14 |
-| [#23](https://github.com/1sun12/PyBase/issues/23) | An open realtime stream delays shutdown | `fix/0018-shutdown-realtime` |  | open | #5, #27 |
-| [#24](https://github.com/1sun12/PyBase/issues/24) | Two outdated comments | `docs/0012-stale-comments` |  | open | #2, #8 |
-| [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | `test/0019-oauth-providers` |  | open |  |
-| [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | `test/0019-smtp-and-mfa` |  | open | #12 |
-| [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | `test/0019-proxies` |  | open | #23 |
-| [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | `test/0019-ci-followups` |  | open |  |
+| [#2](https://github.com/1sun12/PyBase/issues/2) | A field pattern can take exponential time | `fix/0020-pattern-engine` | CodeDemon | claimed | #8, #24 |
+| [#3](https://github.com/1sun12/PyBase/issues/3) | Password guessing spread over many addresses isn't limited | `fix/0021-per-account-login-limit` | CodeDemon | claimed |  |
+| [#4](https://github.com/1sun12/PyBase/issues/4) | Strangers can use up an account's one-time code emails | `fix/0022-otp-mail-cap` | CodeDemon | claimed |  |
+| [#5](https://github.com/1sun12/PyBase/issues/5) | A cascade delete sends hidden records to realtime subscribers | `fix/0023-cascade-realtime-rules` | CodeDemon | claimed | #21, #23 |
+| [#6](https://github.com/1sun12/PyBase/issues/6) | A guest can keep every worker busy with slow filters | `fix/0024-parallel-filters` | CodeDemon | claimed | #13 |
+| [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | `fix/0024-excerpt-cost` | Mango | claimed |  |
+| [#8](https://github.com/1sun12/PyBase/issues/8) | Long lists of ids are very slow | `fix/0024-id-list-cost` | CodeDemon | claimed | #2, #24 |
+| [#9](https://github.com/1sun12/PyBase/issues/9) | Views made before 0.2.7 can still read secrets | `fix/0025-recheck-stored-views` | CodeDemon | claimed | #11 |
+| [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | `fix/0026-import-ids` | Mango | claimed | #15 |
+| [#11](https://github.com/1sun12/PyBase/issues/11) | A view preview can block all writes for 10 seconds | `fix/0027-dry-run-lock` | CodeDemon | claimed | #9 |
+| [#12](https://github.com/1sun12/PyBase/issues/12) | Passwords over 72 bytes fail without a useful error | `fix/0028-long-passwords` | CodeDemon | claimed | #14, #22, #26 |
+| [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | `fix/0029-join-order` | CodeDemon | claimed | #6, #14 |
+| [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | `fix/0029-multi-value-json` | CodeDemon | claimed | #12, #13, #22 |
+| [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | `fix/0011-import-broken-view` | Mango | claimed | #10 |
+| [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | `fix/0014-route-exceptions` | Mango | claimed | #17, #18, #19, #20 |
+| [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | `fix/0014-shadowed-routes` | Mango | claimed | #16, #18, #19, #20 |
+| [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | `fix/0015-app-imports` | Mango | claimed | #16, #17, #19, #20 |
+| [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | `fix/0015-superuser-data-dir` | Mango | claimed | #16, #17, #18, #20 |
+| [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | `fix/0015-missing-app` | Mango | claimed | #16, #17, #18, #19 |
+| [#21](https://github.com/1sun12/PyBase/issues/21) | Deleting the top of a long cascade chain fails | `fix/0016-deep-cascade` | CodeDemon | claimed | #5 |
+| [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | `fix/0017-autogenerate-escapes` | CodeDemon | claimed | #12, #14 |
+| [#23](https://github.com/1sun12/PyBase/issues/23) | An open realtime stream delays shutdown | `fix/0018-shutdown-realtime` | CodeDemon | claimed | #5, #27 |
+| [#24](https://github.com/1sun12/PyBase/issues/24) | Two outdated comments | `docs/0012-stale-comments` | CodeDemon | claimed | #2, #8 |
+| [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | `test/0019-oauth-providers` | Mango | claimed |  |
+| [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | `test/0019-smtp-and-mfa` | Mango | claimed | #12 |
+| [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | `test/0019-proxies` | Mango | claimed | #23 |
+| [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | `test/0019-ci-followups` | Mango | claimed |  |
