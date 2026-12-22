@@ -1,5 +1,6 @@
 """The Record model and the save/delete pipeline: hooks, validation, autodate, auth and cascades."""
 
+import re
 import secrets
 import sqlite3
 import threading
@@ -52,6 +53,13 @@ def test_random_from_pattern():
     assert random_from_pattern("ab[x]{3}") == "abxxx"
 
 
+def test_random_from_pattern_understands_escapes():
+    value = random_from_pattern(r"\d{5}")
+    assert len(value) == 5 and value.isdigit()
+    assert random_from_pattern(r"a\.b") == "a.b"
+    assert re.fullmatch(r"\d-\w{40}[\d_]{40}", random_from_pattern(r"\d-\w{40}[\d_]{40}"), re.ASCII)
+
+
 def test_create_sets_id_and_autodates(app):
     p = app.records("posts").create({"title": "Hi"})
     assert len(p.id) == 15 and not p.is_new
@@ -59,6 +67,13 @@ def test_create_sets_id_and_autodates(app):
     assert out["created"] and out["created"] == out["updated"]
     assert list(out) == sorted(out)  # Go's deterministic JSON sorts keys
     assert out["collectionName"] == "posts"
+
+
+def test_all_dates_of_one_save_are_the_same(app, monkeypatch):
+    times = iter(f"2026-01-01 00:00:00.{i:03d}Z" for i in range(100))
+    monkeypatch.setattr("pybase.core.records.datetime_now", lambda: next(times))
+    p = app.records("posts").create({"title": "Hi"})
+    assert p.get("created") == p.get("updated")
 
 
 def test_update_touches_updated_only(app):
@@ -194,6 +209,31 @@ def test_cascade_delete(app):
     assert posts.get(p2.id)  # rolled back
     app.records("pins").delete(pin.id)
     posts.delete(p2.id)
+
+
+def test_a_long_cascade_chain_can_be_deleted(app):
+    with app.db.write() as tx:
+        col = C.new_collection("base", "nodes")
+        C.save(tx, col, auto_id=True)
+        C.bind(col, {"fields": [*col["fields"], {"type": "relation", "name": "parent", "collectionId": col["id"], "maxSelect": 1, "cascadeDelete": True}]})
+        C.save(tx, col)
+    nodes = app.records("nodes")
+    first = last = nodes.create({})
+    with app.db.write():
+        for _ in range(1000):
+            last = nodes.create({"parent": last.id})
+    nodes.update(first.id, {"parent": last.id})  # a circle must end too
+    left = []
+
+    def execute(e):
+        e.next()
+        if e.record.id == first.id:
+            left.extend(nodes.all())
+
+    app.on_record_delete_execute("nodes")(execute)
+    nodes.delete(first.id)
+    assert left == []  # the hook of the deleted record still runs after the whole cascade
+    assert nodes.all() == []
 
 
 def test_2a_password_hashes_verify(app):

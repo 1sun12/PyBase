@@ -165,3 +165,15 @@ def test_snapshot_ignores_later_writes(db):
             assert count() == 1
         assert count() == 0
     assert count() == 1
+
+
+def test_snapshot_inside_a_write_sees_the_state_before_it(db):
+    count = lambda: db.conn().execute("SELECT count(*) FROM t").fetchone()[0]  # noqa: E731
+    with db.write() as tx:
+        tx.execute("INSERT INTO t VALUES (1)")
+        with db.snapshot():
+            assert count() == 0
+            with db.write():  # e.g. a hook that saves while a broadcast is being built
+                assert count() == 1
+            assert count() == 0
+        assert count() == 1

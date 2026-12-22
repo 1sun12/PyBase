@@ -79,9 +79,11 @@ The actions are `list`, `view`, `create`, `update`, `delete`, `file`, `auth` (ev
 
 Only the most specific matching rule applies, in the order of the table. Superusers and the addresses in `rateLimits.excludedIPs` (single IPs, or subnets like `10.0.0.0/8`) are never limited. The items of a batch are counted one by one. Counters are kept in memory, so a restart clears them.
 
+Apart from these rules, PyBase works on at most 10 requests per address at the same time. Further ones wait for their turn, they aren't refused. This is always on, for everyone, and open realtime connections don't count.
+
 ## Behind a proxy
 
-If PyBase runs behind a reverse proxy, every request seems to come from the proxy, and **all your visitors share one rate limit**. Name the header in which your proxy sends the visitor's address:
+If PyBase runs behind a reverse proxy, every request seems to come from the proxy, and **all your visitors share one rate limit** and the 10 parallel requests. Name the header in which your proxy sends the visitor's address:
 
 ```json
 { "trustedProxy": { "headers": ["X-Forwarded-For"] } }

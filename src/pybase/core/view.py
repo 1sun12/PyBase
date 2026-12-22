@@ -8,6 +8,7 @@ Queries come from superusers only. They can read every table, so a view decides 
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 from collections.abc import Iterator
@@ -23,7 +24,9 @@ from pybase.tools.dbutils import split
 from pybase.tools.dbx import time_limit
 from pybase.tools.security import random_string
 
-__all__ = ["ViewError", "create", "dry_run", "fields_of", "files_path", "savepoint"]
+__all__ = ["ViewError", "close_unsafe", "create", "dry_run", "fields_of", "files_path", "savepoint"]
+
+log = logging.getLogger("pybase")
 
 SAMPLE_SECONDS = 10
 
@@ -218,17 +221,17 @@ def _guard(conn: sqlite3.Connection, query: str) -> None:
         conn.set_authorizer(writes_in_transaction(conn))  # the writer's own rule
 
 
-def _create(conn: sqlite3.Connection, name: str, query: str) -> list[sqlite3.Row]:
+def _create(conn: sqlite3.Connection, name: str, query: str, kind: str = "VIEW") -> list[sqlite3.Row]:
     """Create the SQL view and return its columns. Reading them is what finds missing tables and columns."""
     _guard(conn, query)
     # wrapped, so the query can't be anything but a SELECT
-    conn.execute(f"CREATE VIEW `{name}` AS SELECT * FROM ({query}\n)")
+    conn.execute(f"CREATE {kind} `{name}` AS SELECT * FROM ({query}\n)")
     return conn.execute(f"PRAGMA table_info(`{name}`)").fetchall()
 
 
 def _columns(conn: sqlite3.Connection, query: str) -> list[sqlite3.Row]:
     with savepoint(conn, keep=False):
-        return _create(conn, "_temp_" + random_string(8), query)
+        return _create(conn, "_temp_" + random_string(8), query, "TEMP VIEW")  # needs no write lock
 
 
 def fields_of(conn: sqlite3.Connection, query: str) -> list[dict[str, Any]]:
@@ -305,3 +308,20 @@ def files_path(conn: sqlite3.Connection, view: dict[str, Any], field: str, filen
     match = f"EXISTS (SELECT 1 FROM json_each(`{table}`.`{field}`) je WHERE je.value = ?)" if is_multiple(original) else f"`{field}` = ?"
     row = conn.execute(f"SELECT `id` FROM `{table}` WHERE {match} LIMIT 1", (filename,)).fetchone()
     return f"{source['id']}/{row[0]}" if row else None
+
+
+def close_unsafe(conn: sqlite3.Connection) -> None:
+    """Leave stored views that read secrets to superusers: versions before 0.2.7 saved them without the check."""
+    for col in C.find_all(conn):
+        if col["type"] != "view" or (col["listRule"] is None and col["viewRule"] is None):
+            continue
+        try:
+            _guard(conn, normalize(col["options"].get("viewQuery") or ""))
+        except ViewError as err:
+            conn.execute("UPDATE `_collections` SET `listRule` = NULL, `viewRule` = NULL WHERE `id` = ?", (col["id"],))
+            log.warning(
+                "only superusers can read the view %r now: %s. Change its viewQuery, then set its rules again (listRule was %r, viewRule was %r)",
+                col["name"], err, col["listRule"], col["viewRule"],
+            )  # fmt: skip
+        except sqlite3.Error:
+            pass  # the query doesn't work, so nobody can read the view
