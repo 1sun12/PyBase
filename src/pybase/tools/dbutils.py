@@ -61,7 +61,8 @@ class Index:
     where: str = ""
 
     def is_valid(self) -> bool:
-        return bool(self.index_name and self.table_name and self.columns)
+        # a backtick would end the quoted name, and what follows would be SQL
+        return bool(self.index_name and self.table_name and self.columns) and "`" not in self.schema_name + self.index_name
 
     def build(self) -> str:
         """Normalized SQL. "" when the index isn't valid."""

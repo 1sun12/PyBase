@@ -970,7 +970,7 @@ def sync_table(conn: sqlite3.Connection, new: dict[str, Any], old: dict[str, Any
             name = parse_index(sql).index_name
             if not name:
                 raise ValueError(f"failed to drop index - missing index name: {sql}")
-            conn.execute(f"DROP INDEX IF EXISTS `{name}`")
+            conn.execute("DROP INDEX IF EXISTS `" + name.replace("`", "``") + "`")
     if renamed:
         conn.execute(f"ALTER TABLE `{old['name']}` RENAME TO `{table}`")
 

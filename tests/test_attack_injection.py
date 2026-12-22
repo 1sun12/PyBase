@@ -226,10 +226,22 @@ def test_indexes_cannot_hold_other_sql(client, app, su):
             assert refused(client, su, name="notes", type="base", fields=[{"type": "text", "name": "title"}], indexes=[index]), index
 
 
-@pytest.mark.xfail(strict=True, reason="#120")
 def test_an_index_name_cannot_hold_sql(client, app, su):
-    index = "CREATE UNIQUE INDEX i`/**/on/**/`_superusers`(`verified`)--`x ON notes (title)"
-    assert refused(client, su, name="notes", type="base", fields=[{"type": "text", "name": "title"}], indexes=[index])
+    fields = [{"type": "text", "name": "title"}]
+    save(client, su, "existing", fields=fields)
+    with nothing_changes(app):
+        for name in ("i`/**/on/**/`_superusers`(`verified`)--`x", "main`.`i`/**/on/**/`_superusers`(`verified`)--`", "`main`.`i`` `", "i``x"):
+            index = f"CREATE UNIQUE INDEX {name} ON notes (title)"
+            assert refused(client, su, name="notes", type="base", fields=fields, indexes=[index]), name
+            assert client.patch(f"{URL}/existing", headers=su, json={"indexes": [index]}).status_code == 400, name
+
+
+def test_an_index_with_a_bad_name_can_be_removed(client, app, su):
+    """One that was saved before such names were refused."""
+    col = save(client, su, "notes", fields=[{"type": "text", "name": "title"}])
+    with app.db.write() as conn:
+        conn.execute("UPDATE _collections SET indexes = ? WHERE id = ?", (json.dumps(["CREATE INDEX i`x`y ON notes (title)"]), col["id"]))
+    assert client.patch(f"{URL}/notes", headers=su, json={"indexes": []}).status_code == 200
 
 
 def test_an_index_stays_on_its_own_collection(client, app, su, targets):
@@ -295,18 +307,23 @@ def test_views_cannot_reach_secrets(client, app, su, targets):
         assert "may not read" in r.text, query  # and not because of a mistake in the query
 
 
-@pytest.mark.xfail(strict=True, reason="#119")
 @pytest.mark.parametrize("query", [
     "SELECT 'a' AS id, (SELECT group_concat(password) FROM users FULL JOIN (SELECT 'x' AS password) USING (password)) AS v",
     "SELECT 'a' AS id, (SELECT group_concat(tokenKey) FROM _superusers NATURAL FULL JOIN (SELECT 'x' AS tokenKey)) AS v",
     "SELECT 'a' AS id, (SELECT group_concat(value) FROM _params FULL JOIN (SELECT 'x' AS value) USING (value)) AS v",
     "SELECT 'a' AS id, (SELECT COUNT(*) FROM users JOIN (SELECT 'x' AS password) USING (password)) AS v",
+    "SELECT 'a' AS id, (SELECT group_concat(password) FROM [Users] FULL JOIN (SELECT 'x' AS password)USING/**/( id , \"PassWord\" )) AS v",
+    "SELECT 'a' AS id, (SELECT group_concat(password) FROM 'users' FULL JOIN (SELECT 'x' AS password) USING ('password')) AS v",
+    "SELECT 'a' AS id, (SELECT group_concat(password) FROM users FULL -- '\n NATURAL /* */ JOIN (SELECT 'x' AS password)) AS v",
+    "SELECT 'a' AS id, (SELECT group_concat(id) FROM _params NATURAL FULL JOIN (SELECT 'x' AS id)) AS v",
+    "SELECT 'a' AS id, ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10) IN users) AS v",
 ])
 def test_views_cannot_merge_secret_columns(client, app, su, query):
     assert view_is_refused(client, app, su, query)
+    r = client.post(f"{URL}/meta/dry-run-view", headers=su, json={"query": query})
+    assert "may not read" in r.text
 
 
-@pytest.mark.xfail(strict=True, reason="#119")
 def test_views_cannot_read_the_database_file(client, app, su):
     for table in ("dbstat", "sqlite_dbpage", "sqlite_stmt"):  # which of them exist depends on the SQLite that Python uses
         assert view_is_refused(client, app, su, f"SELECT 'a' AS id, (SELECT COUNT(*) FROM {table}) AS v"), table
@@ -316,7 +333,27 @@ def test_a_view_cannot_reach_secrets_through_another_view(client, app, su, monke
     with monkeypatch.context() as m:
         m.setattr(view, "_guard", lambda *_: None)  # saved by a version without the check
         save(client, su, "old", type="view", viewQuery="SELECT id, (password || '') AS v FROM _superusers")
+        merged = "(SELECT group_concat(password) FROM users FULL JOIN (SELECT 'x' AS password) USING (password))"
+        save(client, su, "merged", type="view", listRule="", viewQuery=f"SELECT 'a' AS id, {merged} AS v")
     assert view_is_refused(client, app, su, "SELECT id, v FROM old")
+    assert view_is_refused(client, app, su, "SELECT id, v FROM merged")
+    with app.db.write() as conn:
+        view.close_unsafe(conn)  # what happens at startup
+    assert client.get(f"{URL}/merged/records").status_code == 403
+
+
+def test_other_joins_still_work_in_views(client, su, targets):
+    """Joins on columns that aren't secret, and words that only look like the refused ones."""
+    save(client, su, "extra", fields=[{"type": "text", "name": "password"}, {"type": "text", "name": "natural"}])
+    for i, query in enumerate((
+        "SELECT 'a' AS id, (SELECT COUNT(*) FROM users JOIN staff USING (id)) AS v",
+        "SELECT u.id, u.name FROM users u LEFT JOIN owned o ON o.owner = u.id",
+        "SELECT 'a' AS id, (SELECT group_concat(password) FROM extra e JOIN extra f USING (id, password)) AS v",
+        "SELECT 'a' AS id, (SELECT COUNT(*) FROM extra NATURAL JOIN public) AS v",
+        "SELECT id, natural FROM extra",
+        "SELECT id, ('a natural join using (password)') AS v FROM users -- natural join",
+    )):  # fmt: skip
+        save(client, su, f"view{i}", type="view", viewQuery=query)
 
 
 def test_hidden_fields_stay_hidden_in_views(client, su, targets):
