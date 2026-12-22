@@ -36,8 +36,8 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | `test/0019-proxies` |  | open | #23 |
 | [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | `test/0019-ci-followups` | Mango | claimed |  |
 | [#54](https://github.com/1sun12/PyBase/issues/54) | Saving a view with a slow query blocks all writes for 10 seconds | `fix/0031-view-save-lock` |  | open | #10, #15 |
-| [#55](https://github.com/1sun12/PyBase/issues/55) | Searching json fields for letters like é finds nothing | `fix/0032-json-field-search` |  | open |  |
+| [#55](https://github.com/1sun12/PyBase/issues/55) | Searching json fields for letters like é finds nothing | `fix/0032-json-field-search` | CodeDemon | claimed |  |
 | [#56](https://github.com/1sun12/PyBase/issues/56) | SIGTERM loses emails that are waiting to be sent | `fix/0033-sigterm-cleanup` |  | open | #27 |
-| [#57](https://github.com/1sun12/PyBase/issues/57) | `cascadeDelete: "false"` sent as text deletes the children | `fix/0046-field-setting-types` |  | open | #10, #15, #58 |
-| [#58](https://github.com/1sun12/PyBase/issues/58) | url fields accept javascript:// links and domains that aren't allowed | `fix/0047-url-checks` |  | open | #57 |
+| [#57](https://github.com/1sun12/PyBase/issues/57) | `cascadeDelete: "false"` sent as text deletes the children | `fix/0046-field-setting-types` | CodeDemon | claimed | #10, #15, #58 |
+| [#58](https://github.com/1sun12/PyBase/issues/58) | url fields accept javascript:// links and domains that aren't allowed | `fix/0047-url-checks` | CodeDemon | claimed | #57 |
 | [#59](https://github.com/1sun12/PyBase/issues/59) | A header that isn't UTF-8 gives a plain 500 error | `fix/0048-header-bytes` |  | open | #16, #17 |
