@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import signal
+import threading
 from typing import Any
 
 import uvicorn
@@ -44,6 +46,9 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
             timeout_graceful_shutdown=10,  # for requests that never finish, e.g. a stalled upload
         )
 
+    # uvicorn stops cleanly, then raises the signal again. By default SIGTERM would end the process there, before app.close()
+    if threading.current_thread() is threading.main_thread() and signal.getsignal(signal.SIGTERM) is signal.SIG_DFL:
+        signal.signal(signal.SIGTERM, signal.default_int_handler)  # the same as Ctrl+C
     try:
         app.hooks.serve.trigger(AppEvent(app, router), run)
     finally:
