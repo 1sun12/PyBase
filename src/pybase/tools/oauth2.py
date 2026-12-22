@@ -7,6 +7,7 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -229,19 +230,23 @@ def _is_public(ip: str) -> bool:
     return address.is_global and not address.is_multicast
 
 
+def _connect_public(address: tuple[str, int], timeout: Any, source: Any = None) -> socket.socket:
+    """``socket.create_connection`` that checks the address first and connects to the checked one, so DNS tricks don't help."""
+    error = OSError("the address isn't public")
+    for *_, found in socket.getaddrinfo(*address, type=socket.SOCK_STREAM):
+        ip = str(found[0])
+        if _is_public(ip):
+            try:
+                return socket.create_connection((ip, address[1]), timeout, source)
+            except OSError as err:
+                error = err
+    raise error
+
+
 def _guarded(base: type[http.client.HTTPConnection]) -> type[http.client.HTTPConnection]:
     class Guarded(base):  # type: ignore[misc, valid-type]
         def connect(self) -> None:
-            plain = self._create_connection
-
-            def create(*args: Any, **kwargs: Any) -> Any:
-                sock = plain(*args, **kwargs)
-                if not _is_public(sock.getpeername()[0]):  # checked on the real connection, so DNS tricks don't help
-                    sock.close()
-                    raise OSError("the address isn't public")
-                return sock
-
-            self._create_connection = create
+            self._create_connection = _connect_public
             super().connect()
 
     return Guarded
@@ -262,7 +267,10 @@ def download_public_file(url: str) -> File:
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         raise OAuth2Error("not a web address")
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _GuardedHTTP, _GuardedHTTPS)
+    opener = urllib.request.OpenerDirector()  # build_opener would add FTP, which a redirect can lead to
+    for handler in (_GuardedHTTP, _GuardedHTTPS, urllib.request.UnknownHandler, urllib.request.HTTPRedirectHandler,
+                    urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor):  # fmt: skip
+        opener.add_handler(handler())
     try:
         with opener.open(urllib.request.Request(url, headers={"User-Agent": "PyBase"}), timeout=10) as response:
             content = _read(response, MAX_AVATAR + 1)
