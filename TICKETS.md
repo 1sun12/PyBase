@@ -55,7 +55,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#122](https://github.com/1sun12/PyBase/issues/122) | Tokens without an expiry time are accepted | 0.2.8 | `fix/0091-require-exp` | CodeDemon | claimed |  |  |
 | [#123](https://github.com/1sun12/PyBase/issues/123) | Avatar downloads can reach the local network | 0.2.8 | `fix/0092-avatar-network` | CodeDemon | done |  | #124, #125, #126, #101 |
 | [#124](https://github.com/1sun12/PyBase/issues/124) | Slow headers of an OAuth2 or avatar server hold a worker forever | 0.2.8 | `fix/0093-oauth2-slow-headers` | CodeDemon | done |  | #123, #125, #126 |
-| [#125](https://github.com/1sun12/PyBase/issues/125) | A provider's error text goes into the log unchecked | 0.2.8 | `fix/0094-oauth2-log-text` | CodeDemon | in review |  | #123, #124, #126 |
+| [#125](https://github.com/1sun12/PyBase/issues/125) | A provider's error text goes into the log unchecked | 0.2.8 | `fix/0094-oauth2-log-text` | CodeDemon | done |  | #123, #124, #126 |
 | [#126](https://github.com/1sun12/PyBase/issues/126) | ID tokens that aren't valid yet are accepted | 0.2.8 | `fix/0095-id-token-nbf` | Jal291006 | claimed |  | #123, #124, #125 |
 | [#128](https://github.com/1sun12/PyBase/issues/128) | A subscription request can bring back a login that has ended | 0.2.8 | `fix/0096-realtime-login-race` | CodeDemon | in review |  | #129, #130 |
 | [#129](https://github.com/1sun12/PyBase/issues/129) | A realtime client that never reads fills the memory | 0.2.8 | `fix/0097-realtime-queue-limit` | CodeDemon | in review |  | #128, #130 |
