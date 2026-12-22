@@ -206,7 +206,12 @@ def test_superusers_can_filter_by_hidden_fields(app, client, su, user_auth):
     assert user.sent == []  # still hidden from everyone else
 
 
-@pytest.mark.xfail(strict=True, reason="0018: open streams keep the server running")
+def test_a_stream_that_connects_while_the_server_stops_ends(app, client):
+    app.subscriptions.close()
+    with client.stream("GET", "/api/realtime") as r:
+        assert "event:PB_CONNECT" in list(r.iter_lines())  # hangs if the stream stays open
+
+
 def test_the_server_stops_while_a_stream_is_open(tmp_path):
     import http.client
     import socket
