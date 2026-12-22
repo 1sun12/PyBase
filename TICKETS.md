@@ -58,7 +58,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#125](https://github.com/1sun12/PyBase/issues/125) | A provider's error text goes into the log unchecked | 0.2.8 | `fix/0094-oauth2-log-text` | CodeDemon | done |  | #123, #124, #126 |
 | [#126](https://github.com/1sun12/PyBase/issues/126) | ID tokens that aren't valid yet are accepted | 0.2.8 | `fix/0095-id-token-nbf` | Jal291006 | claimed |  | #123, #124, #125 |
 | [#128](https://github.com/1sun12/PyBase/issues/128) | A subscription request can bring back a login that has ended | 0.2.8 | `fix/0096-realtime-login-race` | CodeDemon | done |  | #129, #130 |
-| [#129](https://github.com/1sun12/PyBase/issues/129) | A realtime client that never reads fills the memory | 0.2.8 | `fix/0097-realtime-queue-limit` | CodeDemon | in review |  | #128, #130 |
+| [#129](https://github.com/1sun12/PyBase/issues/129) | A realtime client that never reads fills the memory | 0.2.8 | `fix/0097-realtime-queue-limit` | CodeDemon | done |  | #128, #130 |
 | [#130](https://github.com/1sun12/PyBase/issues/130) | A guest's realtime subscriptions can make every save slow | 0.2.8 | `fix/0098-realtime-filter-cost` | CodeDemon | claimed |  | #128, #129 |
 | [#142](https://github.com/1sun12/PyBase/issues/142) | The queries that check create and manage rules have no time limit | 0.2.8 | `fix/0099-rule-time-limit` | CodeDemon | claimed |  | #143 |
 | [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | claimed |  | #142 |
