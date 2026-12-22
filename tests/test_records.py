@@ -61,6 +61,13 @@ def test_create_sets_id_and_autodates(app):
     assert out["collectionName"] == "posts"
 
 
+def test_all_dates_of_one_save_are_the_same(app, monkeypatch):
+    times = iter(f"2026-01-01 00:00:00.{i:03d}Z" for i in range(100))
+    monkeypatch.setattr("pybase.core.records.datetime_now", lambda: next(times))
+    p = app.records("posts").create({"title": "Hi"})
+    assert p.get("created") == p.get("updated")
+
+
 def test_update_touches_updated_only(app):
     p = app.records("posts").create({"title": "Hi"})
     created = p.get("created")
