@@ -111,7 +111,8 @@ def test_the_order_of_relation_filters_does_not_matter(client, su, app):
     org = app.records("orgs").create({"name": "o"})
     author = app.records("authors").create({"name": "a", "org": org.id})
     app.records("books").create({"name": "b", "author": author.id})
-    for text in ("author.name = 'a' && author.org.name = 'o'", "author.org.name = 'o' && author.name = 'a'"):
+    # "||", because some SQLite versions repair the join order themselves for "&&"
+    for text in ("author.name = 'a' || author.org.name = 'o'", "author.org.name = 'o' || author.name = 'a'"):
         r = client.get("/api/collections/books/records", params={"filter": text})
         assert (r.status_code, len(r.json().get("items", []))) == (200, 1), text
 
