@@ -148,3 +148,13 @@ def test_normalize_drops_unknown_keys_and_rejects_unknown_types():
     assert normalize({"type": "bool", "name": "b", "junk": 1}) == new_field("bool", "b")
     with pytest.raises(ValidationError):
         normalize({"type": "nope"})
+
+
+@pytest.mark.xfail(strict=True, reason="0020: patterns are checked with a backtracking engine")
+def test_a_pattern_check_is_never_slow():
+    import time
+
+    start = time.monotonic()
+    with pytest.raises(ValidationError):
+        validate_value(new_field("text", "a", pattern="^(a+)+$"), "a" * 24 + "!")
+    assert time.monotonic() - start < 0.2
