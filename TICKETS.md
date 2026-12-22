@@ -31,7 +31,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | `fix/0017-autogenerate-escapes` | CodeDemon | claimed | #12, #14 |
 | [#23](https://github.com/1sun12/PyBase/issues/23) | An open realtime stream delays shutdown | `fix/0018-shutdown-realtime` | CodeDemon | claimed | #5, #27 |
 | [#24](https://github.com/1sun12/PyBase/issues/24) | Two outdated comments | `docs/0012-stale-comments` | CodeDemon | claimed | #2, #8 |
-| [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | `test/0019-oauth-providers` | Mango | claimed |  |
-| [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | `test/0019-smtp-and-mfa` | Mango | claimed | #12 |
-| [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | `test/0019-proxies` | Mango | claimed | #23 |
+| [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | `test/0019-oauth-providers` |  | open |  |
+| [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | `test/0019-smtp-and-mfa` |  | open | #12 |
+| [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | `test/0019-proxies` |  | open | #23 |
 | [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | `test/0019-ci-followups` | Mango | claimed |  |
