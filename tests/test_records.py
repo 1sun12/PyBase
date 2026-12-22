@@ -52,6 +52,13 @@ def test_random_from_pattern():
     assert random_from_pattern("ab[x]{3}") == "abxxx"
 
 
+@pytest.mark.xfail(strict=True, reason="0017: escapes are copied as plain text")
+def test_random_from_pattern_understands_escapes():
+    value = random_from_pattern(r"\d{5}")
+    assert len(value) == 5 and value.isdigit()
+    assert random_from_pattern(r"a\.b") == "a.b"
+
+
 def test_create_sets_id_and_autodates(app):
     p = app.records("posts").create({"title": "Hi"})
     assert len(p.id) == 15 and not p.is_new
