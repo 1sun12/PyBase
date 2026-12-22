@@ -191,7 +191,6 @@ def test_no_events_after_a_login_ended(app, client, su, targets, listen, how):
     assert [e["record"]["title"] for _, e in sent] == ["one"]
 
 
-@pytest.mark.xfail(strict=True, reason="#128")
 @pytest.mark.parametrize("how", ["password", "deleted", "secret"])
 def test_a_subscription_that_started_before_a_login_ended_does_not_bring_it_back(app, client, su, targets, monkeypatch, listen, how):
     """The token is checked first. Its login ends before the subscription is stored."""
