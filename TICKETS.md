@@ -36,7 +36,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | 0.3.0 | `test/0019-oauth-providers` |  | open | test accounts |  |
 | [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | 0.3.0 | `test/0019-smtp-and-mfa` |  | open | test accounts | #12 |
 | [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | 0.3.0 | `test/0019-proxies` |  | open |  | #23 |
-| [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | 0.2.8 | `test/0019-ci-followups` | Mango | claimed |  |  |
+| [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | 0.2.8 | `test/0019-ci-followups` | Mango | in review |  |  |
 | [#54](https://github.com/1sun12/PyBase/issues/54) | Saving a view with a slow query blocks all writes for 10 seconds | 0.2.8 | `fix/0031-view-save-lock` | CodeDemon | done |  | #10, #15 |
 | [#55](https://github.com/1sun12/PyBase/issues/55) | Searching json fields for letters like é finds nothing | 0.2.8 | `fix/0032-json-field-search` | CodeDemon | done |  |  |
 | [#56](https://github.com/1sun12/PyBase/issues/56) | SIGTERM loses emails that are waiting to be sent | 0.2.8 | `fix/0033-sigterm-cleanup` | CodeDemon | done |  | #27 |
@@ -66,7 +66,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | claimed |  |  |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | done | #60 |  |
-| [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | claimed | #60 |  |
+| [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | in review | #60 |  |
 | [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | 0.3.0 | `test/0037-attack-tokens` | CodeDemon | done | #60 |  |
 | [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | 0.3.0 | `test/0038-attack-logins` | Mango | in review | #60 |  |
 | [#65](https://github.com/1sun12/PyBase/issues/65) | Attack suite: a hostile OAuth2 provider | 0.3.0 | `test/0039-attack-oauth2` | CodeDemon | done | #60 |  |
