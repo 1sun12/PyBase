@@ -446,7 +446,7 @@ def drip(before, stop):
 SLOW = {"body": b"HTTP/1.1 200 OK\r\n\r\n", "headers": b"HTTP/1.1 200 OK\r\nX-A: "}
 
 
-@pytest.mark.parametrize("part", ["body", pytest.param("headers", marks=pytest.mark.xfail(strict=True, reason="#124"))])
+@pytest.mark.parametrize("part", ["body", "headers"])
 @pytest.mark.parametrize("path", ["/token", "/me.png"])
 def test_a_slow_answer_ends_in_time_and_holds_up_nobody(client, app, su, provider, monkeypatch, path, part):
     stop, result = threading.Event(), []
