@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
 from typing import Any
 
@@ -168,10 +169,34 @@ def _typed_settings(tx: sqlite3.Connection) -> None:
             tx.execute("UPDATE `_collections` SET fields = ? WHERE id = ?", (fixed, id))
 
 
+def _unescape(text: str) -> str:
+    """JSON text with its ``\\u00e9`` escapes replaced by the letters. The rest of the text stays as it is."""
+
+    def letters(m: re.Match[str]) -> str:
+        if m[0] == r"\\":  # an escaped backslash, so a "u" behind it is only a letter
+            return m[0]
+        out = json.dumps(json.loads(f'"{m[0]}"'), ensure_ascii=False)[1:-1]
+        return m[0] if re.search("[\ud800-\udfff]", out) else out  # half a surrogate pair can't be stored
+
+    return re.sub(r"\\\\|(?:\\u[0-9a-fA-F]{4})+", letters, text)
+
+
+def _unescaped_json(tx: sqlite3.Connection) -> None:
+    """Rewrite the ``json`` fields that PyBase up to 0.2.7 stored with escapes, which a search doesn't find."""
+    tx.create_function("pybase_unescape", 1, _unescape)
+    for table, fields in tx.execute("SELECT name, fields FROM `_collections` WHERE type != 'view'").fetchall():
+        for f in json.loads(fields):
+            if f["type"] == "json":
+                col = f"`{f['name']}`"
+                # OR IGNORE: under a unique index, the other form may already be taken by another row
+                tx.execute(f"UPDATE OR IGNORE `{table}` SET {col} = pybase_unescape({col}) WHERE instr({col}, '\\u') AND json_valid({col})")
+
+
 # PyBase's own data changes. Not in SYSTEM, whose names decide if a database is up to date.
 DATA: list[migrations.Migration] = [
     ("pybase_0001_compact_lists.py", _compact_lists),
     ("pybase_0002_typed_settings.py", _typed_settings),
+    ("pybase_0003_unescaped_json.py", _unescaped_json),
 ]
 
 

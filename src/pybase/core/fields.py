@@ -223,8 +223,8 @@ def _json_raw(raw: Any) -> str | None:
                 return raw
             except ValueError:
                 pass
-        return json.dumps(raw)
-    return json.dumps(raw, separators=(",", ":"), sort_keys=True)
+        return json.dumps(raw, ensure_ascii=False)
+    return json.dumps(raw, separators=(",", ":"), sort_keys=True, ensure_ascii=False)  # a filter searches this text
 
 
 def prepare_value(field: dict[str, Any], raw: Any) -> Any:

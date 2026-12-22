@@ -257,9 +257,8 @@ class _Runner:
                 except ValueError:
                     pass
         elif value is not None and not isinstance(value, (bool, int, float)):
-            escape = f is None or f["type"] not in MULTI_VALUE_TYPES  # json fields are stored with escapes, lists without
             value = (
-                json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=escape)
+                json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)  # the form that fields are stored in
                 if isinstance(value, (dict, list))
                 else to_string(value)
             )
