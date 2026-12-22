@@ -73,9 +73,9 @@ def main(argv: list[str] | None = None) -> int:
     # --dir works before or after the subcommand, like a global flag
     data = argparse.ArgumentParser(add_help=False)
     data.add_argument("--dir", default=argparse.SUPPRESS, help="the data directory (default: pb_data)")
+    data.add_argument("--app", help="the Python file that defines `app` and its hooks (default: ./main.py if it exists)")
     serve = commands.add_parser("serve", help="start the web server", parents=[data])
     serve.add_argument("--http", default="127.0.0.1:8090", help="host:port to listen on (default: 127.0.0.1:8090)")
-    serve.add_argument("--app", help="the Python file that defines `app` and its hooks (default: ./main.py if it exists)")
     superuser = commands.add_parser("superuser", help="manage superusers").add_subparsers(dest="action")
     upsert = superuser.add_parser("upsert", help="create, or update if the email exists, a single superuser", parents=[data])
     upsert.add_argument("email")
@@ -91,7 +91,11 @@ def main(argv: list[str] | None = None) -> int:
         run_server(app, getattr(app, "router", None), args.http)
         return 0
     if args.command == "superuser" and args.action:
-        app = App(args.dir or "pb_data")
+        try:
+            app = load_app(args.app, args.dir)
+        except ValueError as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
         app.bootstrap()
         try:
             if args.action == "otp":

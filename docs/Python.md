@@ -22,7 +22,7 @@ Restart the server after a change.
 Two things to know:
 
 - `main.py` can't import modules from its own folder when `pybase serve` loads it. Start it with `python main.py` instead, or install your modules as a package.
-- `pybase superuser` doesn't read `main.py`. If your data isn't in `pb_data`, add `--dir`.
+- `pybase superuser` loads the app file too, to use the same data folder. It takes `--app` and `--dir` like `pybase serve`.
 
 ## Hooks
 
