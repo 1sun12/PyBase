@@ -31,25 +31,27 @@ class _Text(HTMLParser):
         self.parts: list[str] = []
         self.skip = 0
         self.limit = limit
+        self.size = 0  # kept while adding: joining the parts each time is quadratic
 
-    def size(self) -> int:
-        return len("".join(self.parts))
+    def add(self, text: str) -> None:
+        self.parts.append(text)
+        self.size += len(text)
 
     def handle_starttag(self, tag: str, attrs: Any) -> None:
         if tag in _SKIP:
             self.skip += 1
         elif tag not in _INLINE:
-            self.parts.append(" ")
+            self.add(" ")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _SKIP:
             self.skip = max(0, self.skip - 1)
         elif tag not in _INLINE:
-            self.parts.append(" ")
+            self.add(" ")
 
     def handle_data(self, data: str) -> None:
-        if not self.skip and self.size() <= self.limit + 2:
-            self.parts.append(data)
+        if not self.skip and self.size <= self.limit + 2:
+            self.add(data)
 
 
 def excerpt(value: Any, max_length: int, with_ellipsis: bool = False) -> Any:
