@@ -192,13 +192,16 @@ def test_sql_words_are_fine_as_names(client, app, su):
     assert state(app) == before
 
 
-@pytest.mark.xfail(strict=True, reason="#121")
 def test_a_name_cannot_replace_a_function(client, app, su, user_auth):
     users = app.find_collection("users")["id"]
     members = {"type": "relation", "name": "members", "collectionId": users, "maxSelect": 5}
     save(client, su, "teams", listRule="members.id ?= @request.auth.id", fields=[members])
     app.records("teams").create({"members": ["user00000000001"]})
-    client.post(URL, headers=su, json={"name": "json_each"})
+    for name in ("json_each", "JSON_Each"):
+        for body in ({"name": name, "type": "base"}, {"name": name, "type": "view", "viewQuery": "SELECT id FROM teams"}):
+            assert refused(client, su, **body), body
+        r = client.patch(f"{URL}/teams", headers=su, json={"name": name})
+        assert (r.status_code, list(r.json()["data"])) == (400, ["name"])
     assert client.get(f"{URL}/teams/records", headers=user_auth).json().get("totalItems") == 1
 
 
