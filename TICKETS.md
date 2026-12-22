@@ -18,9 +18,9 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#9](https://github.com/1sun12/PyBase/issues/9) | Views made before 0.2.7 can still read secrets | `fix/0025-recheck-stored-views` | CodeDemon | done | #11 |
 | [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | `fix/0026-import-ids` | Mango | claimed | #15 |
 | [#11](https://github.com/1sun12/PyBase/issues/11) | A view preview can block all writes for 10 seconds | `fix/0027-dry-run-lock` | CodeDemon | done | #9 |
-| [#12](https://github.com/1sun12/PyBase/issues/12) | Passwords over 72 bytes fail without a useful error | `fix/0028-long-passwords` | CodeDemon | claimed | #14, #22, #26 |
+| [#12](https://github.com/1sun12/PyBase/issues/12) | Passwords over 72 bytes fail without a useful error | `fix/0028-long-passwords` | CodeDemon | done | #14, #22, #26 |
 | [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | `fix/0029-join-order` | CodeDemon | in review | #6, #14 |
-| [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | `fix/0029-multi-value-json` | CodeDemon | claimed | #12, #13, #22 |
+| [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | `fix/0029-multi-value-json` | CodeDemon | done | #12, #13, #22 |
 | [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | `fix/0011-import-broken-view` | Mango | claimed | #10 |
 | [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | `fix/0014-route-exceptions` | Mango | claimed | #17, #18, #19, #20 |
 | [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | `fix/0014-shadowed-routes` | Mango | claimed | #16, #18, #19, #20 |
@@ -28,7 +28,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | `fix/0015-superuser-data-dir` | Mango | claimed | #16, #17, #18, #20 |
 | [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | `fix/0015-missing-app` | Mango | claimed | #16, #17, #18, #19 |
 | [#21](https://github.com/1sun12/PyBase/issues/21) | Deleting the top of a long cascade chain fails | `fix/0016-deep-cascade` | CodeDemon | claimed | #5 |
-| [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | `fix/0017-autogenerate-escapes` | CodeDemon | claimed | #12, #14 |
+| [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | `fix/0017-autogenerate-escapes` | CodeDemon | done | #12, #14 |
 | [#23](https://github.com/1sun12/PyBase/issues/23) | An open realtime stream delays shutdown | `fix/0018-shutdown-realtime` | CodeDemon | claimed | #5, #27 |
 | [#24](https://github.com/1sun12/PyBase/issues/24) | Two outdated comments | `docs/0012-stale-comments` | CodeDemon | done | #2, #8 |
 | [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | `test/0019-oauth-providers` |  | open |  |
