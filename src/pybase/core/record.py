@@ -37,21 +37,21 @@ class PasswordValue:
         return f"PasswordValue(hash={self.hash[:7]!r}...)"
 
 
-_CLASS = re.compile(r"\[([^\]]+)\](?:\{(\d+)\})?|(\\?.)")
+_CLASS = re.compile(r"(?:\[([^\]]+)\]|(\\[dw]))(?:\{(\d+)\})?|(\\?.)")
 
 
 def random_from_pattern(pattern: str) -> str:
     """A random string matching a simple pattern such as ``[a-z0-9]{15}``.
 
-    shortcut: supports character classes with ranges, {n} counts and literal characters,
+    shortcut: supports character classes with ranges, \\d, \\w, {n} counts and literal characters,
     which covers the default patterns; full regex-based generation isn't supported.
     """
     out = []
     for m in _CLASS.finditer(pattern):
-        if m[3] is not None:
-            out.append(m[3].lstrip("\\"))
+        if m[4] is not None:
+            out.append(m[4].lstrip("\\"))
             continue
-        spec, chars, i = m[1], [], 0
+        spec, chars, i = (m[1] or m[2]).replace(r"\d", "0-9").replace(r"\w", "a-zA-Z0-9_"), [], 0
         while i < len(spec):
             if i + 2 < len(spec) and spec[i + 1] == "-":
                 chars += [chr(c) for c in range(ord(spec[i]), ord(spec[i + 2]) + 1)]
@@ -59,7 +59,7 @@ def random_from_pattern(pattern: str) -> str:
             else:
                 chars.append(spec[i])
                 i += 1
-        out.append("".join(secrets.choice(chars) for _ in range(int(m[2] or 1))))
+        out.append("".join(secrets.choice(chars) for _ in range(int(m[3] or 1))))
     return "".join(out)
 
 

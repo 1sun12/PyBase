@@ -1,5 +1,6 @@
 """The Record model and the save/delete pipeline: hooks, validation, autodate, auth and cascades."""
 
+import re
 import secrets
 import sqlite3
 import threading
@@ -52,11 +53,11 @@ def test_random_from_pattern():
     assert random_from_pattern("ab[x]{3}") == "abxxx"
 
 
-@pytest.mark.xfail(strict=True, reason="0017: escapes are copied as plain text")
 def test_random_from_pattern_understands_escapes():
     value = random_from_pattern(r"\d{5}")
     assert len(value) == 5 and value.isdigit()
     assert random_from_pattern(r"a\.b") == "a.b"
+    assert re.fullmatch(r"\d-\w{40}[\d_]{40}", random_from_pattern(r"\d-\w{40}[\d_]{40}"), re.ASCII)
 
 
 def test_create_sets_id_and_autodates(app):
