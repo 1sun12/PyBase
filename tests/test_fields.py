@@ -98,7 +98,6 @@ def test_prepare_value_casts():
     assert prepare_value(new_field("geoPoint", "g"), '{"lat": 1, "lon": 2}') == {"lon": 2.0, "lat": 1.0}
 
 
-@pytest.mark.xfail(strict=True, reason="0024: every item is searched for in a list")
 def test_a_long_list_of_ids_is_not_slow():
     import time
 

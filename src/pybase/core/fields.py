@@ -182,12 +182,7 @@ def to_unique_strings(raw: Any) -> list[str]:
         items = list(raw)
     else:
         items = [raw]
-    out: list[str] = []
-    for item in items:
-        s = to_string(item)
-        if s and s not in out:
-            out.append(s)
-    return out
+    return [s for s in dict.fromkeys(map(to_string, items)) if s]
 
 
 def to_files(raw: Any) -> list[str | File]:
