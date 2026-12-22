@@ -131,6 +131,27 @@ def test_modifiers_over_http(client, su):
     assert client.patch(f"/api/collections/c/records/{rid}", headers=su, json={"n+": 5}).json()["n"] == 6
 
 
+@pytest.fixture
+def tagged(client, su, app):
+    r = client.post("/api/collections", headers=su, json={
+        "name": "tagged", "listRule": "", "viewRule": "", "updateRule": "@request.body.tags:changed = false",
+        "fields": [{"type": "text", "name": "title"}, {"type": "select", "name": "tags", "values": ["a", "b", "é"], "maxSelect": 3}],
+    })  # fmt: skip
+    assert r.status_code == 200, r.text
+    return app.records("tagged").create({"tags": ["a", "é"]})
+
+
+def test_unchanged_values_do_not_count_as_changed(client, tagged):
+    url = f"/api/collections/tagged/records/{tagged.id}"
+    assert client.patch(url, json={"title": "x", "tags": ["a", "é"]}).status_code == 200
+    assert client.patch(url, json={"tags": ["b"]}).status_code == 404
+
+
+def test_search_finds_other_letters_in_multi_value_fields(client, tagged):
+    r = client.get("/api/collections/tagged/records", params={"filter": "tags ~ 'é'"})
+    assert [i["id"] for i in r.json()["items"]] == [tagged.id]
+
+
 @pytest.mark.parametrize("body", [
     b'{"j": NaN}', b'{"j": {"a": Infinity}}', b'{"j": 1e999}', b'{"j": "\\ud800"}', b'{"j": "\xed\xa0\x80"}',
     b'{"j": ' + b"[" * 5000 + b"]" * 5000 + b"}",

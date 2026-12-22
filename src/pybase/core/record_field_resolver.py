@@ -249,15 +249,20 @@ class _Runner:
             return ResolverResult("TRUE" if ok else "FALSE")
         if not ok:
             value = None
+        f = _field(self.r.base, last)
         if isinstance(value, str):
-            f = _field(self.r.base, last)
             if f is not None and f["type"] == "number":
                 try:
                     value = float(value)
                 except ValueError:
                     pass
         elif value is not None and not isinstance(value, (bool, int, float)):
-            value = json.dumps(value, sort_keys=True, separators=(",", ":")) if isinstance(value, (dict, list)) else to_string(value)
+            escape = f is None or f["type"] not in MULTI_VALUE_TYPES  # json fields are stored with escapes, lists without
+            value = (
+                json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=escape)
+                if isinstance(value, (dict, list))
+                else to_string(value)
+            )
         if mod not in ("", "lower"):
             raise ResolveError(f"invalid modifier sequence {last}:{mod}")
         if value is None:
