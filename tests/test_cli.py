@@ -2,8 +2,6 @@
 
 import secrets
 
-import pytest
-
 from pybase.cli import main
 from pybase.core.app import App
 
@@ -94,7 +92,6 @@ def test_serve_without_hooks_file(tmp_path, monkeypatch, capsys):
     assert "superuser upsert" not in capsys.readouterr().out  # a superuser exists: no hint
 
 
-@pytest.mark.xfail(strict=True, reason="0015: a missing app variable goes unnoticed")
 def test_an_app_file_without_an_app_is_an_error(tmp_path, monkeypatch, capsys):
     import contextlib
 

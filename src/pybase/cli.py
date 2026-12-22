@@ -56,7 +56,9 @@ def load_app(path: str | None, data_dir: str | None) -> App:
         sys.modules["main"] = module
         spec.loader.exec_module(module)
         app = getattr(module, "app", None)
-    if not isinstance(app, App):
+        if not isinstance(app, App):
+            raise ValueError(f"{file} has no `app`: add app = PyBase()")
+    if app is None:
         from pybase import PyBase
 
         app = PyBase(data_dir or "pb_data")
@@ -87,7 +89,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve":
         from pybase.apis.serve import serve as run_server
 
-        app = load_app(args.app, args.dir)
+        try:
+            app = load_app(args.app, args.dir)
+        except ValueError as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
         run_server(app, getattr(app, "router", None), args.http)
         return 0
     if args.command == "superuser" and args.action:

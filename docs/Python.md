@@ -4,7 +4,7 @@ PyBase is a Python package, so you extend it in Python: react to changes, check 
 
 ## The app file
 
-`pybase serve` runs `main.py` from the current folder, if there is one, and uses the `app` in it. Pick another file with `--app`.
+`pybase serve` runs `main.py` from the current folder, if there is one, and uses the `app` in it. Pick another file with `--app`. The command stops with an error if the file has no `app`.
 
 ```python
 from pybase import PyBase
