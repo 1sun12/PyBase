@@ -127,7 +127,7 @@ def _validate_fields(app: Any, rec: Record) -> ValidationErrors:
             if f["type"] == "file":
                 validate_files(f, value, stored.get(name, set()))
                 continue
-            validate_value(f, value, pattern_cap=changed is None or name in changed)
+            validate_value(f, value, changed=changed is None or name in changed)
             if f["type"] == "relation":
                 ids = to_unique_strings(value)
                 if ids:

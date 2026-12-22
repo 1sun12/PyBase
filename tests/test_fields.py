@@ -63,6 +63,11 @@ def test_column_types(field, expected):
         (new_field("url", "a"), "not a url", "validation_invalid_url"),
         (new_field("url", "a", onlyDomains=["x.com"]), "https://y.com/p", "validation_url_domain_not_allowed"),
         (new_field("url", "a"), "https://x.com/p?q=1", None),
+        (new_field("url", "a"), "JavaScript://x/%0aalert(1)", "validation_invalid_url"),
+        (new_field("url", "a"), "https://evil.example\\@good.example", "validation_invalid_url"),
+        (new_field("url", "a"), "ftp://x.com/p", None),
+        (new_field("url", "a"), "my-app://open/javascript:x", None),
+        (new_field("email", "a", exceptDomains=["Y.com"]), "a@y.COM", "validation_email_domain_not_allowed"),
         (new_field("editor", "a", maxSize=3), "abcd", "validation_content_size_limit"),
         (new_field("date", "a", required=True), "garbage", "validation_required"),
         (new_field("date", "a", min="2024-01-01 00:00:00.000Z"), "2023-12-31", "validation_min_greater_equal_than_required"),
@@ -83,6 +88,22 @@ def test_column_types(field, expected):
 )
 def test_validate_value(field, raw, expected):
     assert code(field, raw) == expected
+
+
+@pytest.mark.parametrize("host", [
+    "x.com", "X.COM", "x.com:8080", "user:pass@x.com", "y.com@x.com", "x.com.", "x%2Ecom", "\uff58.com", "x\u3002com", "x\u00ad.com",
+])  # fmt: skip
+def test_url_domain_is_the_one_a_browser_opens(host):
+    for tail in ("", "/@y.com", "?@y.com", "#@y.com"):
+        url = f"https://{host}{tail}"
+        assert code(new_field("url", "a", onlyDomains=["X.com"]), url) is None
+        assert code(new_field("url", "a", exceptDomains=["x.com"]), url) == "validation_url_domain_not_allowed"
+        assert code(new_field("url", "a", onlyDomains=["y.com"]), url) == "validation_url_domain_not_allowed"
+
+
+def test_url_domain_in_ascii_form():
+    assert code(new_field("url", "a", onlyDomains=["xn--mnchen-3ya.de"]), "https://münchen.de") is None
+    assert code(new_field("url", "a", onlyDomains=["strasse.de"]), "https://straße.de") == "validation_url_domain_not_allowed"
 
 
 def test_prepare_value_casts():
