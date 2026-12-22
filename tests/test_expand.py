@@ -88,7 +88,7 @@ def test_a_long_excerpt_is_not_slow():
 
     start = time.monotonic()
     assert excerpt("<p>x" * 20_000, 1_000_000).startswith("x x")
-    assert time.monotonic() - start < 0.5
+    assert time.monotonic() - start < 2  # takes about 0.1, and over 3 if the length is recounted
 
 
 def test_realtime_expand(app, data):
