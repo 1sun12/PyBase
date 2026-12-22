@@ -153,6 +153,23 @@ def test_views_can_read_other_auth_fields(client, app, su):
     assert items(client, "v")[0]["verified"] is False
 
 
+def test_a_stored_view_that_reads_secrets_is_closed_at_startup(client, app, su, monkeypatch, caplog):
+    user = app.records("users").create({"email": "a@example.com", "password": "12345678"})
+    with monkeypatch.context() as m:
+        m.setattr(view, "_guard", lambda *_: None)  # saved by a version without the check
+        make_view(client, su, "v", "select id, (tokenKey || '') as k from users")
+        make_view(client, su, "nested", "select id, k from v")
+    make_view(client, su, "safe", "select id, verified from users")
+    assert user.get("tokenKey") in client.get("/api/collections/v/records").text
+    app.bootstrap()
+    assert user.get("tokenKey") not in client.get("/api/collections/v/records").text
+    for name in ("v", "nested"):
+        assert client.get(f"/api/collections/{name}/records").status_code == 403
+        assert client.get(f"/api/collections/{name}/records/{user.id}").status_code == 403
+        assert any(f"'{name}'" in r.getMessage() and "users.tokenKey" in r.getMessage() for r in caplog.records)
+    assert len(items(client, "safe")) == 1
+
+
 def test_validation(client, su, demo):
     base = {"name": "v", "type": "view", "viewQuery": "select id from demo1"}
     for extra, key, code in (({"createRule": ""}, "createRule", "validation_nil"), ({"indexes": ["create index a on v (id)"]}, "indexes", "validation_indexes_not_supported"),
