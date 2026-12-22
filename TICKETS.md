@@ -44,6 +44,15 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#58](https://github.com/1sun12/PyBase/issues/58) | url fields accept javascript:// links and domains that aren't allowed | 0.2.8 | `fix/0047-url-checks` | CodeDemon | done |  | #57 |
 | [#59](https://github.com/1sun12/PyBase/issues/59) | A header that isn't UTF-8 gives a plain 500 error | 0.2.8 | `fix/0048-header-bytes` | CodeDemon | done |  | #16, #17 |
 | [#112](https://github.com/1sun12/PyBase/issues/112) | `:changed` is always true for plain values in json fields | 0.2.8 | `fix/0082-json-changed` | CodeDemon | claimed |  |  |
+| [#114](https://github.com/1sun12/PyBase/issues/114) | Filters through relations reveal hidden records | 0.2.8 | `fix/0083-related-record-leak` | CodeDemon | claimed |  | #112, #115 |
+| [#115](https://github.com/1sun12/PyBase/issues/115) | Hidden emails can be worked out by sorting and filtering | 0.2.8 | `fix/0084-hidden-email-leak` | CodeDemon | claimed |  | #112, #114 |
+| [#116](https://github.com/1sun12/PyBase/issues/116) | `expand` shows whether hidden records point to a record | 0.2.8 | `fix/0085-expand-existence` | CodeDemon | claimed |  | #118 |
+| [#117](https://github.com/1sun12/PyBase/issues/117) | A broken PATCH body shows which records exist | 0.2.8 | `fix/0086-patch-existence` | CodeDemon | claimed |  |  |
+| [#118](https://github.com/1sun12/PyBase/issues/118) | `hide()` in an enrich hook does nothing for superusers | 0.2.8 | `fix/0087-hide-for-superusers` | CodeDemon | claimed |  | #116 |
+| [#119](https://github.com/1sun12/PyBase/issues/119) | A FULL JOIN lets views read passwords and settings | 0.2.8 | `fix/0088-view-using-bypass` | CodeDemon | claimed |  |  |
+| [#120](https://github.com/1sun12/PyBase/issues/120) | An index name can put an index on another table | 0.2.8 | `fix/0089-index-name-escape` | CodeDemon | claimed |  | #15, #121 |
+| [#121](https://github.com/1sun12/PyBase/issues/121) | A collection named `json_each` breaks lists and rules | 0.2.8 | `fix/0090-json-each-name` | CodeDemon | claimed |  | #15, #120 |
+| [#122](https://github.com/1sun12/PyBase/issues/122) | Tokens without an expiry time are accepted | 0.2.8 | `fix/0091-require-exp` | CodeDemon | claimed |  |  |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | claimed | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | claimed | #60 |  |
