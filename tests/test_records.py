@@ -196,6 +196,21 @@ def test_cascade_delete(app):
     posts.delete(p2.id)
 
 
+@pytest.mark.xfail(strict=True, reason="0016: every level uses several stack frames")
+def test_a_long_cascade_chain_can_be_deleted(app):
+    with app.db.write() as tx:
+        col = C.new_collection("base", "nodes")
+        C.save(tx, col, auto_id=True)
+        C.bind(col, {"fields": [*col["fields"], {"type": "relation", "name": "parent", "collectionId": col["id"], "maxSelect": 1, "cascadeDelete": True}]})
+        C.save(tx, col)
+    nodes = app.records("nodes")
+    first = last = nodes.create({})
+    for _ in range(90):
+        last = nodes.create({"parent": last.id})
+    nodes.delete(first.id)
+    assert nodes.all() == []
+
+
 def test_2a_password_hashes_verify(app):
     # Go servers write "$2a$" bcrypt hashes; Python's bcrypt writes "$2b$". Both must verify.
     import bcrypt
