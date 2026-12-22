@@ -15,7 +15,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#4](https://github.com/1sun12/PyBase/issues/4) | Strangers can use up an account's one-time code emails | 0.2.8 | `fix/0022-otp-mail-cap` | CodeDemon | done |  |  |
 | [#5](https://github.com/1sun12/PyBase/issues/5) | A cascade delete sends hidden records to realtime subscribers | 0.2.8 | `fix/0023-cascade-realtime-rules` | CodeDemon | done |  | #21, #23 |
 | [#6](https://github.com/1sun12/PyBase/issues/6) | A guest can keep every worker busy with slow filters | 0.2.8 | `fix/0024-parallel-filters` | CodeDemon | done |  | #13 |
-| [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | 0.2.8 | `fix/0024-excerpt-cost` | Mango | in review |  |  |
+| [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | 0.2.8 | `fix/0024-excerpt-cost` | Mango | done |  |  |
 | [#8](https://github.com/1sun12/PyBase/issues/8) | Long lists of ids are very slow | 0.2.8 | `fix/0024-id-list-cost` | CodeDemon | done |  | #2, #24 |
 | [#9](https://github.com/1sun12/PyBase/issues/9) | Views made before 0.2.7 can still read secrets | 0.2.8 | `fix/0025-recheck-stored-views` | CodeDemon | done |  | #11 |
 | [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | 0.2.8 | `fix/0026-import-ids` | Mango | done |  | #15 |
@@ -25,8 +25,8 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | 0.2.8 | `fix/0029-multi-value-json` | CodeDemon | done |  | #12, #13, #22 |
 | [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | 0.2.8 | `fix/0011-import-broken-view` | Mango | done |  | #10 |
 | [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | 0.2.8 | `fix/0014-route-exceptions` | Mango | in review |  | #17, #18, #19, #20 |
-| [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | 0.2.8 | `fix/0014-shadowed-routes` | Mango | in review |  | #16, #18, #19, #20 |
-| [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | 0.2.8 | `fix/0015-app-imports` | Mango | in review |  | #16, #17, #19, #20 |
+| [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | 0.2.8 | `fix/0014-shadowed-routes` | Mango | done |  | #16, #18, #19, #20 |
+| [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | 0.2.8 | `fix/0015-app-imports` | Mango | done |  | #16, #17, #19, #20 |
 | [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | 0.2.8 | `fix/0015-superuser-data-dir` | Mango | in review |  | #16, #17, #18, #20 |
 | [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | 0.2.8 | `fix/0015-missing-app` | Mango | in review |  | #16, #17, #18, #19 |
 | [#21](https://github.com/1sun12/PyBase/issues/21) | Deleting the top of a long cascade chain fails | 0.2.8 | `fix/0016-deep-cascade` | CodeDemon | done |  | #5 |
@@ -36,7 +36,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | 0.3.0 | `test/0019-oauth-providers` |  | open | test accounts |  |
 | [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | 0.3.0 | `test/0019-smtp-and-mfa` |  | open | test accounts | #12 |
 | [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | 0.3.0 | `test/0019-proxies` |  | open |  | #23 |
-| [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | 0.2.8 | `test/0019-ci-followups` | Mango | in review |  |  |
+| [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | 0.2.8 | `test/0019-ci-followups` | Mango | done |  |  |
 | [#54](https://github.com/1sun12/PyBase/issues/54) | Saving a view with a slow query blocks all writes for 10 seconds | 0.2.8 | `fix/0031-view-save-lock` | CodeDemon | done |  | #10, #15 |
 | [#55](https://github.com/1sun12/PyBase/issues/55) | Searching json fields for letters like é finds nothing | 0.2.8 | `fix/0032-json-field-search` | CodeDemon | done |  |  |
 | [#56](https://github.com/1sun12/PyBase/issues/56) | SIGTERM loses emails that are waiting to be sent | 0.2.8 | `fix/0033-sigterm-cleanup` | CodeDemon | done |  | #27 |
