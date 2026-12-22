@@ -32,6 +32,7 @@ __all__ = [
     "DEFAULTS",
     "column_type",
     "crc32",
+    "fits",
     "is_multiple",
     "new_field",
     "prepare_value",
@@ -90,8 +91,22 @@ def normalize(field: dict[str, Any]) -> dict[str, Any]:
     t = field.get("type")
     if t not in DEFAULTS:
         raise ValidationError("validation_invalid_field_type", "Missing or unknown field type.")
-    base = new_field(t, "")
-    return base | {k: v for k, v in field.items() if k in base}
+    out = new_field(t, "")
+    for k, v in field.items():
+        if k in out and v is not None:  # null means the default
+            if not fits(out[k], v):
+                raise ValidationError("validation_invalid_field_setting", f"Invalid type for the field setting {k!r}.")
+            out[k] = v
+    return out
+
+
+def fits(default: Any, value: Any) -> bool:
+    """Whether a setting has the type of its default. A ``None`` default stands for an optional number."""
+    if default is None:
+        return value is None or type(value) in (int, float)
+    if isinstance(default, list):
+        return isinstance(value, list) and all(isinstance(v, str) for v in value)
+    return type(value) is type(default)  # not isinstance: a bool is an int in Python
 
 
 def is_multiple(field: dict[str, Any]) -> bool:

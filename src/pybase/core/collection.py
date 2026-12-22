@@ -300,7 +300,7 @@ def bind(col: dict[str, Any], body: dict[str, Any]) -> None:
             try:
                 field = normalize(item)
             except ValidationError as e:
-                raise BindError(f"missing or unknown field type in {json.dumps(item)}") from e
+                raise BindError(f"{e} In: {json.dumps(item)}") from e
             add_field(col, field)
     # Options are flattened into the top level of the JSON.
     if col["type"] == "auth" or any(k in body for k in _AUTH_OPTION_KEYS):
