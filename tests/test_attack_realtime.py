@@ -259,7 +259,6 @@ def memory(process):
 
 
 @pytest.mark.skipif(not Path("/proc/self/statm").exists(), reason="reads the memory use from /proc")
-@pytest.mark.xfail(strict=True, reason="#129")
 def test_a_client_that_never_reads_takes_little_memory(server):
     process, port = server
     with streams(port, 1, ["public/*" + opts(n=i) for i in range(1000)]):
