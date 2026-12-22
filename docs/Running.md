@@ -19,6 +19,13 @@ PyBase is **pre-alpha**. It hasn't had a security review yet, so don't use it fo
 
 A password on the command line can end up in your shell's history. Most shells skip a command that starts with a space.
 
+## Dashboard
+
+`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can log in and see your collections, but not change anything yet.
+
+- You log in with the email and password of a superuser. If [two-step login](Auth.md#superusers) is on, a code from your email comes next. If the email doesn't arrive, run `pybase superuser otp EMAIL` on the server, and enter the code and its ID under "No email?".
+- The login belongs to the browser tab. It ends when you close the tab, and is renewed while you use the dashboard.
+
 ## On a server
 
 Run **one process** per data folder. Realtime connections and rate limits are kept in its memory, so there are no workers to add.
@@ -98,6 +105,7 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 - **The last save wins, per field.** A save only writes the fields it changed. If two people change the same field of one record at nearly the same moment, the later save keeps its value.
 - **Files** are kept on the server's disk only.
 - **One process.** PyBase can't be spread over several servers.
+- **Slow connections.** PyBase doesn't close connections that send a request very slowly or never finish it, and doesn't limit how many one address opens. That's the proxy's job. nginx gives up on silent clients after 60 seconds, and [`limit_conn`](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html) limits the connections of an address. For Caddy, set [`timeouts`](https://caddyserver.com/docs/caddyfile/options#timeouts).
 
 ## Backups
 
