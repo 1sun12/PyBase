@@ -36,6 +36,22 @@ def test_unknown_route_and_method_are_404(client):
     assert (r.status_code, r.json()) == (404, expected)
 
 
+@pytest.mark.xfail(strict=True, reason="0014: unexpected errors look like client errors")
+def test_an_error_in_a_custom_route_is_a_500_and_logged(app, caplog):
+    from starlette.testclient import TestClient
+
+    from pybase.apis import new_asgi, new_router
+
+    router = new_router()
+    router.get("/broken")(lambda e: {}["missing"])
+    router.get("/no-record")(lambda e: app.records("users").get("missing"))
+    with TestClient(new_asgi(app, router)) as c:
+        assert c.get("/no-record").status_code == 404
+        assert not [r for r in caplog.records if r.levelname == "ERROR"]
+        assert c.get("/broken").status_code == 500
+    assert [r for r in caplog.records if r.levelname == "ERROR" and r.exc_info]
+
+
 def test_body_limit(client, su):
     r = client.post("/api/collections", headers=su | {"Content-Length": str(33 << 20)}, content=b"{}")
     assert r.status_code == 413
