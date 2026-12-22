@@ -68,7 +68,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#137](https://github.com/1sun12/PyBase/issues/137) | A cut-off upload is answered with 200 and saves the record without its file | 0.2.8 | `fix/0104-cut-off-upload` | Mango | claimed | #67 | #16, #17, #144, #145 |
 | [#151](https://github.com/1sun12/PyBase/issues/151) | A superuser can remove the unique indexes of `_externalAuths` and `_authOrigins` | 0.2.8 | `fix/0104-system-indexes` | CodeDemon | claimed |  |  |
 | [#157](https://github.com/1sun12/PyBase/issues/157) | Tests spend most of a login on password hashing | 0.2.8 | `test/0105-cheap-test-hashing` | CodeDemon | claimed |  |  |
-| [#160](https://github.com/1sun12/PyBase/issues/160) | The body of an avatar redirect can fill the memory | 0.2.8 | `fix/0106-redirect-memory` | CodeDemon | in review |  | #126 |
+| [#160](https://github.com/1sun12/PyBase/issues/160) | The body of an avatar redirect can fill the memory | 0.2.8 | `fix/0106-redirect-memory` | CodeDemon | done |  | #126 |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | done | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | in review | #60 |  |
