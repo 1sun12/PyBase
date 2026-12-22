@@ -98,7 +98,6 @@ def test_delete_is_superuser_only(client, su, posts, user_auth):
     assert client.get(url, headers=su).status_code == 404
 
 
-@pytest.mark.xfail(strict=True, reason="0029: a repeated join moves behind the joins that need it")
 def test_the_order_of_relation_filters_does_not_matter(client, su, app):
     def make(name, *fields):
         r = client.post("/api/collections", headers=su, json={"name": name, "listRule": "", "fields": [{"type": "text", "name": "name"}, *fields]})
