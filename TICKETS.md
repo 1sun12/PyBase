@@ -57,7 +57,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#124](https://github.com/1sun12/PyBase/issues/124) | Slow headers of an OAuth2 or avatar server hold a worker forever | 0.2.8 | `fix/0093-oauth2-slow-headers` | CodeDemon | done |  | #123, #125, #126 |
 | [#125](https://github.com/1sun12/PyBase/issues/125) | A provider's error text goes into the log unchecked | 0.2.8 | `fix/0094-oauth2-log-text` | CodeDemon | in review |  | #123, #124, #126 |
 | [#126](https://github.com/1sun12/PyBase/issues/126) | ID tokens that aren't valid yet are accepted | 0.2.8 | `fix/0095-id-token-nbf` | Jal291006 | claimed |  | #123, #124, #125 |
-| [#128](https://github.com/1sun12/PyBase/issues/128) | A subscription request can bring back a login that has ended | 0.2.8 | `fix/0096-realtime-login-race` | CodeDemon | claimed |  | #129, #130 |
+| [#128](https://github.com/1sun12/PyBase/issues/128) | A subscription request can bring back a login that has ended | 0.2.8 | `fix/0096-realtime-login-race` | CodeDemon | in review |  | #129, #130 |
 | [#129](https://github.com/1sun12/PyBase/issues/129) | A realtime client that never reads fills the memory | 0.2.8 | `fix/0097-realtime-queue-limit` | CodeDemon | claimed |  | #128, #130 |
 | [#130](https://github.com/1sun12/PyBase/issues/130) | A guest's realtime subscriptions can make every save slow | 0.2.8 | `fix/0098-realtime-filter-cost` | CodeDemon | claimed |  | #128, #129 |
 | [#142](https://github.com/1sun12/PyBase/issues/142) | The queries that check create and manage rules have no time limit | 0.2.8 | `fix/0099-rule-time-limit` | CodeDemon | claimed |  | #143 |
