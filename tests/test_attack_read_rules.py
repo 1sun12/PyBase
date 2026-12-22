@@ -226,8 +226,7 @@ def test_a_closed_record_looks_like_a_missing_one(client, visitors, targets, rig
         assert answers(targets["owned"].id, visitors[visitor]) == answers("missing00000000", visitors[visitor]), visitor
 
 
-@pytest.mark.xfail(strict=True, reason="#117")
-@pytest.mark.parametrize("body", ["{", "[]"])
+@pytest.mark.parametrize("body", ["{", "[]", "{}", '{"title": 1, "next+": "x", "id": "y"}'])
 def test_a_broken_body_does_not_show_which_records_exist(client, targets, body):
     url, headers = f"{URL}/owned/records/", {"Content-Type": "application/json"}
     closed, missing = (client.patch(url + id, content=body, headers=headers) for id in (targets["owned"].id, "missing00000000"))

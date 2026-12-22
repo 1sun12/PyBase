@@ -173,7 +173,7 @@ def bind_record_crud_api(router: Router) -> None:
         try:
             current = records.find_by_id(e.app, col, record_id)
         except LookupError:
-            raise not_found() from None
+            current = Record(col)  # _find_with_rule answers 404, after the same checks of the body as for a closed record
         data = record_data(e, current, superuser)
         info = request_info(e, data)  # rules see the body with modifiers already resolved
         rec = _find_with_rule(e, col, record_id, col["updateRule"], superuser, info)
