@@ -98,6 +98,16 @@ def test_prepare_value_casts():
     assert prepare_value(new_field("geoPoint", "g"), '{"lat": 1, "lon": 2}') == {"lon": 2.0, "lat": 1.0}
 
 
+@pytest.mark.xfail(strict=True, reason="0024: every item is searched for in a list")
+def test_a_long_list_of_ids_is_not_slow():
+    import time
+
+    ids = [str(i) for i in range(20_000)]
+    start = time.monotonic()
+    assert prepare_value(new_field("relation", "r", maxSelect=5), ids) == ids
+    assert time.monotonic() - start < 0.5
+
+
 def test_error_messages_are_sentenized_with_params():
     with pytest.raises(ValidationError) as e:
         validate_value(new_field("select", "s", values=["a"]), "zz")
