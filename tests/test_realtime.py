@@ -115,7 +115,6 @@ def test_broadcast_options(app, posts):
     assert sneaky.sent == []  # @request filters are for superusers only
 
 
-@pytest.mark.xfail(strict=True, reason="0023: the rule is checked after the parent is gone")
 def test_a_cascade_delete_respects_rules_about_the_parent(app, client, su):
     parents = client.post("/api/collections", headers=su, json={"name": "parents", "fields": [{"type": "bool", "name": "secret"}]}).json()
     r = client.post("/api/collections", headers=su, json={"name": "children", "listRule": "parent.secret != true", "fields": [
@@ -126,6 +125,24 @@ def test_a_cascade_delete_respects_rules_about_the_parent(app, client, su):
     app.records("children").create({"parent": parent.id})
     app.records("parents").delete(parent.id)
     assert guest.sent == []
+    shown = app.records("parents").create({"secret": False})
+    child = app.records("children").create({"parent": shown.id})
+    app.records("parents").delete(shown.id)
+    assert [(d["action"], d["record"]["id"]) for _, d in guest.sent] == [("create", child.id), ("delete", child.id)]
+
+
+def test_a_delete_in_a_transaction_respects_the_rules_from_before_it(app, posts):
+    guest = watch(app, "posts/*")
+    hidden = app.records("posts").create({"title": "secret", "public": False})
+    with app.db.write():  # like a batch
+        app.records("posts").update(hidden.id, {"public": True})
+        app.records("posts").delete(hidden.id)
+    assert guest.sent == []
+    shown = app.records("posts").create({"title": "old", "public": True})
+    with app.db.write():
+        app.records("posts").update(shown.id, {"title": "never committed", "public": False})
+        app.records("posts").delete(shown.id)
+    assert [(d["action"], d["record"]["title"]) for _, d in guest.sent] == [("create", "old"), ("delete", "old")]
 
 
 def test_failed_delete_is_not_broadcast(app, posts, su, client):

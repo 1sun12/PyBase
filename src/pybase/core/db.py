@@ -90,22 +90,27 @@ class DB:
         return conn
 
     def conn(self) -> sqlite3.Connection:
-        """The writer if this thread is inside ``write()``, else this thread's reader."""
-        if self._depth and self._owner == threading.get_ident():
+        """The writer if this thread is inside ``write()``, else this thread's reader. The innermost of ``write()`` and ``snapshot()`` wins."""
+        if self._depth > getattr(self._local, "snapshot_depth", 0) and self._owner == threading.get_ident():
             return self._writer
         return self.reader()
 
     @contextmanager
     def snapshot(self) -> Iterator[None]:
-        """Make this thread's reads see one fixed state of the database, whatever other threads commit."""
+        """Make this thread's reads see one fixed state of the database, whatever other threads commit.
+
+        Inside ``write()``, that is the state from before the transaction.
+        """
         outer = self.reader()
+        depth = getattr(self._local, "snapshot_depth", 0)
         nested = outer.in_transaction  # e.g. a hook that saves while a broadcast is being built
         conn = self._local.conn = connect(self.path) if nested else outer
         try:
             conn.execute("BEGIN")
+            self._local.snapshot_depth = self._depth if self._owner == threading.get_ident() else 0
             yield
         finally:
-            self._local.conn = outer
+            self._local.conn, self._local.snapshot_depth = outer, depth
             if nested:
                 conn.close()
             elif conn.in_transaction:
