@@ -103,6 +103,15 @@ def test_auth_with_password_validation(client):
     assert (r.status_code, r.json()["message"]) == (400, "An error occurred while loading the submitted data.")
 
 
+@pytest.mark.xfail(strict=True, reason="0028: bcrypt refuses more than 72 bytes")
+def test_a_password_over_72_bytes_works(client):
+    email, password = f"{secrets.token_hex(6)}@example.com", "é" * 40
+    body = {"email": email, "password": password, "passwordConfirm": password}
+    assert client.post("/api/collections/users/records", json=body).status_code == 200
+    assert login(client, email, password).status_code == 200
+    assert login(client, email, "é" * 30).status_code == 400
+
+
 def test_auth_collection_context(client, su):
     client.post("/api/collections", headers=su, json={"name": "posts"})
     r = client.get("/api/collections/posts/auth-methods")
