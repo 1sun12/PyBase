@@ -196,7 +196,6 @@ def test_cascade_delete(app):
     posts.delete(p2.id)
 
 
-@pytest.mark.xfail(strict=True, reason="0016: every level uses several stack frames")
 def test_a_long_cascade_chain_can_be_deleted(app):
     with app.db.write() as tx:
         col = C.new_collection("base", "nodes")
@@ -205,9 +204,20 @@ def test_a_long_cascade_chain_can_be_deleted(app):
         C.save(tx, col)
     nodes = app.records("nodes")
     first = last = nodes.create({})
-    for _ in range(90):
-        last = nodes.create({"parent": last.id})
+    with app.db.write():
+        for _ in range(1000):
+            last = nodes.create({"parent": last.id})
+    nodes.update(first.id, {"parent": last.id})  # a circle must end too
+    left = []
+
+    def execute(e):
+        e.next()
+        if e.record.id == first.id:
+            left.extend(nodes.all())
+
+    app.on_record_delete_execute("nodes")(execute)
     nodes.delete(first.id)
+    assert left == []  # the hook of the deleted record still runs after the whole cascade
     assert nodes.all() == []
 
 
