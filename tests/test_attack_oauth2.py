@@ -3,6 +3,7 @@
 import base64
 import gzip
 import http.server
+import io
 import json
 import re
 import secrets
@@ -13,6 +14,7 @@ from urllib.parse import parse_qs
 
 import jwt
 import pytest
+from PIL import Image
 
 from pybase.core.tokens import find_auth_record_by_token
 from pybase.tools import oauth2
@@ -313,7 +315,6 @@ def test_an_avatar_address_sends_no_request_to_the_inside(client, provider, insi
     assert requests == []
 
 
-@pytest.mark.xfail(strict=True, reason="#123")
 def test_an_avatar_address_opens_no_connection_to_the_inside(client, provider, inside):
     port, connections, _ = inside
     for url in pictures(port)[::4]:
@@ -322,7 +323,21 @@ def test_an_avatar_address_opens_no_connection_to_the_inside(client, provider, i
     assert connections == []
 
 
-@pytest.mark.parametrize("scheme", ["http", "https", "file", pytest.param("ftp", marks=pytest.mark.xfail(strict=True, reason="#123"))])
+def test_a_public_avatar_is_downloaded_from_the_address_that_was_checked(client, provider, monkeypatch):
+    """A second lookup could give another address than the one that was checked."""
+    real, lookups, checked = socket.getaddrinfo, [], []
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *args, **kw: lookups.append(host) or real("127.0.0.1", *args, **kw))
+    monkeypatch.setattr(oauth2, "_is_public", lambda ip: checked.append(ip) or True)
+    image = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(image, "PNG")
+    provider.answers["/me.png"] = image.getvalue()
+    provider.answers["/user"] = profile(picture=f"http://innocent.example.com:{provider.server_port}/me.png")
+    record = sign_in(client).json()["record"]
+    assert client.get(f"/api/files/users/{record['id']}/{record['avatar']}").content == image.getvalue()
+    assert lookups.count("innocent.example.com") == 1 and checked == ["127.0.0.1"]
+
+
+@pytest.mark.parametrize("scheme", ["http", "https", "file", "ftp"])
 def test_a_redirected_avatar_sends_no_request_to_the_inside(client, provider, inside, monkeypatch, scheme):
     port, _, requests = inside
     # the first server counts as public, so only the redirect leads inside
