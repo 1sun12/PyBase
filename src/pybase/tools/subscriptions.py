@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from pybase.core.record_field_resolver import snakecase
+from pybase.tools.limiter import Budget
 from pybase.tools.security import random_string
 
 __all__ = ["Broker", "Client", "frame"]
@@ -100,6 +101,7 @@ class Broker:
         self._clients: dict[str, Client] = {}
         self._lock = threading.Lock()
         self._closed = False
+        self.budget = Budget(burst=1, rate=0.25)  # processor time for the subscriptions of one address
         self.auth_lock = threading.Lock()  # held while a client's ``auth`` is checked and set, or dropped
 
     def register(self, client: Client) -> None:
