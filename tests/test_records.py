@@ -380,3 +380,17 @@ def test_a_long_value_saved_before_the_pattern_cap_does_not_block_other_changes(
     assert app.records("notes").update(rec.id, {"u": "x"}).get("t") == "a" * 400
     with pytest.raises(ValidationErrors):
         app.records("notes").update(rec.id, {"t": "a" * 401})
+
+
+def test_an_address_saved_before_the_url_checks_does_not_block_other_changes(app):
+    with app.db.write() as tx:
+        col = C.new_collection("base", "links")
+        C.bind(col, {"fields": [{"type": "url", "name": "a", "onlyDomains": ["good.example"]}, {"type": "text", "name": "u"}]})
+        C.save(tx, col, auto_id=True)
+    rec = app.records("links").create({"a": "https://good.example"})
+    old = "https://evil.example\\@good.example"
+    with app.db.write() as tx:
+        tx.execute("UPDATE links SET a = ? WHERE id = ?", (old, rec.id))
+    assert app.records("links").update(rec.id, {"u": "x", "a": old}).get("a") == old
+    with pytest.raises(ValidationErrors):
+        app.records("links").update(rec.id, {"a": old + "/"})

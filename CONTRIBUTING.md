@@ -37,6 +37,27 @@ npm ci --ignore-scripts --prefix tests/sdk
 
 CI runs all of this on every pull request.
 
+## Attack tests
+
+The attack suite tests PyBase the way an attacker would. Its tests are in `tests/test_attack_<topic>.py`, one file per ticket, and run with the normal `pytest`. They only attack a PyBase that they started themselves: a test that tries to reach another host fails.
+
+`tests/conftest.py` has what they share:
+
+- `visitors`: the login headers of a `guest`, an `owner`, an `other` user, a `staff` member (a second auth collection) and a `superuser`.
+- `targets`: a record in each of the collections `closed` (superusers only), `owned` (its owner only) and `public` (everyone), with a hidden field and relations between them.
+- `client`: sends requests to the app inside the test. Use it unless you need a raw connection.
+- `server`: a real `pybase serve` process with the same data, as `(process, port)` on `127.0.0.1`.
+
+```python
+def test_a_stranger_cannot_read_an_owned_record(client, visitors, targets):
+    url = f"/api/collections/owned/records/{targets['owned'].id}"
+    assert client.get(url, headers=visitors["other"]).status_code == 404
+```
+
+- Write the test so that it passes when PyBase is safe.
+- If the attack works, open an issue for the bug and mark the test with it: `@pytest.mark.xfail(strict=True, reason="#123")`. Don't fix the bug in the attack ticket.
+- Lower time limits with `monkeypatch` instead of waiting for them. It doesn't reach the `server` process. The whole suite should add less than about a minute.
+
 ## Rules
 
 - One ticket per pull request, and no other changes in it.
