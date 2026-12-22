@@ -139,6 +139,8 @@ def test_an_error_in_the_app_file_keeps_its_traceback(tmp_path, monkeypatch):
     hooks.write_text('TIMEOUT = int("ten")\n')
     with pytest.raises(ValueError, match="invalid literal"):
         main(["serve", "--dir", str(tmp_path / "data"), "--app", str(hooks)])
+    with pytest.raises(ValueError, match="invalid literal"):
+        main(["superuser", "otp", "nobody@example.com", "--dir", str(tmp_path / "data"), "--app", str(hooks)])
 
 
 SLOW_MAIL = """

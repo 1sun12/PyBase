@@ -91,37 +91,32 @@ def main(argv: list[str] | None = None) -> int:
     otp.add_argument("email")
     args = parser.parse_args(argv)
 
+    if args.command != "serve" and not (args.command == "superuser" and args.action):
+        parser.print_help()
+        return 0
+    try:
+        app = load_app(args.app, args.dir)
+    except AppFileError as err:
+        print(f"Error: {err}", file=sys.stderr)
+        return 1
     if args.command == "serve":
         from pybase.apis.serve import serve as run_server
 
-        try:
-            app = load_app(args.app, args.dir)
-        except AppFileError as err:
-            print(f"Error: {err}", file=sys.stderr)
-            return 1
         run_server(app, getattr(app, "router", None), args.http)
         return 0
-    if args.command == "superuser" and args.action:
-        try:
-            app = load_app(args.app, args.dir)
-        except ValueError as err:
-            print(f"Error: {err}", file=sys.stderr)
-            return 1
-        app.bootstrap()
-        try:
-            if args.action == "otp":
-                otp_id, code, seconds = superuser_otp(app, args.email)
-                print(f'Successfully created OTP for superuser "{args.email}":\n├─ Id:    {otp_id}\n├─ Pass:  {code}\n└─ Valid: {seconds}s')
-                return 0
-            rec = superuser_upsert(app, args.email, args.password)
-        except ValueError as err:
-            print(f"Error: {err}", file=sys.stderr)
-            return 1
-        finally:
-            app.close()
-        print(f'Successfully saved superuser "{rec.get("email")}"!')
-        return 0
-    parser.print_help()
+    app.bootstrap()
+    try:
+        if args.action == "otp":
+            otp_id, code, seconds = superuser_otp(app, args.email)
+            print(f'Successfully created OTP for superuser "{args.email}":\n├─ Id:    {otp_id}\n├─ Pass:  {code}\n└─ Valid: {seconds}s')
+            return 0
+        rec = superuser_upsert(app, args.email, args.password)
+    except ValueError as err:
+        print(f"Error: {err}", file=sys.stderr)
+        return 1
+    finally:
+        app.close()
+    print(f'Successfully saved superuser "{rec.get("email")}"!')
     return 0
 
 
