@@ -190,7 +190,6 @@ def test_a_bad_id_token_is_refused(client, app, su, provider):
     assert use(encode(good)) == 200
 
 
-@pytest.mark.xfail(strict=True, reason="#126")
 def test_an_id_token_that_is_not_valid_yet_is_refused(client, su, provider):
     enable(client, su, provider.config | {"userInfoURL": ""})
     now = int(time.time())

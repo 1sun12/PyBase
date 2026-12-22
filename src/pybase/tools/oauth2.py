@@ -184,7 +184,7 @@ class Provider:
         """The profile inside the ID token, which came straight from the token endpoint."""
         if self.extra.get("jwksURL"):
             raise OAuth2Error("checking ID token signatures isn't supported yet: set userInfoURL instead of jwksURL")
-        options = {"verify_signature": False, "verify_exp": True, "verify_aud": True, "verify_iat": True, "require": ["exp", "aud"]}
+        options = {"verify_signature": False, "verify_exp": True, "verify_aud": True, "verify_iat": True, "verify_nbf": True, "require": ["exp", "aud"]}
         try:
             claims = jwt.decode(_text(token.get("id_token")), options=options, audience=self.client_id, leeway=300)  # pyright: ignore[reportArgumentType]
         except jwt.PyJWTError as err:
