@@ -81,7 +81,6 @@ def test_expand_with_fields(client, data):
     assert post == {"id": data["post"], "expand": {"author": {"name": "ann"}}}
 
 
-@pytest.mark.xfail(strict=True, reason="0024: the text length is recounted for every tag")
 def test_a_long_excerpt_is_not_slow():
     import time
 
