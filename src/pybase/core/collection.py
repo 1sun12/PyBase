@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import re
 import sqlite3
 from typing import Any
@@ -43,6 +44,7 @@ _RECORD_ID_PATTERN = "^[a-z0-9]+$"
 _RULES = ("listRule", "viewRule", "createRule", "updateRule", "deleteRule")
 _WEB_URL = re.compile(r"https?://[^\s/?#]+\S*")
 _NAME_CHARS = re.compile(r"^\w+\Z", re.ASCII)
+log = logging.getLogger("pybase")
 
 # --- defaults -------------------------------------------------------------------------------
 
@@ -860,6 +862,8 @@ def import_all(conn: sqlite3.Connection, items: list[dict[str, Any]], delete_mis
         raise ImportFailed("the same collection is listed twice")
 
     stored = find_all(conn)
+    # views that don't work before the import and aren't part of it mustn't block it
+    broken = {c["id"] for c in stored if c["type"] == "view" and c["id"] not in ids and _view_error(conn, c)}
     # SQLite refuses to change a table while a view is broken, so the views come back at the end
     for row in conn.execute("SELECT `name` FROM `sqlite_master` WHERE `type` = 'view'").fetchall():
         conn.execute(f"DROP VIEW `{row[0]}`")
@@ -886,7 +890,12 @@ def import_all(conn: sqlite3.Connection, items: list[dict[str, Any]], delete_mis
                 waiting.append((col, original))
                 errors.append(f"failed to save collection {col['name']!r}: {err}")
         if len(waiting) == len(views):
-            raise ImportFailed(errors[0])
+            for (col, _), error in zip(waiting, errors, strict=True):
+                if col["id"] not in broken:
+                    raise ImportFailed(error)
+            for error in errors:
+                log.warning("skipped a view that was already broken: %s", error)
+            break
         views = waiting
 
     for col, original in merged:  # last, so that collections can refer to each other

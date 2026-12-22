@@ -322,10 +322,10 @@ def test_failed_imports_change_nothing(client, app, su, demo):
     assert client.put("/api/collections/import", json={}).status_code == 401
 
 
-@pytest.mark.xfail(strict=True, reason="0011: a view that is already broken stops the import")
 def test_a_broken_view_does_not_block_other_imports(client, app, su, demo):
     make_view(client, su, "v", "select id, text from demo1")
     with app.db.write() as tx:  # broken before the import
         tx.execute("UPDATE `_collections` SET `options` = replace(`options`, 'text', 'gone') WHERE `name` = 'v'")
     do_import(client, su, [{"name": "fine", "fields": [{"name": "a", "type": "text"}]}])
     assert C.find(app.db.reader(), "fine") and C.find(app.db.reader(), "v")
+    do_import(client, su, [{"name": "v", "type": "view", "viewQuery": "select id, gone from demo1"}], status=400)
