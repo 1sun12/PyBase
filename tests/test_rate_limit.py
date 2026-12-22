@@ -156,6 +156,33 @@ def test_a_batch_is_not_a_way_around(client, su, posts):
     assert client.get(POSTS).json()["totalItems"] == 0
 
 
+def test_slow_queries_of_one_client_do_not_block_others(client, su, monkeypatch):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 3)
+    client.patch("/api/settings", headers=su, json={"trustedProxy": {"headers": ["X-Real-IP"]}})
+    # its first rows are quick, but counting all of them never ends
+    query = "with recursive t(id) as (select 1 union all select id + 1 from t) select id from t"
+    r = client.post("/api/collections", headers=su, json={"name": "slow", "type": "view", "viewQuery": query, "listRule": ""})
+    assert r.status_code == 200, r.text
+    with ThreadPoolExecutor(45) as pool:
+        for _ in range(45):
+            pool.submit(client.get, "/api/collections/slow/records", headers={"X-Real-IP": "10.0.0.1"})
+        time.sleep(0.5)
+        start = time.monotonic()
+        assert client.get("/api/health", headers={"X-Real-IP": "10.0.0.2"}).status_code == 200
+        waited = time.monotonic() - start
+    assert waited < 1
+
+
+def test_many_parallel_requests_of_one_client_all_work(client, posts):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(60) as pool:
+        assert set(pool.map(lambda _: client.get(POSTS).status_code, range(120))) == {200}
+
+
 def test_client_ips(client, app, su, posts):
     limit(client, su, {"label": "*:create"}, excludedIPs=["10.1.0.0/16", "10.2.0.1"])
     assert codes(lambda: at(app, "10.1.2.3").post(POSTS, json={}), 4) == [200] * 4
