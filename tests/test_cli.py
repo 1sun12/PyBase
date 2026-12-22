@@ -27,6 +27,20 @@ def test_superuser_upsert_errors(tmp_path, capsys):
     assert "failed to upsert superuser account" in capsys.readouterr().err
 
 
+def test_the_app_file_can_import_its_neighbours(tmp_path, monkeypatch):
+    import sys
+
+    from pybase.cli import load_app
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    (tmp_path / "pybase_test_neighbour.py").write_text("NAME = 'x'")
+    (tmp_path / "main.py").write_text("import pybase_test_neighbour\nfrom pybase import PyBase\n\napp = PyBase()\n")
+    try:
+        load_app(str(tmp_path / "main.py"), None)
+    finally:
+        sys.modules.pop("pybase_test_neighbour", None)
+
+
 HOOKS_FILE = '''
 from pybase import PyBase
 
