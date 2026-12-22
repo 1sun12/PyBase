@@ -9,7 +9,7 @@ from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request, forbidden, not_found
 from pybase.apis.middlewares import require_superuser
-from pybase.apis.record_auth import auth_collection, auth_response
+from pybase.apis.record_auth import auth_collection, auth_response, known_device
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_email import check, check_email, form
 from pybase.apis.router import RequestEvent, Router, bind_body
@@ -25,7 +25,7 @@ __all__ = ["bind_record_otp_api"]
 
 ATTEMPTS = 5  # wrong guesses per code; the code is worthless after that
 MAX_ACTIVE = 10
-MAILS_PER_HOUR = 20  # per account, so issuing fresh codes can't flood someone's inbox
+MAILS_PER_HOUR = 20  # per account from unknown devices, so issuing fresh codes can't flood someone's inbox
 MAILS_PER_ADDRESS = 5  # per account and client IP an hour, so one stranger can't use up the owner's codes
 _INVALID = "Invalid or expired OTP"
 
@@ -57,11 +57,10 @@ def bind_record_otp_api(router: Router) -> None:
             active = recent_otps(e.app, ev.record)
             # a code whose guesses are used up is never handed out again: anyone can burn one with wrong guesses
             newest_works = bool(active) and not e.app.limiter.spent(("otp", active[0]), ATTEMPTS, 86400)
-            # shortcut: a stranger with several addresses can still use up the account's mails, per-IP is enough for now
             if (
                 (len(active) >= MAX_ACTIVE and newest_works)
                 or not e.app.limiter.allow(("otp-mail-ip", e.ip, ev.record.id), MAILS_PER_ADDRESS, 3600)
-                or not e.app.limiter.allow(("otp-mail", ev.record.id), MAILS_PER_HOUR, 3600)
+                or not (known_device(e, ev.record) or e.app.limiter.allow(("otp-mail", ev.record.id), MAILS_PER_HOUR, 3600))
             ):
                 ev.response = e.json(200, {"otpId": active[0] if active else _fake_id(e.app)})
                 return

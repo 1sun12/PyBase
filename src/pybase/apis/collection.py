@@ -87,8 +87,7 @@ def bind_collection_api(router: Router) -> None:
         if errs:
             raise bad_request("An error occurred while validating the submitted data.", errs)
         try:
-            with e.app.db.write() as tx:
-                fields, sample = view_queries.dry_run(tx, query)
+            fields, sample = view_queries.dry_run(e.app.db.reader(), query)
         except view_queries.ViewError as err:
             raise bad_request(f"Invalid view query. Raw error: \n{err}") from None
         return e.json(200, {"fields": fields, "sample": [r.public_export() for r in sample]})

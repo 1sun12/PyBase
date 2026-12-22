@@ -13,6 +13,7 @@ from typing import Any
 from pybase.core import collection as C
 from pybase.core import records
 from pybase.core import settings as S
+from pybase.core import view
 from pybase.core.db import DB
 from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks, MailerEvent
 from pybase.core.record import Record
@@ -65,6 +66,7 @@ class App:
             created = run_system(self.db)
             with self.db.write() as tx:
                 self.settings = S.load(tx, new_install=bool(created))
+                view.close_unsafe(tx)
 
         self.hooks.bootstrap.trigger(AppEvent(self), run)
 
@@ -75,6 +77,7 @@ class App:
         if self.db is not None:
             self.db.close()
             self.db = None
+        self.subscriptions = Broker()  # serve() closed the old one
 
     def __getattr__(self, name: str) -> Callable[..., HookBinder]:
         # on_record_create(*tags, priority=0) and friends, one per record hook

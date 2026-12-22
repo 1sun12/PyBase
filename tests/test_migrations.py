@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 
 from pybase.core import migrations
+from pybase.core.collection import add_field, add_index, new_collection, save
 from pybase.core.db import DB
-from pybase.migrations import SYSTEM, run_system
+from pybase.core.fields import new_field
+from pybase.migrations import DATA, SYSTEM, run_system
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pb_data_v0406" / "data.db"
 
@@ -76,7 +78,8 @@ def test_auth_secrets_are_random_and_long(fresh):
 
 def test_migrations_recorded_like_reference(fresh, reference):
     q = "SELECT file FROM _migrations ORDER BY file"
-    assert fresh.reader().execute(q).fetchall() == reference.reader().execute(q).fetchall()
+    ours = [r[0] for r in fresh.reader().execute(q) if r[0] not in dict(DATA)]
+    assert ours == [r[0] for r in reference.reader().execute(q)]
 
 
 def test_opening_reference_data_runs_nothing(reference):
@@ -114,3 +117,21 @@ def test_failed_migration_rolls_back_and_is_not_recorded(tmp_path):
 
 def test_system_list_matches_reference_names():
     assert [n for n, _ in SYSTEM] == sorted(n for n, _ in SYSTEM)
+
+
+def test_old_lists_are_rewritten_once(fresh):
+    col = new_collection("base", "tagged")
+    add_field(col, new_field("select", "tags", values=["a", "é"], maxSelect=2))
+    add_field(col, new_field("text", "note"))
+    add_index(col, "idx_tags", True, "tags")
+    old = '["a", "\\u00e9"]'
+    with fresh.write() as tx:
+        save(tx, col)
+        rows = [("r1", old, old), ("r2", '["\\u00e9"]', ""), ("r3", '["é"]', ""), ("r4", "", ""), ("r5", "[]", "")]
+        tx.executemany("INSERT INTO tagged (id, tags, note) VALUES (?, ?, ?)", rows)
+        tx.execute("DELETE FROM _migrations WHERE file = ?", (DATA[0][0],))
+    assert run_system(fresh) == []
+    got = {r["id"]: (r["tags"], r["note"]) for r in fresh.reader().execute("SELECT * FROM tagged")}
+    assert got["r1"] == ('["a","é"]', old)  # other fields keep their text
+    assert got["r2"][0] == '["\\u00e9"]'  # r3 has the compact form already, and the index is unique
+    assert [got[i][0] for i in ("r3", "r4", "r5")] == ['["é"]', "", "[]"]
