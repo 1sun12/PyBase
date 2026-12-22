@@ -203,6 +203,20 @@ def test_slow_queries_are_stopped(client, app, su, monkeypatch):
     assert app.db.reader().execute("SELECT 1").fetchone()[0] == 1
 
 
+def test_a_slow_dry_run_does_not_block_writes(client, app, su, monkeypatch):
+    import threading
+
+    monkeypatch.setattr(view, "SAMPLE_SECONDS", 3)
+    preview = threading.Thread(target=client.post, args=("/api/collections/meta/dry-run-view",), kwargs={"headers": su, "json": {"query": ENDLESS}})
+    preview.start()
+    time.sleep(0.5)
+    start = time.monotonic()
+    app.records("users").create({"email": "a@example.com", "password": "12345678"})
+    waited = time.monotonic() - start
+    preview.join()
+    assert waited < 1.5
+
+
 def test_views_follow_their_collections(client, app, su, demo):
     app.records("demo1").create({"text": "x", "select_many": ["a", "b"]})
     make_view(client, su, "v", "select id, text, select_many from demo1")
