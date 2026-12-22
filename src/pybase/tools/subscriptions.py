@@ -1,7 +1,7 @@
 """Realtime clients and their subscriptions (``tools/subscriptions``).
 
 A client lives in the event loop that streams its SSE response; ``send`` may be
-called from any thread (broadcasts run in the database writer thread).
+called from any thread (broadcasts run in the thread that made the change, once the write lock is released).
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class Client:
         self.ip = ip
         self.auth: Any = None  # the Record bound by the last subscription request
         self.subscriptions: dict[str, dict[str, dict[str, str]]] = {}
-        self.queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+        self.queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()  # None ends the stream
         self.loop: asyncio.AbstractEventLoop | None = None
         self.pending_oauth2: dict[str, dict[str, str]] = {}  # a login finished from another address, until confirmed
 
@@ -64,15 +64,32 @@ class Client:
         if self.loop is not None and not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self.queue.put_nowait, (name, data))
 
+    def close(self) -> None:
+        if self.loop is not None and not self.loop.is_closed():
+            self.loop.call_soon_threadsafe(self.queue.put_nowait, None)
+
 
 class Broker:
     def __init__(self) -> None:
         self._clients: dict[str, Client] = {}
         self._lock = threading.Lock()
+        self._closed = False
 
     def register(self, client: Client) -> None:
         with self._lock:
             self._clients[client.id] = client
+            closed = self._closed
+        if closed:  # it connected while the server was stopping
+            client.close()
+
+    def close(self) -> None:
+        """End every stream, also those that are still connecting."""
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+        for client in self.clients():
+            client.close()
 
     def unregister(self, client_id: str) -> None:
         with self._lock:

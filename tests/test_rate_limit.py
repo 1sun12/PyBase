@@ -108,6 +108,39 @@ def test_login_guesses_are_limited(client, app, su):
             assert client.post(url.format(name), json=body, headers=headers).status_code == 429
 
 
+def test_login_guesses_from_many_addresses_are_limited(client, app, su, monkeypatch):
+    client.patch("/api/settings", headers=su, json={"trustedProxy": {"headers": ["X-Real-IP"]}})
+    email, password = f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)
+    app.records("users").create({"email": email, "password": password})
+    monkeypatch.setattr("pybase.core.record.bcrypt.checkpw", lambda given, _: given == password.encode())  # 300 real checks are slow
+
+    def login(ip, guess, identity=email):
+        body = {"identity": identity, "password": guess}
+        return client.post("/api/collections/users/auth-with-password", json=body, headers={"X-Real-IP": ip}).status_code
+
+    assert login("10.0.0.1", password) == 200  # the owner's own device
+    assert [login(f"10.1.{i // 250}.{i % 250}", "wrong-guess") for i in range(300)][-1] == 429
+    assert login("10.0.0.1", password) == 200  # a stranger can't lock the owner out
+    unknown = "nobody@example.com"  # the answer doesn't show which accounts exist
+    assert [login(f"10.2.{i // 250}.{i % 250}", "wrong-guess", unknown) for i in range(300)][-1] == 429
+
+
+def test_login_guesses_from_one_address_do_not_block_other_devices(client, app, su, monkeypatch):
+    limit(client, su, {"label": "*:auth", "maxRequests": 1000})
+    email, password = f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)
+    app.records("users").create({"email": email, "password": password})
+    client.patch("/api/collections/users", headers=su, json={"authAlert": {"enabled": False}})  # devices are remembered anyway
+    monkeypatch.setattr("pybase.core.record.bcrypt.checkpw", lambda given, _: given == password.encode())
+    login = lambda ip, guess, identity=email: at(app, ip).post(  # noqa: E731
+        "/api/collections/users/auth-with-password", json={"identity": identity, "password": guess}
+    ).status_code
+    assert login("10.0.0.1", password) == 200
+    for ip in ("10.0.0.1", "10.0.0.2"):
+        assert [login(ip, "wrong-guess") for _ in range(20)] == [400] * 20
+    assert [login("10.0.0.2", password), login("10.0.0.2", password, email.upper())] == [429, 429]  # not even the right one
+    assert [login("10.0.0.1", password), login("10.0.0.3", password)] == [200, 200]  # a known device, and a new one
+
+
 def test_audience(client, app, su, posts, user_auth):
     limit(client, su, {"label": "posts:create", "audience": "@guest", "maxRequests": 1}, {"label": "/api/", "maxRequests": 50})
     assert codes(lambda: client.post(POSTS, json={}), 2) == [200, 429]
@@ -121,6 +154,33 @@ def test_a_batch_is_not_a_way_around(client, su, posts):
     r = client.post("/api/batch", json={"requests": [item] * 3})
     assert r.json()["data"]["requests"]["2"]["response"]["status"] == 429
     assert client.get(POSTS).json()["totalItems"] == 0
+
+
+def test_slow_queries_of_one_client_do_not_block_others(client, su, monkeypatch):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 3)
+    client.patch("/api/settings", headers=su, json={"trustedProxy": {"headers": ["X-Real-IP"]}})
+    # its first rows are quick, but counting all of them never ends
+    query = "with recursive t(id) as (select 1 union all select id + 1 from t) select id from t"
+    r = client.post("/api/collections", headers=su, json={"name": "slow", "type": "view", "viewQuery": query, "listRule": ""})
+    assert r.status_code == 200, r.text
+    with ThreadPoolExecutor(45) as pool:
+        for _ in range(45):
+            pool.submit(client.get, "/api/collections/slow/records", headers={"X-Real-IP": "10.0.0.1"})
+        time.sleep(0.5)
+        start = time.monotonic()
+        assert client.get("/api/health", headers={"X-Real-IP": "10.0.0.2"}).status_code == 200
+        waited = time.monotonic() - start
+    assert waited < 1
+
+
+def test_many_parallel_requests_of_one_client_all_work(client, posts):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(60) as pool:
+        assert set(pool.map(lambda _: client.get(POSTS).status_code, range(120))) == {200}
 
 
 def test_client_ips(client, app, su, posts):
