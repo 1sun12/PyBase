@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pybase.tools.filesystem import File, file_name
+from pybase.tools.pattern import compile_pattern, search
 from pybase.tools.types import json_loads
 from pybase.tools.validation import (
     UNSUPPORTED,
@@ -279,15 +280,16 @@ def validate_value(field: dict[str, Any], value: Any, *, pattern_cap: bool = Tru
             raise ValidationError("validation_min_text_constraint", "Must be at least {{.min}} character(s).", {"min": field["min"]})
         limit = field.get("max") or (5000 if t == "text" else 71)
         if field.get("pattern") and pattern_cap:  # a value saved before the cap may stay
-            # shortcut: bounds slow (backtracking) patterns, not exponential ones; replace with a linear-time engine
+            # a check takes time in proportion to the length, but up to MAX_SIZE steps per character
             limit = min(limit, PATTERN_MAX)
         if n > limit:
             if t == "password":
                 raise ValidationError("validation_max_text_constraint", f"Must be less than {limit} character(s)")
             raise ValidationError("validation_max_text_constraint", "Must be no more than {{.max}} character(s).", {"max": limit})
-        # a closing "$" must mean the very end: Python's also matches before a final line break
-        if field.get("pattern") and not re.search(re.sub(r"(?<!\\)\$$", r"\\Z", field["pattern"]), value):
-            raise ValidationError("validation_invalid_format", "Invalid value format.")
+        if field.get("pattern"):
+            _check_regex(field["pattern"])  # a pattern saved before this check existed may be unsupported
+            if not search(field["pattern"], value):
+                raise ValidationError("validation_invalid_format", "Invalid value format.")
         if t == "text" and field.get("primaryKey") and field.get("pattern") != DEFAULT_ID_PATTERN:
             for ch in ".\\/|\"'`<>:?*%$\0\t\n\r ":
                 if ch in value:
@@ -458,7 +460,7 @@ def _check_help(value: Any) -> None:
 
 def _check_regex(value: Any) -> None:
     try:
-        re.compile(_str(value))
+        compile_pattern(_str(value))
     except re.error as e:
         raise ValidationError("validation_invalid_regex", str(e)) from None
 
