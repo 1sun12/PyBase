@@ -869,8 +869,9 @@ def import_all(conn: sqlite3.Connection, items: list[dict[str, Any]], delete_mis
     # views that don't work before the import and aren't part of it mustn't block it
     broken = {c["id"] for c in stored if c["type"] == "view" and c["id"] not in ids and _view_error(conn, c)}
     # SQLite refuses to change a table while a view is broken, so the views come back at the end
-    for row in conn.execute("SELECT `name` FROM `sqlite_master` WHERE `type` = 'view'").fetchall():
-        conn.execute(f"DROP VIEW `{row[0]}`")
+    sql_views = dict(conn.execute("SELECT `name`, `sql` FROM `sqlite_master` WHERE `type` = 'view'").fetchall())
+    for name in sql_views:
+        conn.execute(f"DROP VIEW `{name}`")
     deleted = [c for c in stored if delete_missing and c["id"] not in ids and not c["system"]]
     for col in deleted:
         delete(conn, col, check=False)
@@ -897,8 +898,17 @@ def import_all(conn: sqlite3.Connection, items: list[dict[str, Any]], delete_mis
             for (col, _), error in zip(waiting, errors, strict=True):
                 if col["id"] not in broken:
                     raise ImportFailed(error)
+            # one that still runs stays as it was: superusers may be reading it
+            skipped = [col["name"] for col, _ in waiting if col["name"] in sql_views]
+            for name in skipped:
+                conn.execute(sql_views[name])
+            for name in skipped:  # after all are back, as they can use each other
+                try:
+                    conn.execute(f"SELECT * FROM `{name}` LIMIT 0")
+                except sqlite3.Error:
+                    conn.execute(f"DROP VIEW `{name}`")  # it would block table changes
             for error in errors:
-                log.warning("skipped a view that was already broken: %s", error)
+                log.warning("skipped a broken view, fix its viewQuery and save it again: %s", error)
             break
         views = waiting
 

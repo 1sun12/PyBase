@@ -366,3 +366,16 @@ def test_a_broken_view_does_not_block_other_imports(client, app, su, demo):
     do_import(client, su, [{"name": "fine", "fields": [{"name": "a", "type": "text"}]}])
     assert C.find(app.db.reader(), "fine") and C.find(app.db.reader(), "v")
     do_import(client, su, [{"name": "v", "type": "view", "viewQuery": "select id, gone from demo1"}], status=400)
+
+
+def test_an_import_keeps_a_skipped_view_that_still_runs(client, app, su):
+    query = "select id, name as text from _collections"  # allowed before 0.2.7, superusers can still read it
+    do_import(client, su, [{"name": "src", "fields": [{"name": "name", "type": "text"}]}])
+    make_view(client, su, "v", "select id, name as text from src")
+    with app.db.write() as tx:  # the way it was stored back then
+        tx.execute("DROP VIEW `v`")
+        tx.execute(f"CREATE VIEW `v` AS SELECT * FROM ({query})")
+        tx.execute("UPDATE `_collections` SET `options` = ? WHERE `name` = 'v'", (json.dumps({"viewQuery": query}),))
+    assert client.get("/api/collections/v/records", headers=su).status_code == 200
+    do_import(client, su, [{"name": "fine", "fields": [{"name": "a", "type": "text"}]}])
+    assert client.get("/api/collections/v/records", headers=su).status_code == 200
