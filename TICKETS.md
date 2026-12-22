@@ -64,6 +64,8 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | claimed |  | #142 |
 | [#144](https://github.com/1sun12/PyBase/issues/144) | Four addresses with slow requests keep everyone else waiting | 0.2.8 | `fix/0101-worker-share` | CodeDemon | claimed |  | #145 |
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | claimed |  | #144 |
+| [#132](https://github.com/1sun12/PyBase/issues/132) | One-time code requests show whether an email has an account | 0.2.8 | `fix/0103-otp-account-leak` | Mango | claimed | #64 |  |
+| [#137](https://github.com/1sun12/PyBase/issues/137) | A cut-off upload is answered with 200 and saves the record without its file | 0.2.8 | `fix/0104-cut-off-upload` | Mango | claimed | #67 | #16, #17, #144, #145 |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | done | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | in review | #60 |  |
