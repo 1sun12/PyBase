@@ -288,7 +288,6 @@ def test_import_new_collections_in_any_order(client, app, su):
     assert items(client, "w")[0]["n"] == "t"
 
 
-@pytest.mark.xfail(strict=True, reason="0026: import doesn't check new ids")
 def test_import_refuses_bad_ids(client, app, su):
     for bad in ("../../x", "a b", "a/b", "x" * 101):
         do_import(client, su, [{"id": bad, "name": "fine", "fields": [{"name": "a", "type": "text"}]}], status=400)
