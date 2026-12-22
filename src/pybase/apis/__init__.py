@@ -42,6 +42,7 @@ def new_router() -> Router:
     bind_settings_api(router)
     bind_batch_api(router)
     bind_ui(router)
+    router.builtin = len(router.routes)
     return router
 
 

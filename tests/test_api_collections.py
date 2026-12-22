@@ -36,7 +36,6 @@ def test_unknown_route_and_method_are_404(client):
     assert (r.status_code, r.json()) == (404, expected)
 
 
-@pytest.mark.xfail(strict=True, reason="0014: unexpected errors look like client errors")
 def test_an_error_in_a_custom_route_is_a_500_and_logged(app, caplog):
     from starlette.testclient import TestClient
 

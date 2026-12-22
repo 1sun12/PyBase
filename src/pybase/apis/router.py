@@ -29,6 +29,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from pybase.apis.errors import ApiError, bad_request, to_api_error
 from pybase.tools.filesystem import File
 from pybase.tools.types import json_loads
+from pybase.tools.validation import ValidationErrors
 
 __all__ = ["RequestEvent", "Router", "build_asgi", "dumps"]
 
@@ -139,6 +140,7 @@ class Router:
 
     def __init__(self) -> None:
         self.routes: list[tuple[str, str, Handler]] = []
+        self.builtin = 0  # how many of the first routes are PyBase's own
 
     def add(self, method: str, path: str, handler: Handler) -> Handler:
         self.routes.append((method.upper(), path, handler))
@@ -184,9 +186,10 @@ def build_asgi(
 
     slots: WeakValueDictionary[str, asyncio.Semaphore] = WeakValueDictionary()  # by client, only while it has requests
 
-    def endpoint(handler: Handler, route: str) -> Callable[[Request], Any]:
+    def endpoint(handler: Handler, route: str, custom: bool) -> Callable[[Request], Any]:
         async def run(request: Request) -> Response:
             e = RequestEvent(app, request, b"")
+            in_custom = False
             try:
                 if before is not None:
                     await run_in_threadpool(before, e, route)
@@ -203,9 +206,15 @@ def build_asgi(
                         e.form_error = err
                 slot = slots.setdefault(_client_key(e.ip), asyncio.Semaphore(MAX_PARALLEL))
                 async with slot:  # the rest wait here, without holding a thread
+                    in_custom = custom
                     response = await run_in_threadpool(handler, e)
                 return response if response is not None else Response(status_code=204)
             except Exception as exc:  # noqa: BLE001 - every error becomes an API-shaped response
+                # in an app's own route, only these are answers; anything else is a bug. A missing
+                # record is a plain LookupError, while KeyError and IndexError are subclasses.
+                if in_custom and not isinstance(exc, (ApiError, ValidationErrors)) and type(exc) is not LookupError:
+                    log.error("error in the route %s", route, exc_info=exc)
+                    return json_response(500, ApiError(500).to_json())
                 return error_response(exc)
             finally:
                 if e.form is not None:
@@ -213,7 +222,10 @@ def build_asgi(
 
         return run
 
-    routes = [Route(path, endpoint(handler, path), methods=[method]) for method, path, handler in router.routes]
+    routes = [
+        Route(path, endpoint(handler, path, i >= router.builtin), methods=[method])
+        for i, (method, path, handler) in enumerate(router.routes)
+    ]
 
     async def http_error(request: Request, exc: Exception) -> Response:
         # unknown routes and unregistered methods are both 404
