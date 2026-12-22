@@ -2,8 +2,6 @@
 
 import secrets
 
-import pytest
-
 from pybase.cli import main
 from pybase.core.app import App
 
@@ -29,7 +27,6 @@ def test_superuser_upsert_errors(tmp_path, capsys):
     assert "failed to upsert superuser account" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="0015: the file's folder isn't on the import path")
 def test_the_app_file_can_import_its_neighbours(tmp_path, monkeypatch):
     import sys
 

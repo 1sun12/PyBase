@@ -19,9 +19,8 @@ if __name__ == "__main__":
 
 Restart the server after a change.
 
-Two things to know:
+One thing to know:
 
-- `main.py` can't import modules from its own folder when `pybase serve` loads it. Start it with `python main.py` instead, or install your modules as a package.
 - `pybase superuser` doesn't read `main.py`. If your data isn't in `pb_data`, add `--dir`.
 
 ## Hooks
