@@ -15,7 +15,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#4](https://github.com/1sun12/PyBase/issues/4) | Strangers can use up an account's one-time code emails | 0.2.8 | `fix/0022-otp-mail-cap` | CodeDemon | done |  |  |
 | [#5](https://github.com/1sun12/PyBase/issues/5) | A cascade delete sends hidden records to realtime subscribers | 0.2.8 | `fix/0023-cascade-realtime-rules` | CodeDemon | done |  | #21, #23 |
 | [#6](https://github.com/1sun12/PyBase/issues/6) | A guest can keep every worker busy with slow filters | 0.2.8 | `fix/0024-parallel-filters` | CodeDemon | done |  | #13 |
-| [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | 0.2.8 | `fix/0024-excerpt-cost` | Mango | claimed |  |  |
+| [#7](https://github.com/1sun12/PyBase/issues/7) | The excerpt modifier is very slow on large HTML | 0.2.8 | `fix/0024-excerpt-cost` | Mango | in review |  |  |
 | [#8](https://github.com/1sun12/PyBase/issues/8) | Long lists of ids are very slow | 0.2.8 | `fix/0024-id-list-cost` | CodeDemon | done |  | #2, #24 |
 | [#9](https://github.com/1sun12/PyBase/issues/9) | Views made before 0.2.7 can still read secrets | 0.2.8 | `fix/0025-recheck-stored-views` | CodeDemon | done |  | #11 |
 | [#10](https://github.com/1sun12/PyBase/issues/10) | Collections import accepts ids like ../../x | 0.2.8 | `fix/0026-import-ids` | Mango | done |  | #15 |
@@ -24,11 +24,11 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | 0.2.8 | `fix/0029-join-order` | CodeDemon | done |  | #6, #14 |
 | [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | 0.2.8 | `fix/0029-multi-value-json` | CodeDemon | done |  | #12, #13, #22 |
 | [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | 0.2.8 | `fix/0011-import-broken-view` | Mango | done |  | #10 |
-| [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | 0.2.8 | `fix/0014-route-exceptions` | Mango | claimed |  | #17, #18, #19, #20 |
-| [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | 0.2.8 | `fix/0014-shadowed-routes` | Mango | claimed |  | #16, #18, #19, #20 |
-| [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | 0.2.8 | `fix/0015-app-imports` | Mango | claimed |  | #16, #17, #19, #20 |
-| [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | 0.2.8 | `fix/0015-superuser-data-dir` | Mango | claimed |  | #16, #17, #18, #20 |
-| [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | 0.2.8 | `fix/0015-missing-app` | Mango | claimed |  | #16, #17, #18, #19 |
+| [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | 0.2.8 | `fix/0014-route-exceptions` | Mango | in review |  | #17, #18, #19, #20 |
+| [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | 0.2.8 | `fix/0014-shadowed-routes` | Mango | in review |  | #16, #18, #19, #20 |
+| [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | 0.2.8 | `fix/0015-app-imports` | Mango | in review |  | #16, #17, #19, #20 |
+| [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | 0.2.8 | `fix/0015-superuser-data-dir` | Mango | in review |  | #16, #17, #18, #20 |
+| [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | 0.2.8 | `fix/0015-missing-app` | Mango | in review |  | #16, #17, #18, #19 |
 | [#21](https://github.com/1sun12/PyBase/issues/21) | Deleting the top of a long cascade chain fails | 0.2.8 | `fix/0016-deep-cascade` | CodeDemon | done |  | #5 |
 | [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | 0.2.8 | `fix/0017-autogenerate-escapes` | CodeDemon | done |  | #12, #14 |
 | [#23](https://github.com/1sun12/PyBase/issues/23) | An open realtime stream delays shutdown | 0.2.8 | `fix/0018-shutdown-realtime` | CodeDemon | done |  | #5, #27 |
