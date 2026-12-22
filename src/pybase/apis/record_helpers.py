@@ -218,18 +218,17 @@ def _expand_fetch(app: Any, info: RequestInfo) -> Any:
     info = replace(info, context="expand")
 
     def fetch(field: dict[str, Any], col: dict[str, Any], ids: list[str]) -> list[Record]:
-        if field.get("hidden") and not info.is_superuser():
-            raise PermissionError(f"only superusers can expand hidden field {field['name']!r}")
+        # nothing, not an error: an error would leave the path out, and so show that there are ids to expand
+        if not info.is_superuser() and (field.get("hidden") or col["viewRule"] is None):
+            log.warning("only superusers can expand field %r to the records of %r", field["name"], col["name"])
+            return []
         q = records.record_query(col)
         names = {f"e{i}": rid for i, rid in enumerate(ids)}
         q.and_where(Expr(f"[[{col['name']}.id]] IN ({', '.join('{:' + n + '}' for n in names)})", names))
-        if not info.is_superuser():
-            if col["viewRule"] is None:
-                raise PermissionError(f"only superusers can view collection {col['name']!r} records")
-            if col["viewRule"]:
-                resolver = RecordFieldResolver(app.db.conn(), col, info, True)
-                q.and_where(build_filter(col["viewRule"], resolver))
-                resolver.update_query(q)
+        if not info.is_superuser() and col["viewRule"]:
+            resolver = RecordFieldResolver(app.db.conn(), col, info, True)
+            q.and_where(build_filter(col["viewRule"], resolver))
+            resolver.update_query(q)
         found = records.find_many(app, col, q)
         enrich(app, found, info, expand=False)
         return found

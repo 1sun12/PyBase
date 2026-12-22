@@ -234,7 +234,6 @@ def test_a_broken_body_does_not_show_which_records_exist(client, targets, body):
     assert (closed.status_code, closed.text) == (missing.status_code, missing.text)
 
 
-@pytest.mark.xfail(strict=True, reason="#116")
 @pytest.mark.parametrize("hidden", [False, True])
 def test_expand_does_not_show_that_something_is_there(client, app, su, posts, hidden):
     # a closed collection, or an open one with a hidden relation
@@ -243,7 +242,11 @@ def test_expand_does_not_show_that_something_is_there(client, app, su, posts, hi
     save(client, su, "notes", viewRule=rule, fields=[{"type": "relation", "name": "post", "collectionId": post, "hidden": hidden}])
     app.records("notes").create({"post": posts["mixed"]})
     linked, bare = (client.get(f"{URL}/posts/records/{posts[name]}?expand=notes_via_post").json() for name in ("mixed", "empty"))
-    assert linked.get("expand") == bare.get("expand")
+    assert linked["expand"] == bare["expand"] == {}
+    # one level down: the open comment of `mixed` leads to a post with notes, a new one to a post without
+    app.records("comments").create({"post": posts["empty"], "text": "hello", "open": True})
+    items = client.get(f"{URL}/comments/records?expand=post.notes_via_post").json()["items"]
+    assert [i["expand"]["post"]["expand"] for i in items] == [{}, {}]
 
 
 # --- forbidden words -------------------------------------------------------------------------
