@@ -90,3 +90,56 @@ def test_serve_without_hooks_file(tmp_path, monkeypatch, capsys):
     assert main(["serve"]) == 0
     assert (tmp_path / "pb_data" / "data.db").exists()
     assert "superuser upsert" not in capsys.readouterr().out  # a superuser exists: no hint
+
+
+SLOW_MAIL = """
+import time
+from types import SimpleNamespace
+
+from pybase import PyBase
+
+app = PyBase()
+
+def note(line):
+    with open("log.txt", "a") as f:
+        f.write(line + "\\n")
+
+def send(app, record):
+    time.sleep(1)
+    note("sent")
+
+@app.on_serve()
+def queue(e):
+    for i in range(12):  # four are sent at a time
+        app.send_in_background("test", SimpleNamespace(id=str(i), collection={"id": "x"}), send)
+    e.next()
+
+close = app.close
+app.close = lambda: (close(), note("closed"))
+"""
+
+
+def test_sigterm_sends_the_waiting_emails(tmp_path):
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    (tmp_path / "main.py").write_text(SLOW_MAIL)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = subprocess.Popen([sys.executable, "-m", "pybase.cli", "serve", "--http", f"127.0.0.1:{port}"], cwd=tmp_path)
+    try:
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port), 1).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        server.terminate()
+        assert server.wait(20) == 0
+    finally:
+        server.kill()
+        server.wait()
+    assert (tmp_path / "log.txt").read_text().split() == ["sent"] * 12 + ["closed"]
