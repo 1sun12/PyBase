@@ -4,7 +4,11 @@ You're helping someone contribute to PyBase: https://github.com/1sun12/PyBase. S
 
 Tickets are [GitHub issues](https://github.com/1sun12/PyBase/issues), and the assignee shows who works on each one. For now a tracker replaces the assignees, see "Temporary: claim a ticket in the tracker" below.
 
-If the person hasn't told you their issue number, list the open, unassigned issues and help them pick one. Don't start coding yet.
+If the person hasn't told you their issue number, don't start coding yet:
+
+1. Ask for their nickname, and look for it in the [ticket tracker](https://github.com/1sun12/PyBase/blob/tracker/TICKETS.md). Rows with their nickname that aren't `done` are already assigned to them, also if nobody has started yet.
+2. Suggest the one with the highest priority. Read the issue's "Related" section first: some tickets have to wait for another one.
+3. If they have none, list the open, unassigned issues and help them pick one.
 
 ## Temporary: claim a ticket in the tracker
 
