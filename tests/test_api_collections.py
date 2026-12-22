@@ -3,6 +3,8 @@
 import secrets
 import pytest
 
+from pybase.apis import new_asgi
+
 
 def test_health(client):
     r = client.get("/api/health")
@@ -27,6 +29,33 @@ def test_cors_preflight(client):
     assert r.status_code == 204
     assert r.headers["access-control-allow-methods"] == "GET,HEAD,PUT,PATCH,POST,DELETE"
     assert r.headers["access-control-allow-headers"] == "authorization"
+
+
+def test_headers_with_other_bytes(app):
+    import asyncio
+
+    asgi = new_asgi(app)
+
+    def call(method, *headers):  # the test client can't send such headers
+        async def run():
+            sent = []
+
+            async def receive():
+                return {"type": "http.request", "body": b""}
+
+            async def send(message):
+                sent.append(message)
+
+            scope = {"type": "http", "method": method, "path": "/api/health", "query_string": b"", "headers": list(headers), "client": ("127.0.0.1", 1)}
+            await asgi(scope, receive, send)
+            return sent[0]["status"], dict(sent[0]["headers"])
+
+        return asyncio.run(run())
+
+    for name in (b"x-a", b"origin", b"authorization", b"content-type", b"content-length"):
+        assert call("GET", (name, b"\xff")) == call("GET", (name, b"x")), name  # a 401 for a bad token, else a 200
+    status, headers = call("OPTIONS", (b"origin", b"\xff"), (b"access-control-request-headers", b"x-\xff"))
+    assert status == 204 and headers[b"access-control-allow-headers"] == b"x-\xff"
 
 
 def test_unknown_route_and_method_are_404(client):
