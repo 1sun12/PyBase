@@ -115,6 +115,19 @@ def test_broadcast_options(app, posts):
     assert sneaky.sent == []  # @request filters are for superusers only
 
 
+@pytest.mark.xfail(strict=True, reason="0023: the rule is checked after the parent is gone")
+def test_a_cascade_delete_respects_rules_about_the_parent(app, client, su):
+    parents = client.post("/api/collections", headers=su, json={"name": "parents", "fields": [{"type": "bool", "name": "secret"}]}).json()
+    r = client.post("/api/collections", headers=su, json={"name": "children", "listRule": "parent.secret != true", "fields": [
+        {"type": "relation", "name": "parent", "collectionId": parents["id"], "maxSelect": 1, "cascadeDelete": True}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    guest = watch(app, "children/*")
+    parent = app.records("parents").create({"secret": True})
+    app.records("children").create({"parent": parent.id})
+    app.records("parents").delete(parent.id)
+    assert guest.sent == []
+
+
 def test_failed_delete_is_not_broadcast(app, posts, su, client):
     client.post("/api/collections", headers=su, json={
         "name": "comments", "fields": [{"type": "relation", "name": "post", "collectionId": posts["id"], "required": True}],
