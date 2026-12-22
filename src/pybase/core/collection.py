@@ -478,6 +478,8 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             raise ValidationError("validation_collection_name_id_duplicate", "The name must not match an existing collection id.")
         if not saved and (is_new or name.lower() != old["name"].lower()) and has_table(conn, name):
             raise ValidationError("validation_collection_name_invalid", "The name shouldn't match with an existing internal table.")
+        if name.lower() == "json_each":  # its table would hide the SQLite function that reads fields with several values
+            raise ValidationError("validation_collection_name_invalid", "The name is used by SQLite.")
 
     def check_fields() -> None:
         fields = col["fields"]

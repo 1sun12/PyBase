@@ -13,7 +13,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, quote_plus, urlencode, urlsplit
 
 import jwt
 
@@ -150,8 +150,10 @@ def _request(url: str, data: dict[str, str] | None = None, headers: dict[str, st
         # without a redirect handler, because a token or secret must not follow one somewhere else
         with _opener(urllib.request.ProxyHandler).open(request) as response:
             status, raw = response.status, response.read(MAX_RESPONSE)
-    except (OSError, http.client.HTTPException) as err:
+    except OSError as err:
         raise OAuth2Error(f"can't reach {urlsplit(url).netloc}: {err}") from err
+    except http.client.HTTPException as err:  # its text is what the server sent, which can hold the client secret
+        raise OAuth2Error(f"{urlsplit(url).netloc} didn't send a valid HTTP answer") from err
     try:
         return status, json.loads(raw)
     except ValueError:
@@ -161,6 +163,11 @@ def _request(url: str, data: dict[str, str] | None = None, headers: dict[str, st
 def s256(verifier: str) -> str:
     """The PKCE code challenge."""
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+
+
+def _log_text(text: str) -> str:
+    """What another server says, short and on one line for the log."""
+    return "".join(c if c.isprintable() else " " for c in text[:300])
 
 
 def _text(value: Any) -> str:
@@ -202,17 +209,19 @@ class Provider:
         return user
 
     def _exchange(self, code: str, verifier: str, redirect_url: str) -> dict[str, Any]:
+        basic = base64.b64encode(f"{quote(self.client_id, '')}:{quote(self.client_secret, '')}".encode()).decode()
         data = {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_url}
         if self.pkce and verifier:
             data["code_verifier"] = verifier
         status, token = _request(self.token_url, data | {"client_id": self.client_id, "client_secret": self.client_secret})
         if status in (400, 401) and isinstance(token, dict) and token.get("error") == "invalid_client":
             # some servers only take the client's credentials in the header
-            basic = base64.b64encode(f"{quote(self.client_id, '')}:{quote(self.client_secret, '')}".encode()).decode()
             status, token = _request(self.token_url, data, {"Authorization": f"Basic {basic}"})
         if status >= 300 or not isinstance(token, dict) or not isinstance(token.get("access_token"), str):
-            reason = token.get("error_description") or token.get("error") if isinstance(token, dict) else ""
-            raise OAuth2Error(f"no token from {self.name} ({status}) {reason or ''}".rstrip())
+            reason = _text(token.get("error_description") or token.get("error")) if isinstance(token, dict) else ""
+            for secret in filter(None, (basic, self.client_secret, quote(self.client_secret, ""), quote_plus(self.client_secret))):
+                reason = reason.replace(secret, "***")  # some providers repeat the request, in any of the ways it was sent
+            raise OAuth2Error(f"no token from {self.name} ({status}) {_log_text(reason)}".rstrip())
         return token
 
     def _get(self, url: str, token: dict[str, Any]) -> tuple[int, Any]:
@@ -279,7 +288,7 @@ def download_public_file(url: str) -> File:
         with opener.open(urllib.request.Request(url, headers={"User-Agent": "PyBase"})) as response:
             content = response.read(MAX_AVATAR + 1)
     except (OSError, ValueError, http.client.HTTPException) as err:
-        raise OAuth2Error(f"can't download the avatar: {err}") from err
+        raise OAuth2Error(_log_text(f"can't download the avatar: {err}")) from None  # the log would show the full text of err
     if not content or len(content) > MAX_AVATAR:
         raise OAuth2Error("the avatar is empty or too large")
     return File.from_bytes(content, parts.path.rpartition("/")[2] or "avatar")
