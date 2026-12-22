@@ -81,6 +81,17 @@ def test_expand_with_fields(client, data):
     assert post == {"id": data["post"], "expand": {"author": {"name": "ann"}}}
 
 
+@pytest.mark.xfail(strict=True, reason="0024: the text length is recounted for every tag")
+def test_a_long_excerpt_is_not_slow():
+    import time
+
+    from pybase.tools.picker import excerpt
+
+    start = time.monotonic()
+    assert excerpt("<p>x" * 20_000, 1_000_000).startswith("x x")
+    assert time.monotonic() - start < 0.5
+
+
 def test_realtime_expand(app, data):
     sent = []
     c = Client()
