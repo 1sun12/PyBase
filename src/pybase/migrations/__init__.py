@@ -7,12 +7,13 @@ That keeps ``pb_data`` interchangeable with other compatible servers in both dir
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from pybase.core import migrations
 from pybase.core.collection import add_field, add_index, new_collection, save
 from pybase.core.db import DB
-from pybase.core.fields import new_field
+from pybase.core.fields import is_multiple, new_field
 
 __all__ = ["SYSTEM", "run_system"]
 
@@ -124,8 +125,25 @@ SYSTEM: list[migrations.Migration] = [
 ]
 
 
+def _compact_lists(tx: sqlite3.Connection) -> None:
+    """Rewrite the lists that PyBase up to 0.2.7 stored with spaces and escapes."""
+    for table, fields in tx.execute("SELECT name, fields FROM `_collections` WHERE type != 'view'").fetchall():
+        for f in json.loads(fields):
+            if is_multiple(f):
+                col = f"`{f['name']}`"
+                # OR IGNORE: under a unique index, the compact form may already be taken by another row
+                tx.execute(
+                    f"UPDATE OR IGNORE `{table}` SET {col} = (SELECT json_group_array(value) FROM json_each({col})) "
+                    f"WHERE iif(json_valid({col}), json_type({col}) = 'array', FALSE)"
+                )
+
+
+# PyBase's own data changes. Not in SYSTEM, whose names decide if a database is up to date.
+DATA: list[migrations.Migration] = [("pybase_0001_compact_lists.py", _compact_lists)]
+
+
 def run_system(db: DB) -> list[str]:
-    """Bring ``data.db`` to the v0.40.6 system schema. Returns the migrations that ran.
+    """Bring ``data.db`` to the v0.40.6 system schema. Returns the system migrations that ran.
 
     A database from an older data format that wasn't fully migrated is refused,
     because recording the skipped migrations would leave its data unmigrated.
@@ -139,4 +157,6 @@ def run_system(db: DB) -> list[str]:
             f"{db.path} uses an older data format (missing system migrations: {missing}). "
             "Upgrade it to the current format, then try again."
         )
-    return migrations.run(db, SYSTEM)
+    ran = migrations.run(db, SYSTEM)
+    migrations.run(db, DATA)
+    return ran
