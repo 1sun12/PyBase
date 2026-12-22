@@ -22,6 +22,9 @@ from pybase.tools.filesystem import file_name
 __all__ = ["PasswordValue", "Record", "random_from_pattern"]
 
 
+BCRYPT_MAX = 72  # bytes; bcrypt can't use more, and the library refuses them
+
+
 class PasswordValue:
     """A password field's value: the plain text (only right after it's set) and the bcrypt hash."""
 
@@ -188,7 +191,7 @@ class Record:
                 if t == "password":
                     plain = to_string(value)
                     cost = f.get("cost") or 10
-                    hashed = bcrypt.hashpw(plain.encode(), bcrypt.gensalt(cost)).decode() if plain else ""
+                    hashed = bcrypt.hashpw(plain.encode()[:BCRYPT_MAX], bcrypt.gensalt(cost)).decode() if plain else ""
                     self.set_raw(name, PasswordValue(plain, hashed))
                     return f
                 try:
@@ -328,7 +331,7 @@ class Record:
         if not hashed or not password:
             return False
         try:
-            return bcrypt.checkpw(password.encode(), hashed.encode())
+            return bcrypt.checkpw(password.encode()[:BCRYPT_MAX], hashed.encode())
         except ValueError:
             return False
 
