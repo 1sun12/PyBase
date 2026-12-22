@@ -2,6 +2,8 @@
 
 import secrets
 
+import pytest
+
 from pybase.cli import main
 from pybase.core.app import App
 
@@ -25,6 +27,21 @@ def test_superuser_upsert_errors(tmp_path, capsys):
     assert "missing or invalid email address" in capsys.readouterr().err
     assert main([*args, f"{secrets.token_hex(6)}@example.com", "short"]) == 1  # passwords need 8+ characters
     assert "failed to upsert superuser account" in capsys.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="0015: the file's folder isn't on the import path")
+def test_the_app_file_can_import_its_neighbours(tmp_path, monkeypatch):
+    import sys
+
+    from pybase.cli import load_app
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    (tmp_path / "pybase_test_neighbour.py").write_text("NAME = 'x'")
+    (tmp_path / "main.py").write_text("import pybase_test_neighbour\nfrom pybase import PyBase\n\napp = PyBase()\n")
+    try:
+        load_app(str(tmp_path / "main.py"), None)
+    finally:
+        sys.modules.pop("pybase_test_neighbour", None)
 
 
 HOOKS_FILE = '''
