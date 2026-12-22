@@ -64,7 +64,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | done | #60 |  |
 | [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | claimed | #60 |  |
 | [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | 0.3.0 | `test/0037-attack-tokens` | CodeDemon | in review | #60 |  |
-| [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | 0.3.0 | `test/0038-attack-logins` | Mango | claimed | #60 |  |
+| [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | 0.3.0 | `test/0038-attack-logins` | Mango | in review | #60 |  |
 | [#65](https://github.com/1sun12/PyBase/issues/65) | Attack suite: a hostile OAuth2 provider | 0.3.0 | `test/0039-attack-oauth2` | CodeDemon | done | #60 |  |
 | [#66](https://github.com/1sun12/PyBase/issues/66) | Attack suite: realtime | 0.3.0 | `test/0040-attack-realtime` | CodeDemon | claimed | #60 |  |
 | [#67](https://github.com/1sun12/PyBase/issues/67) | Attack suite: uploads and downloads | 0.3.0 | `test/0041-attack-files` | Mango | claimed | #60 |  |
