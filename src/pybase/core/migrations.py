@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
+import pprint
 import re
 import sqlite3
 import sys
@@ -19,12 +20,13 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pybase.core import collection as C
 from pybase.core.db import DB
 
 if TYPE_CHECKING:
     from pybase.core.app import App
 
-__all__ = ["Migration", "MigrationError", "applied", "create", "down", "run", "up"]
+__all__ = ["Migration", "MigrationError", "applied", "create", "down", "run", "snapshot", "up"]
 
 Migration = tuple[str, Callable[[sqlite3.Connection], None]]
 
@@ -62,12 +64,22 @@ def down(app):
 '''
 
 
+SNAPSHOT = '''# The collections as they were when this file was made. Collections and fields that are missing here stay as they are.
+# There is no down(app), because an import can't be undone. Secrets, OAuth2 providers and system collections aren't in this file.
+COLLECTIONS = {}
+
+
+def up(app):
+    app.import_collections(COLLECTIONS)
+'''
+
+
 class MigrationError(Exception):
     """A migration file can't be run or undone. ``__cause__`` is the error raised by the file, if there is one."""
 
 
-def create(folder: Path, name: str) -> Path:
-    """Write an empty migration file called ``<time>_<name>.py``."""
+def create(folder: Path, name: str, text: str = TEMPLATE) -> Path:
+    """Write a migration file called ``<time>_<name>.py``, by default an empty one."""
     slug = re.sub(r"\W+", "_", name).strip("_")
     if not slug:
         raise MigrationError("the name needs at least one letter or digit")
@@ -76,7 +88,27 @@ def create(folder: Path, name: str) -> Path:
     while any(folder.glob(f"{stamp}_*")):  # files made in the same second keep their order
         stamp += 1
     file = folder / f"{stamp}_{slug}.py"
-    file.write_text(TEMPLATE, encoding="utf-8")
+    file.write_text(text, encoding="utf-8")
+    return file
+
+
+def snapshot(app: App) -> Path:
+    """Write a migration file that imports the collections as they are now. This data folder has them, so here it counts as run."""
+    db: DB = app.db  # pyright: ignore[reportAssignmentType]
+    items = []
+    for col in C.find_all(db.reader()):
+        if col["system"]:  # each server has its own: the two-step login of its superusers must not change with a file
+            continue
+        item = C.to_json(col)  # without the secrets
+        del item["created"], item["updated"]
+        item.get("oauth2", {}).pop("providers", None)  # each server has its own client ids and redirect URLs
+        items.append(item)
+    # Python's own notation: a query or a text with quotes or backslashes can't break the file
+    file = create(app.migrations_dir, "collections_snapshot", SNAPSHOT.format(pprint.pformat(items, width=120, sort_dicts=False)))
+    # else the next start here would undo what changed after this moment
+    with db.write() as tx:
+        applied(tx)
+        tx.execute("INSERT INTO `_migrations` (file, applied) VALUES (?, ?)", (file.name, time.time_ns() // 1000))
     return file
 
 
