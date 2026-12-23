@@ -277,3 +277,27 @@ def test_a_client_that_stops_reading_is_disconnected(app, monkeypatch):
         assert await c.next() is None and c.queue.empty()
 
     asyncio.run(run())
+
+
+def test_clients_with_costly_subscriptions_are_disconnected(app, posts, su, monkeypatch, caplog):
+    boss = find_auth_record_by_token(app, su["Authorization"])
+    cheap = watch(app, "posts/*", posts["id"])
+    costly, rich = (watch(app, "posts/*" + opts(filter="title != ''"), auth=auth) for auth in (None, boss))
+    app.records("posts").create({"title": "a", "public": True})
+    assert [len(c.sent) for c in (cheap, costly, rich)] == [2, 1, 1]
+    monkeypatch.setattr("pybase.apis.realtime.CLIENT_SECONDS", 0)
+    app.records("posts").create({"title": "b", "public": True})
+    app.records("posts").create({"title": "c", "public": True})
+    # the first few rules are free, so clients without options are never too costly, and neither are superusers
+    assert [len(c.sent) for c in (cheap, costly, rich)] == [6, 2, 3]
+    assert app.subscriptions.clients() == [cheap, rich] and caplog.text.count("disconnected a realtime client") == 1
+
+
+def test_streams_of_one_address_share_their_time(app, posts):
+    first, second = (watch(app, "posts/*" + opts(n=1)) for _ in range(2))
+    elsewhere = watch(app, "posts/*" + opts(n=1))
+    elsewhere.ip = "10.0.0.9"
+    app.subscriptions.budget.spend("", 1.1)
+    app.records("posts").create({"title": "a", "public": True})
+    assert (first.sent, second.sent, len(elsewhere.sent)) == ([], [], 1)
+    assert app.subscriptions.clients() == [elsewhere]

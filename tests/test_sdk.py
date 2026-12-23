@@ -49,6 +49,7 @@ def server(tmp_path):
     app.save_settings({"rateLimits": {"enabled": False}})
     creds = {"SU_EMAIL": f"{secrets.token_hex(6)}@example.com", "SU_PASSWORD": secrets.token_hex(8)}
     superuser_upsert(app, creds["SU_EMAIL"], creds["SU_PASSWORD"])
+    app.cron.add("sdk_smoke", "@yearly", lambda: None)
     port = free_port()
     srv = uvicorn.Server(uvicorn.Config(new_asgi(app), host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=srv.run, daemon=True)

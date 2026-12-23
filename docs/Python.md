@@ -205,6 +205,10 @@ Raise an `ApiError` (`bad_request()`, `not_found()` and so on) to answer with an
 
 Any other exception in your route is a bug: the client gets a 500, and the traceback is logged as an error.
 
+## Scheduled jobs
+
+`app.cron.add(id, expression, function)` runs a function on a schedule while the server runs. See [Scheduled jobs](Jobs.md).
+
 ## Scripts
 
 A script can use the data directly, without a server:

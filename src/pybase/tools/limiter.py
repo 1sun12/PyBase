@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-__all__ = ["RateLimiter", "Shares"]
+__all__ = ["Budget", "RateLimiter", "Shares"]
 
 
 class RateLimiter:
@@ -40,6 +40,30 @@ class RateLimiter:
         with self._lock:
             end, hits = self._windows.get((key, limit, seconds), (0.0, 0))
             return end > time.monotonic() and hits >= limit
+
+
+class Budget:
+    """Seconds of work per key: up to ``burst`` at once, and ``rate`` more for each second that passes."""
+
+    def __init__(self, burst: float, rate: float) -> None:
+        self.burst, self.rate = burst, rate
+        self._debts: dict[Any, tuple[float, float]] = {}  # key -> (seconds used, when)
+        self._lock = threading.Lock()
+
+    def _debt(self, key: Any, now: float) -> float:
+        used, when = self._debts.get(key, (0.0, now))
+        return max(0.0, used - (now - when) * self.rate)
+
+    def left(self, key: Any) -> bool:
+        with self._lock:
+            return self._debt(key, time.monotonic()) < self.burst
+
+    def spend(self, key: Any, seconds: float) -> None:
+        now = time.monotonic()
+        with self._lock:
+            if len(self._debts) > 1000:
+                self._debts = {k: d for k, d in self._debts.items() if self._debt(k, now) > 0}
+            self._debts[key] = (self._debt(key, now) + seconds, now)
 
 
 class Shares:
