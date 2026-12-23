@@ -16,7 +16,7 @@ from pybase.core.expand import expand_records
 from pybase.core.fields import to_unique_strings
 from pybase.core.record import PasswordValue, Record
 from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, snakecase
-from pybase.tools.dbx import Expr, SelectQuery, compile
+from pybase.tools.dbx import Expr, SelectQuery, compile, time_limit
 from pybase.tools.filesystem import File
 from pybase.tools.search.provider import columnify
 from pybase.tools.security import random_string
@@ -176,7 +176,7 @@ class RuleTarget:
         return cls(coll, None, f"WITH {{{{{coll['name']}}}}} as (SELECT {', '.join(selects)}) ", params)
 
     def matches(self, app: Any, rule: str, info: RequestInfo) -> bool:
-        """Whether ``rule`` holds for the target row. Rule errors count as no match."""
+        """Whether ``rule`` holds for the target row. Rule errors, and a rule that takes too long, count as no match."""
         conn = app.db.conn()
         resolver = RecordFieldResolver(conn, self.collection, info, True)
         try:
@@ -188,7 +188,8 @@ class RuleTarget:
             q.limit = 1
             sql, params = q.build()
             prefix, prefix_params = compile(self.prefix, self.params)
-            return conn.execute(prefix + sql, params | prefix_params).fetchone() is not None
+            with time_limit(conn):
+                return conn.execute(prefix + sql, params | prefix_params).fetchone() is not None
         except Exception:
             return False
 
