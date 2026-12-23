@@ -282,7 +282,6 @@ def log_request(app: Any, scope: Scope, headers: dict[bytes, bytes], status: int
     if app.logs is None:
         return
     config, exc, e = app.settings["logs"], scope[LOG_KEY].get("error"), scope[LOG_KEY].get("event")
-    # cut after the tokens are hidden: a cut token wouldn't be recognised
     path = scope.get("raw_path") or scope["path"].encode()
     url = logs.hide_tokens(_text(path + (b"?" + scope["query_string"] if scope["query_string"] else b""), MAX_LOGGED_URL * 4))[:MAX_LOGGED_URL]
     data: dict[str, Any] = {

@@ -51,7 +51,10 @@ _HIDDEN = "***"
 
 
 def hide_tokens(url: str) -> str:
-    """A URL without the values that log somebody in: ``token``, and what an OAuth2 provider sends back."""
+    """A URL without the parameters that log somebody in: ``token``, and what an OAuth2 provider sends back.
+
+    Tokens in other places are hidden when the entry is written, because searching for them takes longer.
+    """
     path, mark, query = url.partition("?")
     secret = {"token", "code", "state"} if path.endswith("/oauth2-redirect") else {"token"}
     parts = []
@@ -59,7 +62,7 @@ def hide_tokens(url: str) -> str:
         name, equals, value = part.partition("=")
         # the name may be percent-encoded, and is still read as "token"
         parts.append(f"{name}={_HIDDEN}" if value and unquote_plus(name).lower() in secret else name + equals + value)
-    return _JWT.sub(_HIDDEN, path + mark + "&".join(parts))
+    return path + mark + "&".join(parts)
 
 
 def _dumps(value: Any) -> str:
@@ -254,4 +257,4 @@ class Logs:
 
 def request_message(method: str, url: str) -> str:
     """The message of a request, with a readable URL."""
-    return f"{method} {_JWT.sub(_HIDDEN, unquote(url, errors='replace'))}"
+    return f"{method} {unquote(url, errors='replace')}"
