@@ -279,9 +279,11 @@ def test_one_large_form_does_not_wait_for_itself(app, client, su, monkeypatch):
     fields = [{"type": "file", "name": "f", "maxSelect": 99, "maxSize": 1_000_000}]
     r = client.post("/api/collections", headers=su, json={"name": "albums", "createRule": "", "fields": fields})
     assert r.status_code == 200, r.text
-    files = [("f", (f"{i}.bin", b"x" * 60_000)) for i in range(50)]
+    part = b'--b\r\nContent-Disposition: form-data; name="f"; filename="a"\r\n\r\n' + b"x" * 60_000 + b"\r\n"
+    body = (part if i < 50 else b"--b--\r\n" for i in range(51))  # sent in pieces
     with TestClient(new_asgi(app)) as c:
-        assert c.post("/api/collections/albums/records", files=files).status_code == 200
+        r = c.post("/api/collections/albums/records", content=body, headers={"Content-Type": "multipart/form-data; boundary=b"})
+    assert r.status_code == 200, r.text
 
 
 def test_large_bodies_wait_for_each_other(ask, targets, monkeypatch):
