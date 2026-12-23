@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import sys
+import traceback
 from pathlib import Path
 
 from pybase import __version__
-from pybase.core import records
+from pybase.core import migrations, records
 from pybase.core.app import App
 from pybase.core.fields import _EMAIL
 from pybase.core.otps import create_otp, new_code
@@ -72,6 +73,28 @@ def load_app(path: str | None, data_dir: str | None) -> App:
     return app
 
 
+def migrate(app: App, args: argparse.Namespace) -> None:
+    if args.action == "create":
+        print(f"Created {migrations.create(app.migrations_dir, args.name)}")
+        return
+    app.bootstrap()
+    try:
+        if args.action == "up":
+            names = migrations.up(app)
+        else:
+            names = migrations.down(app, args.count)
+        if not names:
+            print("Nothing to do.")
+    finally:
+        app.close()
+
+
+def positive(text: str) -> int:
+    if (number := int(text)) < 1:
+        raise ValueError
+    return number
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pybase", description="PyBase: a backend you extend in Python.")
     parser.add_argument("--version", action="version", version=f"pybase {__version__}")
@@ -89,9 +112,15 @@ def main(argv: list[str] | None = None) -> int:
     upsert.add_argument("password")
     otp = superuser.add_parser("otp", help="create a one-time code for a superuser", parents=[data])
     otp.add_argument("email")
+    migrate_ = commands.add_parser("migrate", help="run or undo migration files").add_subparsers(dest="action")
+    create = migrate_.add_parser("create", help="write an empty migration file", parents=[data])
+    create.add_argument("name")
+    migrate_.add_parser("up", help="run the new migration files, as serve does when it starts", parents=[data])
+    down = migrate_.add_parser("down", help="undo the last migration files", parents=[data])
+    down.add_argument("count", nargs="?", type=positive, default=1, help="how many (default: 1)")
     args = parser.parse_args(argv)
 
-    if args.command != "serve" and not (args.command == "superuser" and args.action):
+    if args.command != "serve" and not getattr(args, "action", None):
         parser.print_help()
         return 0
     try:
@@ -99,10 +128,19 @@ def main(argv: list[str] | None = None) -> int:
     except AppFileError as err:
         print(f"Error: {err}", file=sys.stderr)
         return 1
-    if args.command == "serve":
+    if args.command in ("serve", "migrate"):
         from pybase.apis.serve import serve as run_server
 
-        run_server(app, getattr(app, "router", None), args.http)
+        try:
+            if args.command == "migrate":
+                migrate(app, args)
+            else:
+                run_server(app, getattr(app, "router", None), args.http)
+        except migrations.MigrationError as err:
+            if err.__cause__ is not None:
+                traceback.print_exception(err.__cause__)
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
         return 0
     app.bootstrap()
     try:
