@@ -60,7 +60,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#128](https://github.com/1sun12/PyBase/issues/128) | A subscription request can bring back a login that has ended | 0.2.8 | `fix/0096-realtime-login-race` | CodeDemon | done |  | #129, #130 |
 | [#129](https://github.com/1sun12/PyBase/issues/129) | A realtime client that never reads fills the memory | 0.2.8 | `fix/0097-realtime-queue-limit` | CodeDemon | done |  | #128, #130 |
 | [#130](https://github.com/1sun12/PyBase/issues/130) | A guest's realtime subscriptions can make every save slow | 0.2.8 | `fix/0098-realtime-filter-cost` | CodeDemon | in review |  | #128, #129 |
-| [#142](https://github.com/1sun12/PyBase/issues/142) | The queries that check create and manage rules have no time limit | 0.2.8 | `fix/0099-rule-time-limit` | CodeDemon | claimed |  | #143 |
+| [#142](https://github.com/1sun12/PyBase/issues/142) | The queries that check create and manage rules have no time limit | 0.2.8 | `fix/0099-rule-time-limit` | CodeDemon | in review |  | #143 |
 | [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | claimed |  | #142 |
 | [#144](https://github.com/1sun12/PyBase/issues/144) | Four addresses with slow requests keep everyone else waiting | 0.2.8 | `fix/0101-worker-share` | CodeDemon | claimed |  | #145 |
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | claimed |  | #144 |
