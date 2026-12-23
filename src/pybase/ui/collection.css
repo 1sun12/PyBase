@@ -1,0 +1,77 @@
+/* The form of a collection, and the inputs that the first pages didn't need. */
+select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; background: var(--frame); color: inherit; font: inherit; }
+select { height: 36px; padding: 0 11px; }
+textarea { padding: 8px 11px; resize: vertical; }
+textarea.code, .collection code { font: 13px/1.5 var(--mono); }
+select[aria-invalid], textarea[aria-invalid] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+:is(input, select, textarea, button):disabled { opacity: .55; cursor: not-allowed; filter: none; }
+.request strong.write { color: #f0c86a; }
+
+.frame > main:has(.collection) { overflow: clip; } /* "hidden" would stop the sticky parts */
+.view > .collection { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; margin: 0; }
+.collection .parts { min-width: 0; padding-bottom: 20px; }
+.collection .parts > * { padding: 16px 20px 0; }
+.collection .top, .collection section { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.collection section[hidden] { display: none; }
+.collection section > button { align-self: flex-start; }
+.collection .title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.collection .title > .buttons { margin-left: auto; }
+.collection h1 { font-size: 17px; }
+.collection .risky { color: var(--danger); }
+.collection .lost { background: #3a2526; }
+.collection .changed { background: #3b3320; }
+
+.collection table { width: calc(100% + 40px); margin: 0 -20px; border-collapse: collapse; table-layout: fixed; }
+.collection :is(th, td) { max-width: none; height: auto; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: middle; text-align: left; white-space: normal; }
+.collection :is(th, td):first-child { padding-left: 20px; }
+.collection thead :is(th, td) { color: var(--muted); font-size: 13px; font-weight: 500; }
+.collection thead :nth-child(1) { width: 32%; }
+.collection thead :nth-child(2) { width: 90px; }
+.collection thead td { width: 90px; }
+.collection tbody th { color: inherit; font-size: inherit; font-weight: 600; }
+.collection tbody th span { font-weight: 400; }
+.collection .editing td { padding: 0; }
+.editor { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-items: start; gap: 14px 16px; padding: 16px 20px 20px; background: var(--frame); }
+.editor > p, .editor > .buttons, .checks { grid-column: 1 / -1; }
+.collection .check { flex-flow: row wrap; align-items: center; gap: 4px 8px; }
+.collection .check label { flex: 1; order: 1; color: inherit; font-size: inherit; }
+.collection .check input { width: 16px; height: 16px; margin: 0; }
+.collection .check .error { flex-basis: 100%; order: 2; }
+.checks { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+
+.collection ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.collection li { margin: 0 -20px; padding: 8px 20px; display: flex; flex-direction: column; gap: 8px; }
+.collection code { overflow-wrap: anywhere; }
+.collection .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+.side { border-left: 1px solid var(--line); }
+.side > aside { padding: 18px 20px 13px; display: flex; flex-direction: column; gap: 13px; }
+.side > * { margin: 0; }
+.side > .error { padding: 0 20px 13px; }
+.save { position: sticky; bottom: 0; padding: 0 20px 20px; background: var(--panel); }
+.change { padding: 14px; border-radius: 10px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+dialog .change.lost { background: #3a2526; }
+dialog #dialog-content { display: flex; flex-direction: column; gap: 14px; }
+.json-key { color: var(--link); }
+.json-text { color: #a9d59a; }
+
+@media (max-width: 1100px) {
+  .view > .collection { display: block; padding: 0; }
+  .side { display: contents; }
+  .side > aside { border-top: 1px solid var(--line); }
+  .save { padding-block: 10px; border-top: 1px solid var(--line); }
+}
+@media (max-width: 760px) {
+  select { height: 44px; }
+  select, textarea { font-size: 16px; }
+  .collection .parts > *, .side > aside, .side > .error, .save { padding-inline: 16px; }
+  .collection table, .collection li { margin-inline: -16px; }
+  .collection table { width: calc(100% + 32px); table-layout: auto; } /* "fixed" keeps room for the hidden column */
+  .collection :is(th, td):first-child, .collection li, .editor { padding-inline: 16px; }
+  .collection .editing td { padding: 0; }
+  .collection thead :nth-child(1) { width: auto; }
+  .collection thead :nth-child(2) { width: 76px; }
+  .collection thead td { width: 72px; }
+  .collection :is(th, td):nth-child(3):not(:last-child), .collection thead th:nth-child(3) { display: none; } /* they are in the editor */
+  .collection .check input { width: 22px; height: 22px; }
+}
