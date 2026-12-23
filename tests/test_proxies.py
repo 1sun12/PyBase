@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import os
 import re
 import secrets
 import shutil
@@ -120,7 +121,7 @@ def proxied(request, app, visitors, tmp_path):
     folder.mkdir()
     cert, key = certificate(folder)
     args = (nginx_config if kind == "nginx" else caddy_config)(folder, port, backend, cert, key)
-    process = subprocess.Popen(args, cwd=folder, env={"PATH": "/usr/local/bin:/usr/bin:/usr/sbin:/bin", "HOME": str(folder), "XDG_DATA_HOME": str(folder), "XDG_CONFIG_HOME": str(folder)},
+    process = subprocess.Popen(args, cwd=folder, env={"PATH": os.environ["PATH"], "HOME": str(folder), "XDG_DATA_HOME": str(folder), "XDG_CONFIG_HOME": str(folder)},
                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)  # fmt: skip
     for _ in range(100):
         try:
