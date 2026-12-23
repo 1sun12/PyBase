@@ -175,6 +175,7 @@ class DB:
             conn = connect(self.path)  # the writer's authorizer refuses writes outside a transaction
             try:
                 conn.execute("VACUUM")
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()  # VACUUM wrote a whole copy to the WAL file
             finally:
                 conn.close()
 
