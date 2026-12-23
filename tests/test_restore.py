@@ -330,6 +330,26 @@ def test_a_cut_off_while_going_back_is_repaired(ready, monkeypatch):
     assert cuts >= 2 and state_of(data) == ["new", "old"]
 
 
+def test_every_step_is_on_the_disk_before_the_next_one(ready, monkeypatch):
+    """A power cut can lose what was written since the last sync, in any order."""
+    steps, real = [], os.replace
+
+    def replace(a, b):
+        steps.append("state" if str(b).endswith("state") else "move")
+        real(a, b)
+
+    monkeypatch.setattr(os, "replace", replace)
+    monkeypatch.setattr(os, "sync", lambda: steps.append("sync"))
+    ready.backups.restore("a.zip")
+    ready.close()
+    ready.backups.swap()
+    ready.backups.give_up(RuntimeError("test"))
+    os.environ.pop(FAILED)
+    order = [s for i, s in enumerate(steps) if i == 0 or s != steps[i - 1]]
+    swap = ["sync", "state", "move", "sync", "state", "move", "sync", "state"]
+    assert order == [*swap, "sync", "state", "move", "sync"]
+
+
 def test_a_failed_swap_keeps_the_data(ready, monkeypatch):
     ready.backups.restore("a.zip")
     ready.close()

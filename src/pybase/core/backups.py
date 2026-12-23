@@ -317,6 +317,7 @@ class Backups:
     def _set_state(self, state: str) -> None:
         """``moving``: the old data is on its way out (or back). ``filling``: the new data is on its way in.
         ``ready``: it's in place. ``trying``: a server has started with it."""
+        os.sync()  # what the last state led to must be on the disk before the next state is (there's no restore on Windows)
         file = self._restore_dir / "state"
         with file.with_suffix(".tmp").open("w") as f:
             f.write(state)
@@ -391,5 +392,6 @@ class Backups:
             self._set_state("moving")
         for path in list(old.iterdir()) if old.exists() else []:
             os.replace(path, data / path.name)
+        os.sync()
         shutil.rmtree(base, ignore_errors=True)
         os.environ[FAILED] = f"{type(reason).__name__}: {reason}"
