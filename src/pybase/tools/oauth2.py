@@ -239,7 +239,7 @@ class Provider:
         """The profile inside the ID token, which came straight from the token endpoint."""
         if self.extra.get("jwksURL"):
             raise OAuth2Error("checking ID token signatures isn't supported yet: set userInfoURL instead of jwksURL")
-        options = {"verify_signature": False, "verify_exp": True, "verify_aud": True, "verify_iat": True, "require": ["exp", "aud"]}
+        options = {"verify_signature": False, "verify_exp": True, "verify_aud": True, "verify_iat": True, "verify_nbf": True, "require": ["exp", "aud"]}
         try:
             claims = jwt.decode(_text(token.get("id_token")), options=options, audience=self.client_id, leeway=300)  # pyright: ignore[reportArgumentType]
         except jwt.PyJWTError as err:
@@ -278,12 +278,18 @@ def new_provider(config: dict[str, Any]) -> Provider:
 # --- avatars ---------------------------------------------------------------------------------
 
 
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> urllib.request.Request | None:
+        fp.close()  # or the whole body would be read into memory first, however long it is
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def download_public_file(url: str) -> File:
     """Download a small file from the public internet, never from this machine or its network."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         raise OAuth2Error("not a web address")
-    opener = _opener(urllib.request.HTTPRedirectHandler, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor, public=True)
+    opener = _opener(_Redirect, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor, public=True)
     try:
         with opener.open(urllib.request.Request(url, headers={"User-Agent": "PyBase"})) as response:
             content = response.read(MAX_AVATAR + 1)
