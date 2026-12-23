@@ -244,4 +244,12 @@ for (let i = 0; i < 250 && appName !== "before"; i++) {
 assert.equal(appName, "before");
 assert.equal((await admin.backups.getFullList()).length, 1);
 
+// --- SQL
+await admin.collection("notes").create({ title: "by sql", rank: 3 });
+const found = await admin.sql.run("select title, rank from notes where title = 'by sql'");
+assert.deepEqual([found.columns.map((c) => c.name), found.rows], [["title", "rank"], [["by sql", "3"]]]);
+assert.equal((await admin.sql.run("delete from notes where title = 'by sql'")).affectedRows, 1);
+await assert.rejects(admin.sql.run("drop table notes"), (e) => e.status === 400);
+await assert.rejects(pb.sql.run("select 1"), (e) => e.status === 401);
+
 console.log("sdk smoke: ok");
