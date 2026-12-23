@@ -155,6 +155,8 @@ def to_float(raw: Any) -> float:
         return 1.0 if raw else 0.0
     try:
         return float(raw)
+    except OverflowError:
+        return math.inf  # refused by the validation, instead of saving another number
     except (TypeError, ValueError):
         return 0.0
 
@@ -178,10 +180,10 @@ def to_datetime(raw: Any) -> str:
             dt = datetime.fromtimestamp(raw, UTC)
         else:
             dt = datetime.fromisoformat(str(raw).strip())
+        dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
     except (ValueError, OverflowError, OSError):
         return ""
-    dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
-    return dt.strftime("%Y-%m-%d %H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
+    return dt.replace(tzinfo=None).isoformat(" ", "milliseconds") + "Z"
 
 
 def to_unique_strings(raw: Any) -> list[str]:

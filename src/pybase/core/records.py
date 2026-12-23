@@ -157,10 +157,11 @@ def _unique_error(err: sqlite3.IntegrityError, rec: Record) -> BaseException:
     if "unique constraint failed" not in message:
         return err
     table = rec.collection["name"].lower()
+    columns = message.partition("failed:")[2].replace(" ", "").split(",")
     errors = {
         f["name"]: ValidationError("validation_not_unique", "Value must be unique")
         for f in rec.collection["fields"]
-        if f"{table}.{f['name'].lower()}" in message
+        if f"{table}.{f['name'].lower()}" in columns
     }
     return ValidationErrors(errors) if errors else err  # pyright: ignore[reportArgumentType]
 
@@ -200,12 +201,15 @@ def _write(app: Any, rec: Record, kind: str) -> None:
         else:
             if export["id"] != rec.last_saved_pk:
                 raise RecordError("primary key change is not allowed")
-            cols = [c for c in cols if c in _changed(rec)]  # a stale copy must not write back what others changed since
+            stored = rec.original_copy().db_export() | rec.uncommitted
+            cols = [c for c in cols if c != "id" and export[c] != stored.get(c)]  # a stale copy must not write back what others changed since
             if cols:
                 sets = ", ".join(f"`{c}` = ?" for c in cols)
                 conn.execute(f"UPDATE `{table}` SET {sets} WHERE `id` = ?", [export[c] for c in cols] + [rec.last_saved_pk])
     except sqlite3.IntegrityError as err:
         raise _unique_error(err, rec) from err
+    rec.uncommitted |= {c: export[c] for c in cols}
+    app.db.after_commit(rec.uncommitted.clear, lambda _: rec.uncommitted.clear())
     rec.mark_as_not_new()
 
 
@@ -461,9 +465,9 @@ def register_system_hooks(app: Any) -> None:
         app.db.after_commit(cleanup)
         if e.record.collection["type"] == "auth":
             conn = app.db.conn()
-            for table in _AUTH_REF_TABLES:
+            for ref_table in _AUTH_REF_TABLES:  # not `table`: cleanup still reads that one
                 conn.execute(
-                    f"DELETE FROM `{table}` WHERE `collectionRef` = ? AND `recordRef` = ?", (e.record.collection["id"], e.record.id)
+                    f"DELETE FROM `{ref_table}` WHERE `collectionRef` = ? AND `recordRef` = ?", (e.record.collection["id"], e.record.id)
                 )
         return result
 
