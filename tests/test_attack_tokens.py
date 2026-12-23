@@ -118,7 +118,7 @@ def test_changed_tokens_are_refused_where_they_belong(client, app, account, othe
 def test_every_route_refuses_changed_login_tokens(client, app, account, others, targets):
     tokens = forgeries(app, others["superuser"], "auth", others | {"superuser": account[0]})
     tokens |= {f"a {kind} token": make(others["superuser"], kind) for kind in _OPTIONS if kind != "auth"}
-    values = {"collection": "public", "id": targets["public"].id, "record": targets["public"].id, "filename": "x.txt"}
+    values = {"collection": "public", "id": targets["public"].id, "record": targets["public"].id, "filename": "x.txt", "key": "x.zip"}
     routes = [(method, path.format(**values)) for method, path, _ in new_router().routes if path.startswith("/api/")]
     assert ("POST", "/api/realtime") in routes and len(routes) > 30
     few = ["no signature", "alg 'none'", "another user's key", "expired", "a file token"]  # for the other routes, the check is the same code
@@ -234,7 +234,7 @@ def test_no_answer_or_log_shows_a_secret(client, app, su, visitors, account, oth
         if not path.startswith("/api/") or method == "DELETE" or (method, path) == ("GET", "/api/realtime"):
             continue  # an open stream would never end
         for collection, id in (("users", rec.id), ("_superusers", others["superuser"].id), ("closed", targets["closed"].id)):
-            url = path.format(collection=collection, id=id, record=id, filename="x.txt")
+            url = path.format(collection=collection, id=id, record=id, filename="x.txt", key="x.zip")
             for headers in visitors.values():
                 for kind in EMAIL_KINDS if "confirm" in path else [""]:
                     body = sent | ({"token": hidden[f"a {kind} token"] + "x"} if kind else {})
