@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
       - name: Leave the diagram out of the PyPI page, which can't draw it
-        run: sed -i '/^```mermaid$/,/^```$/d' README.md
+        run: sed -i '/^...mermaid$/,/^...$/d' README.md
       - run: uv build
       - name: sdist must not ship reference/, docs/ or tests/
         run: "! tar tzf dist/*.tar.gz | grep -E '/(reference|docs|tests)/'"
