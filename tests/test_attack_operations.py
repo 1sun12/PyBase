@@ -78,6 +78,23 @@ def test_only_superusers_get_in(client, app, su, visitors, method, path):
     assert ran == [] and [b["key"] for b in app.backups.list()] == ["a.zip"]
 
 
+@pytest.mark.parametrize("method, path", ROUTES)
+def test_a_stolen_token_is_useless_from_another_address(client, app, su, method, path):
+    """Not even with headers that claim to be the right address, as long as no proxy is trusted."""
+    ran = []
+    app.cron.add("job", "0 0 1 1 *", lambda: ran.append(1))
+    app.backups.create("a.zip")
+    app.backups.stop_server = lambda: ran.append(1)
+    app.save_settings({"superuserIPs": ["203.0.113.7"]})
+    file_token = new_token(find_auth_record_by_token(app, su["Authorization"]), "file")
+    claims = [{}, *({name: "203.0.113.7"} for name in ("X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Client-IP"))]
+    for claim in [*claims, {"Forwarded": "for=203.0.113.7"}]:
+        for query in ("", f"?token={file_token}"):
+            assert client.request(method, path + query, headers=su | claim).status_code == 403, (claim, query)
+        assert client.request(method, f"{path}?token={file_token}", headers=claim).status_code in (401, 403), claim
+    assert ran == [] and [b["key"] for b in app.backups.list()] == ["a.zip"]
+
+
 def test_a_batch_reaches_no_operation(client, app, su):
     app.save_settings({"batch": {"enabled": True}})
     app.backups.create("a.zip")
