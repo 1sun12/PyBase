@@ -124,6 +124,13 @@ def test_hide_tokens_leaves_the_rest_alone():
         assert hide_tokens(url) == url
 
 
+@pytest.mark.parametrize("text", ["eyJ" * 20000, "eyJa." * 12000, "eyJa." + "eyJ" * 20000, "eyJ" * 60 + "a." + "a" * 60000])
+def test_long_texts_do_not_hold_up_the_server(text):
+    started = time.perf_counter()
+    hide_tokens(f"/{text}?a={text}")
+    assert time.perf_counter() - started < 0.5  # it runs on the event loop, with at most a fifth of this
+
+
 def test_messages_of_the_pybase_loggers_are_stored(app):
     app.save_settings({"logs": {"minLevel": -4}})
     logger = logging.getLogger("pybase.mine")

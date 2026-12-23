@@ -45,7 +45,8 @@ SCHEMA = (
 log = logging.getLogger("pybase.logs")  # about this module's own failures: printed, never stored
 
 _ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
-_JWT = re.compile(r"eyJ[\w-]+(?:\.|%2[eE])[\w-]+(?:\.|%2[eE])[\w-]*", re.ASCII)
+# the header has a limit, or a long text without any token takes quadratic time
+_JWT = re.compile(r"eyJ[\w-]{1,200}(?:\.|%2[eE])[\w-]+(?:\.|%2[eE])[\w-]*", re.ASCII)
 _HIDDEN = "***"
 
 
