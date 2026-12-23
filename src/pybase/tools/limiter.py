@@ -1,12 +1,16 @@
-"""A small in-memory rate limiter (fixed windows, one process)."""
+"""Limits in memory, for one process: rate limits (fixed windows), and places shared between visitors."""
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
+from collections import Counter, deque
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
-__all__ = ["RateLimiter"]
+__all__ = ["RateLimiter", "Shares"]
 
 
 class RateLimiter:
@@ -36,3 +40,62 @@ class RateLimiter:
         with self._lock:
             end, hits = self._windows.get((key, limit, seconds), (0.0, 0))
             return end > time.monotonic() and hits >= limit
+
+
+class Shares:
+    """Shares ``total`` places between visitors. The ones that don't get a place wait for it.
+
+    A visitor may hold up to ``each`` places, but never more than what stays free. So a few of them can't take everything:
+    one alone gets up to half, and with four busy ones each gets a fifth, and a fifth stays free for the next.
+
+    A visitor is an ``(address, site)`` pair. All addresses of a site together may not hold more than what stays free either.
+    Only for use inside one event loop.
+    """
+
+    def __init__(self, total: int, each: int) -> None:
+        self.total, self.each = total, each
+        self._used = 0
+        self._held: Counter[str] = Counter()
+        self._waiting: dict[tuple[str, str], deque[asyncio.Future[None]]] = {}
+
+    def _take(self, visitor: tuple[str, str]) -> bool:
+        address, site = visitor
+        free = self.total - self._used - 1
+        if self._held[address] >= min(self.each, free) or self._held[site] >= free:
+            return False
+        self._used += 1
+        self._held.update(visitor)
+        return True
+
+    def _give_back(self, visitor: tuple[str, str]) -> None:
+        self._used -= 1
+        self._held.subtract(visitor)
+        self._held = +self._held  # forgets who holds nothing
+        served = True
+        while served:  # one place per visitor and round, and who got one goes to the back
+            served = False
+            for v, queue in list(self._waiting.items()):
+                while queue and queue[0].done():  # cancelled
+                    queue.popleft()
+                if queue and self._take(v):
+                    queue.popleft().set_result(None)
+                    self._waiting[v] = self._waiting.pop(v)
+                    served = True
+                if not queue:
+                    del self._waiting[v]
+
+    @asynccontextmanager
+    async def place(self, visitor: tuple[str, str]) -> AsyncIterator[None]:
+        if not self._take(visitor):
+            future = asyncio.get_running_loop().create_future()
+            self._waiting.setdefault(visitor, deque()).append(future)
+            try:
+                await future
+            except asyncio.CancelledError:
+                if not future.cancelled():  # it got its place at the same moment
+                    self._give_back(visitor)
+                raise
+        try:
+            yield
+        finally:
+            self._give_back(visitor)

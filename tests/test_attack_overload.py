@@ -136,7 +136,6 @@ def test_back_relations_in_expand_end(app, client, su, ask, targets, monkeypatch
     assert ends_within(app, 5, lambda: ask("10.0.0.1", "GET", f"{OWNED}?perPage=500&expand={paths}"))
 
 
-@pytest.mark.xfail(strict=True, reason="#144")
 def test_slow_requests_from_a_few_addresses_leave_room_for_others(ask, endless, monkeypatch):
     monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 3)
     with ThreadPoolExecutor(40) as pool:
@@ -144,6 +143,16 @@ def test_slow_requests_from_a_few_addresses_leave_room_for_others(ask, endless, 
             pool.submit(ask, f"10.0.0.{i % 4}", "GET", "/api/collections/endless/records")
         time.sleep(0.5)
         status, seconds = ask("10.0.1.1", "GET", "/api/health")
+    assert status == 200 and seconds < 1
+
+
+def test_one_ipv6_connection_cannot_take_all_workers(ask, endless, monkeypatch):
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 3)
+    with ThreadPoolExecutor(45) as pool:
+        for i in range(45):  # each from another /64 of the same /48
+            pool.submit(ask, f"2001:db8:1:{i}::1", "GET", "/api/collections/endless/records")
+        time.sleep(0.5)
+        status, seconds = ask("2001:db8:2::1", "GET", "/api/health")
     assert status == 200 and seconds < 1
 
 
