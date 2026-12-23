@@ -27,7 +27,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | 0.2.8 | `fix/0014-route-exceptions` | Mango | done |  | #17, #18, #19, #20 |
 | [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | 0.2.8 | `fix/0014-shadowed-routes` | Mango | done |  | #16, #18, #19, #20 |
 | [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | 0.2.8 | `fix/0015-app-imports` | Mango | done |  | #16, #17, #19, #20 |
-| [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | 0.2.8 | `fix/0015-superuser-data-dir` | Mango | in review |  | #16, #17, #18, #20 |
+| [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | 0.2.8 | `fix/0015-superuser-data-dir` | Mango | done |  | #16, #17, #18, #20 |
 | [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | 0.2.8 | `fix/0015-missing-app` | Mango | done |  | #16, #17, #18, #19 |
 | [#21](https://github.com/1sun12/PyBase/issues/21) | Deleting the top of a long cascade chain fails | 0.2.8 | `fix/0016-deep-cascade` | CodeDemon | done |  | #5 |
 | [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | 0.2.8 | `fix/0017-autogenerate-escapes` | CodeDemon | done |  | #12, #14 |
@@ -48,7 +48,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#115](https://github.com/1sun12/PyBase/issues/115) | Hidden emails can be worked out by sorting and filtering | 0.2.8 | `fix/0084-hidden-email-leak` | CodeDemon | done |  | #112, #114 |
 | [#116](https://github.com/1sun12/PyBase/issues/116) | `expand` shows whether hidden records point to a record | 0.2.8 | `fix/0085-expand-existence` | CodeDemon | done |  | #118 |
 | [#117](https://github.com/1sun12/PyBase/issues/117) | A broken PATCH body shows which records exist | 0.2.8 | `fix/0086-patch-existence` | CodeDemon | done |  |  |
-| [#118](https://github.com/1sun12/PyBase/issues/118) | `hide()` in an enrich hook does nothing for superusers | 0.2.8 | `fix/0087-hide-for-superusers` | CodeDemon | in review |  | #116 |
+| [#118](https://github.com/1sun12/PyBase/issues/118) | `hide()` in an enrich hook does nothing for superusers | 0.2.8 | `fix/0087-hide-for-superusers` | CodeDemon | done |  | #116 |
 | [#119](https://github.com/1sun12/PyBase/issues/119) | A FULL JOIN lets views read passwords and settings | 0.2.8 | `fix/0088-view-using-bypass` | CodeDemon | done |  |  |
 | [#120](https://github.com/1sun12/PyBase/issues/120) | An index name can put an index on another table | 0.2.8 | `fix/0089-index-name-escape` | CodeDemon | done |  | #15, #121 |
 | [#121](https://github.com/1sun12/PyBase/issues/121) | A collection named `json_each` breaks lists and rules | 0.2.8 | `fix/0090-json-each-name` | CodeDemon | done |  | #15, #120 |
@@ -64,8 +64,8 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | claimed |  | #142 |
 | [#144](https://github.com/1sun12/PyBase/issues/144) | Four addresses with slow requests keep everyone else waiting | 0.2.8 | `fix/0101-worker-share` | CodeDemon | in review |  | #145 |
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | claimed |  | #144 |
-| [#132](https://github.com/1sun12/PyBase/issues/132) | One-time code requests show whether an email has an account | 0.2.8 | `fix/0103-otp-account-leak` | Mango | in review | #64 |  |
-| [#137](https://github.com/1sun12/PyBase/issues/137) | A cut-off upload is answered with 200 and saves the record without its file | 0.2.8 | `fix/0104-cut-off-upload` | Mango | in review | #67 | #16, #17, #144, #145 |
+| [#132](https://github.com/1sun12/PyBase/issues/132) | One-time code requests show whether an email has an account | 0.2.8 | `fix/0103-otp-account-leak` | Mango | done | #64 |  |
+| [#137](https://github.com/1sun12/PyBase/issues/137) | A cut-off upload is answered with 200 and saves the record without its file | 0.2.8 | `fix/0104-cut-off-upload` | Mango | done | #67 | #16, #17, #144, #145 |
 | [#151](https://github.com/1sun12/PyBase/issues/151) | A superuser can remove the unique indexes of `_externalAuths` and `_authOrigins` | 0.2.8 | `fix/0104-system-indexes` | CodeDemon | done |  |  |
 | [#157](https://github.com/1sun12/PyBase/issues/157) | Tests spend most of a login on password hashing | 0.2.8 | `test/0105-cheap-test-hashing` | CodeDemon | done |  |  |
 | [#160](https://github.com/1sun12/PyBase/issues/160) | The body of an avatar redirect can fill the memory | 0.2.8 | `fix/0106-redirect-memory` | CodeDemon | done |  | #126 |
