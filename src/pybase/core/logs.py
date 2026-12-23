@@ -258,4 +258,5 @@ class Logs:
 
 def request_message(method: str, url: str) -> str:
     """The message of a request, with a readable URL. Line breaks and the like stay encoded, or they could fake an entry."""
-    return f"{method} {''.join(c if c.isprintable() else quote(c) for c in unquote(url, errors='replace'))}"
+    text = unquote(url, errors="replace")
+    return f"{method} {text if text.isprintable() else ''.join(c if c.isprintable() else quote(c) for c in text)}"
