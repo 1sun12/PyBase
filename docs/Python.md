@@ -21,7 +21,7 @@ Restart the server after a change.
 
 One thing to know:
 
-- `pybase superuser` doesn't read `main.py`. If your data isn't in `pb_data`, add `--dir`.
+- `pybase superuser` loads the app file too, to use the same data folder. It takes `--app` and `--dir` like `pybase serve`.
 
 ## Hooks
 
