@@ -35,6 +35,12 @@ The JS SDK tests also need Node 24, and are skipped without it:
 npm ci --ignore-scripts --prefix tests/sdk
 ```
 
+The browser tests of the dashboard need Chromium, and are skipped without it:
+
+```bash
+uv run --frozen playwright install --only-shell chromium
+```
+
 CI runs all of this on every pull request.
 
 ## Attack tests
@@ -57,6 +63,14 @@ def test_a_stranger_cannot_read_an_owned_record(client, visitors, targets):
 - Write the test so that it passes when PyBase is safe.
 - If the attack works, open an issue for the bug and mark the test with it: `@pytest.mark.xfail(strict=True, reason="#123")`. Don't fix the bug in the attack ticket.
 - Lower time limits with `monkeypatch` instead of waiting for them. It doesn't reach the `server` process. The whole suite should add less than about a minute.
+
+## Dashboard tests
+
+The dashboard's pages are tested in a real browser, in `tests/test_ui.py`. The `page` fixture is an empty tab for the `server`. Any error in the browser's console fails the test. If the test causes one on purpose, such as a refused login, take it off the `console` list:
+
+```python
+assert "status of 400" in console.pop()
+```
 
 ## Rules
 

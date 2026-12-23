@@ -67,7 +67,8 @@ export function showErrors(form, error) {
   first?.focus();
 }
 
-function clearErrors(form) {
+/** Remove what showErrors added. */
+export function clearErrors(form) {
   for (const node of form.querySelectorAll(".error")) node.remove();
   for (const input of form.querySelectorAll("[aria-invalid]")) {
     input.removeAttribute("aria-invalid");

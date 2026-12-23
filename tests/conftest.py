@@ -10,6 +10,8 @@ import time
 
 import bcrypt
 import pytest
+from playwright.sync_api import Error as BrowserError
+from playwright.sync_api import sync_playwright
 from starlette.testclient import TestClient
 
 from pybase.apis import new_asgi
@@ -157,6 +159,40 @@ def server(app, targets, tmp_path):
         process.kill()
         process.wait()
     assert process.returncode != BLOCKED_EXIT, "the server tried to reach another host"
+
+
+@pytest.fixture(scope="module")  # not "session": Playwright keeps an event loop in this thread, which would break later tests
+def browser():
+    """Chromium. Skipped locally if it isn't installed. CI sets PYBASE_REQUIRE_BROWSER=1 so that a broken setup fails loudly."""
+    with sync_playwright() as p:
+        try:
+            # no name leads out of this machine: the audit hook above can't see what the browser does
+            chromium = p.chromium.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"])
+        except BrowserError as error:
+            if os.environ.get("PYBASE_REQUIRE_BROWSER") or "Executable doesn't exist" not in error.message:
+                raise
+            pytest.skip("needs a browser: `uv run --frozen playwright install --only-shell chromium`")
+        yield chromium
+        chromium.close()
+
+
+@pytest.fixture
+def console():
+    """The errors in the browser's console. The test fails if any are left at its end, so `pop()` the ones it causes on purpose."""
+    errors = []
+    yield errors
+    assert not errors, "errors in the browser's console"
+
+
+@pytest.fixture
+def page(browser, server, console):
+    """An empty tab for the `server`. Open an address of it with `page.goto("/_/")`."""
+    context = browser.new_context(base_url=f"http://127.0.0.1:{server[1]}")
+    context.set_default_timeout(10_000)
+    context.on("console", lambda m: console.append(m.text) if m.type == "error" else None)
+    context.on("weberror", lambda e: console.append(str(e.error)))  # exceptions that no code caught
+    yield context.new_page()
+    context.close()
 
 
 if __name__ == "__main__":
