@@ -29,10 +29,7 @@ def recent_otps(app: Any, rec: Record) -> list[str]:
 
 
 def _create(app: Any, table: str, rec: Record, **data: str) -> Record:
-    with app.db.write() as tx:
-        # also here, because the scheduled job only runs while a server runs
-        tx.execute(f"DELETE FROM `{table}` WHERE `created` < ?", (cutoff(86400),))
-        return app.records(table).create({"collectionRef": rec.collection["id"], "recordRef": rec.id, **data})
+    return app.records(table).create({"collectionRef": rec.collection["id"], "recordRef": rec.id, **data})
 
 
 def create_otp(app: Any, rec: Record, code: str) -> Record:

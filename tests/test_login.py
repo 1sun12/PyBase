@@ -141,7 +141,6 @@ def test_otp_expiry_and_owner(client, app, su, outbox, account):
         tx.execute("UPDATE `_otps` SET `created` = '2020-01-01 00:00:00.000Z'")
     assert post(client, "auth-with-otp", login).status_code == 400
     login = ask_code(client, outbox, account[0].get("email"))
-    assert len(app.records("_otps").all()) == 1  # expired ones are cleaned up
     app.records("users").update(account[0].id, {"password": secrets.token_hex(8)})
     assert post(client, "auth-with-otp", login).status_code == 400  # a new password cancels codes
 
