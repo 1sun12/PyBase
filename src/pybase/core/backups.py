@@ -272,12 +272,16 @@ class Backups:
                     raise BackupError(f"The backup has an entry that isn't a file: {name!r}.")
                 if name in names:
                     raise BackupError(f"The backup has two entries with the same name: {name!r}.")
+                if name == "storage":
+                    raise BackupError("The backup has a file called storage instead of a folder.")
                 names.add(name)
                 # other compatible servers add the -wal files, which hold the latest changes, and files that PyBase doesn't have
                 if not entry.is_dir() and (parts[0] == "storage" or name.removesuffix("-wal") in DATABASES):
                     wanted.append((entry, target.joinpath(*parts)))
             if "data.db" not in names:
                 raise BackupError("The backup has no data.db.")
+            if "auxiliary.db" not in names:  # its -wal would change the current logs, which stay
+                wanted = [(entry, file) for entry, file in wanted if file.name != "auxiliary.db-wal" or file.parent != target]
             size, free = sum(entry.file_size for entry, _ in wanted), shutil.disk_usage(target).free
             if size > free:
                 raise BackupError(f"The backup needs {size} bytes, but the disk has only {free} left.")
