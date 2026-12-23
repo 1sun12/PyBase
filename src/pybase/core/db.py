@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -180,9 +180,10 @@ class DB:
                 conn.interrupt()
 
     def close(self) -> None:
-        self.interrupt()  # closing a connection waits for its query, which may never end
         with self._readers_lock:
-            for _, conn in self._readers:
+            for conn in (*(conn for _, conn in self._readers), self._writer):
+                with suppress(sqlite3.Error):  # closed already, or a result that nobody has read to its end
+                    conn.interrupt()  # closing waits for the running query, which may never end
+                    conn.execute("SELECT 1")  # resets the interrupt, which would keep close() from emptying the -wal file
                 conn.close()
             self._readers.clear()
-        self._writer.close()
