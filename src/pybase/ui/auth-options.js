@@ -60,6 +60,7 @@ export function authOptions({ state, providers, unique, names, changed, redraw }
   const superusers = draft.name === "_superusers" && draft.system;
   const opened = (state.opened ??= new Set()); // the details that are open, and the rules that are being written
 
+  const tests = (state.tests ??= {}); // the email tests on the page
   function part(title, key, note, content, locked = false) {
     const head = el("div", { class: "title" }, el("h2", {}, title));
     if (key) {
@@ -112,8 +113,8 @@ export function authOptions({ state, providers, unique, names, changed, redraw }
     return node;
   }
 
-  /** An email text, with a test of the one that is saved. */
-  function email(title, path, template, test, placeholders) {
+  /** The test of a saved email text. It's made once, so that the address and the result stay when the form is drawn again. */
+  function emailTest(test) {
     const to = field("Send a test to", {
       type: "email", value: currentLogin()?.email, keydown: (event) => { if (event.key === "Enter") { event.preventDefault(); send.click(); } },
     });
@@ -135,11 +136,17 @@ export function authOptions({ state, providers, unique, names, changed, redraw }
       send.disabled = false;
       send.focus();
     });
+    return el("div", { class: "email-test" }, el("div", { class: "test" }, to, send),
+      el("p", { class: "muted" }, "The test uses the text that is saved, not your changes."), result);
+  }
+
+  /** An email text, with a test of the one that is saved. */
+  function email(title, path, template, test, placeholders) {
     return details(path, title,
       field("Subject", { name: `${path}.subject`, value: template.subject, required: true, input: (event) => { template.subject = event.target.value; changed(); } }),
       textarea("Text, as HTML", template.body, (value) => { template.body = value; changed(); }, { name: `${path}.body`, required: true, rows: 10, class: "code" }),
       el("p", { class: "muted" }, `You can use {APP_NAME}, {APP_URL}, ${placeholders} and {RECORD:field}, such as {RECORD:email}.`),
-      ...(isNew ? [] : [el("div", { class: "test" }, to, send), el("p", { class: "muted" }, "The test uses the text that is saved, not your changes."), result]));
+      ...(isNew ? [] : [tests[test] ??= emailTest(test)]));
   }
 
   function passwordLogin() {

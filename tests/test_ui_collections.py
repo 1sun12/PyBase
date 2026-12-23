@@ -275,6 +275,24 @@ def test_a_button_pressed_right_after_typing_a_name_works(app, tab):
     assert app.find_collection("public")["indexes"] == ["CREATE INDEX `idx_public_nick` ON `public` (`nick`)"]
 
 
+def test_the_menus_of_a_new_index_survive_a_rename(app, tab):
+    tab.goto("#/collections/public/edit")
+    tab.get_by_role("button", name="Add field").click()
+    tab.locator("tr.editing").get_by_label("Name").fill("nick")
+    tab.get_by_role("button", name="Add index").click()
+    indexes = tab.locator("section").last
+    indexes.get_by_label("Field").select_option("nick")
+    tab.locator("tr.editing").get_by_label("Name").fill("handle")
+    tab.keyboard.press("Tab")
+    expect(indexes.get_by_label("Field")).to_have_value("handle")
+    indexes.get_by_label("Unique").check()
+    expect(indexes.get_by_label("SQL")).to_have_value("CREATE UNIQUE INDEX `idx_public_handle` ON `public` (`handle`)")
+    tab.get_by_role("button", name="Add field").click()
+    tab.locator("tr.editing").last.get_by_label("Name").fill("other")
+    tab.keyboard.press("Tab")
+    expect(indexes.get_by_label("Unique")).to_be_checked()
+
+
 def test_an_index_goes_with_its_field(app, tab):
     tab.goto("#/collections/public/edit")
     tab.get_by_role("button", name="Add index").click()
@@ -501,6 +519,10 @@ def test_edit_and_test_an_email(app, tab):
     assert sent.value.post_data_json == {"email": "me@example.com", "template": "password-reset", "collection": "users"}
     expect(emails.get_by_role("status").and_(tab.locator(":visible"))).to_contain_text("Failed to send the test email")  # there is no mail server
     refused(tab)
+    edit(tab, "name").get_by_label("Name").fill("full_name")  # draws the login options again
+    tab.keyboard.press("Tab")
+    expect(to).to_have_value("me@example.com")
+    expect(emails.get_by_role("status").and_(tab.locator(":visible"))).to_contain_text("Failed to send the test email")
 
 
 def test_a_new_secret_logs_everyone_out_after_a_warning(app, client, visitors, tab):

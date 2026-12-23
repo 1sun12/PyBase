@@ -165,7 +165,10 @@ function followRename(state, row) {
   const from = row.known;
   row.known = name;
   if (!from || from === name) return;
-  for (const index of state.indexes) index.sql = renameColumn(index.sql, from, name);
+  for (const index of state.indexes) {
+    index.sql = renameColumn(index.sql, from, name);
+    if (index.choice?.column === from) index.choice.column = name;
+  }
   const { passwordAuth, oauth2 } = state.draft;
   if (passwordAuth) passwordAuth.identityFields = passwordAuth.identityFields.map((f) => (f === from ? name : f));
   for (const [key, value] of Object.entries(oauth2?.mappedFields ?? {})) if (value === from) oauth2.mappedFields[key] = name;
@@ -556,7 +559,8 @@ function openForm(view, state, { collections, providers, records, changeType }) 
     const live = liveIndexes(state);
     indexesNode.replaceChildren(
       el("div", { class: "title" }, el("h2", {}, "Indexes"), button("Add index", () => {
-        const index = { sql: "", isNew: true, added: true, open: true };
+        // `choice` is what the menus say. It's kept here, because the indexes may be drawn again at any time
+        const index = { sql: "", isNew: true, added: true, open: true, choice: { column: "", unique: false } };
         indexes.push(index);
         redraw(drawIndexes, () => indexesNode.querySelector("li:last-child select"));
       })),
@@ -576,7 +580,7 @@ function openForm(view, state, { collections, providers, records, changeType }) 
       const write = (sql) => { index.sql = sql; code.textContent = sql || "New index"; drawAuth(); drawChanges(); };
       const statement = textarea("SQL", index.sql, write, { name: `indexes.${position}`, required: true, rows: 2, class: "code" });
       if (index.added) { // a start for those who don't know the SQL
-        const choice = { column: "", unique: false };
+        const { choice } = index;
         const suggest = () => {
           if (!choice.column) return;
           const sql = `CREATE ${choice.unique ? "UNIQUE " : ""}INDEX \`idx_${draft.name}_${choice.column}\` ON \`${draft.name}\` (\`${choice.column}\`)`;
@@ -584,8 +588,8 @@ function openForm(view, state, { collections, providers, records, changeType }) 
           write(sql);
         };
         line.append(
-          select("Field", rows.filter((r) => !r.removed && r.field.name).map((r) => [r.field.name, r.field.name]), "", (column) => { choice.column = column; suggest(); }),
-          optionInput(["check", "Unique"], null, false, (unique) => { choice.unique = unique; suggest(); }));
+          select("Field", rows.filter((r) => !r.removed && r.field.name).map((r) => [r.field.name, r.field.name]), choice.column, (column) => { choice.column = column; suggest(); }, { name: `index-field.${position}` }),
+          optionInput(["check", "Unique"], `index-unique.${position}`, choice.unique, (unique) => { choice.unique = unique; suggest(); }));
       }
       line.append(statement);
     }
