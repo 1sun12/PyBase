@@ -82,11 +82,11 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#70](https://github.com/1sun12/PyBase/issues/70) | Attack suite: overloading the server | 0.3.0 | `test/0044-attack-overload` | CodeDemon | done | #60 |  |
 | [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | done | #60 |  |
 | [#73](https://github.com/1sun12/PyBase/issues/73) | Store requests and errors in a log database | 0.2.9 | `feat/0050-log-storage` | CodeDemon | done | #16, #17 | #76, #77, #80, #81, #83, #101 |
-| [#191](https://github.com/1sun12/PyBase/issues/191) | An endless query in a job keeps the server from stopping or restoring | 0.2.9 | `fix/0107-endless-job` | CodeDemon | claimed |  | #76, #79 |
-| [#192](https://github.com/1sun12/PyBase/issues/192) | Scheduled jobs stop for good when one thread can't be started | 0.2.9 | `fix/0108-job-threads` | CodeDemon | claimed |  | #76 |
-| [#193](https://github.com/1sun12/PyBase/issues/193) | Restoring a damaged backup can break uploads or replace the logs | 0.2.9 | `fix/0109-backup-parts` | CodeDemon | claimed |  | #79, #80 |
-| [#194](https://github.com/1sun12/PyBase/issues/194) | Passwords and line breaks from URLs end up in the logs | 0.2.9 | `fix/0110-log-urls` | CodeDemon | claimed |  | #74, #195 |
-| [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | claimed |  | #77, #194 |
+| [#191](https://github.com/1sun12/PyBase/issues/191) | An endless query in a job keeps the server from stopping or restoring | 0.2.9 | `fix/0107-endless-job` | CodeDemon | in review |  | #76, #79 |
+| [#192](https://github.com/1sun12/PyBase/issues/192) | Scheduled jobs stop for good when one thread can't be started | 0.2.9 | `fix/0108-job-threads` | CodeDemon | in review |  | #76 |
+| [#193](https://github.com/1sun12/PyBase/issues/193) | Restoring a damaged backup can break uploads or replace the logs | 0.2.9 | `fix/0109-backup-parts` | CodeDemon | in review |  | #79, #80 |
+| [#194](https://github.com/1sun12/PyBase/issues/194) | Passwords and line breaks from URLs end up in the logs | 0.2.9 | `fix/0110-log-urls` | CodeDemon | in review |  | #74, #195 |
+| [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | in review |  | #77, #194 |
 | [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | claimed | #73 |  |
 | [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
 | [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | claimed | #73, #76 | #73, #76, #80, #83, #101 |
