@@ -20,9 +20,10 @@ from weakref import WeakValueDictionary
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
+from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import Request
 from starlette.responses import Response
-from starlette.datastructures import UploadFile
+from starlette.datastructures import FormData, UploadFile
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -166,6 +167,22 @@ class Router:
         return self._decorator("DELETE", path)
 
 
+class _Multipart(MultiPartParser):
+    """Starlette's parser takes a body that stops short, and leaves out what was cut."""
+
+    ended = False
+
+    def on_end(self) -> None:  # called only for the closing boundary
+        self.ended = True
+
+    async def parse(self) -> FormData:
+        form = await super().parse()
+        if not self.ended:
+            await form.close()
+            raise MultiPartException("The multipart body is cut off.")
+        return form
+
+
 def error_response(exc: BaseException) -> Response:
     err = to_api_error(exc)
     if not isinstance(exc, ApiError):
@@ -200,7 +217,10 @@ def build_asgi(
                     e.raw_body = await request.body()
                 if content_type.startswith(_FORM_TYPES):
                     try:
-                        e.form = await request.form(max_part_size=DEFAULT_MAX_BODY_SIZE)
+                        if content_type.startswith("multipart/form-data"):
+                            e.form = await _Multipart(request.headers, request.stream(), max_part_size=DEFAULT_MAX_BODY_SIZE).parse()
+                        else:
+                            e.form = await request.form()
                     except ApiError:  # the body limit
                         raise
                     except Exception as err:  # noqa: BLE001 - reported by bind_body as a bad request

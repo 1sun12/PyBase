@@ -118,7 +118,6 @@ def test_a_slow_list_ends(app, ask, endless, monkeypatch):
         assert ends_within(app, 5, lambda path=path: ask("10.0.0.1", "GET", path)), path
 
 
-@pytest.mark.xfail(strict=True, reason="#142")
 def test_a_slow_create_rule_ends(app, ask, endless, monkeypatch):
     monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
     assert ends_within(app, 5, lambda: ask("10.0.0.1", "POST", "/api/collections/slow/records", json={"title": "no"}))

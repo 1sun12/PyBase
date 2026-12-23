@@ -60,7 +60,7 @@ curl -X POST http://127.0.0.1:8090/api/collections/posts/records \
 Returns the created record. Errors:
 
 - 403 if `createRule` is `null` and you aren't a superuser;
-- 400 `Failed to create record` if `createRule` doesn't match;
+- 400 `Failed to create record` if `createRule` doesn't match, or takes longer than 30 seconds to check;
 - 400 with field errors in `data` if validation fails.
 
 **Auth collections** also need `password` and `passwordConfirm`. Non-superusers can't set `verified`, and hidden fields are ignored for them.
@@ -125,10 +125,10 @@ GET /api/collections/comments/records?expand=post.author,user
 - Separate paths with commas, and nest with dots, up to 6 levels.
 - A single relation expands to an object; a multiple relation (`maxSelect > 1`) expands to a list.
 - **Back relations:** `{collection}_via_{field}` expands the records of another collection that point at this one, e.g. `comments_via_post` on a post. The result is a list, unless that field has a unique index. At most 1000 records are loaded.
-- Each related record must pass its own collection's `viewRule`. Records that don't are left out. If the related collection's `viewRule` is `null`, that path is skipped for non-superusers.
-- A `hidden` relation field, or a back relation through one, is only expanded for superusers. For anyone else the path is skipped, because the result would show that two records are linked.
+- Each related record must pass its own collection's `viewRule`. Records that don't are left out. If the related collection's `viewRule` is `null`, only superusers get them.
+- A `hidden` relation field, or a back relation through one, is only expanded for superusers. For anyone else it looks empty, because the result would show that two records are linked.
 - Unknown or failing paths are skipped silently. They never fail the request.
-- If a path works but a record has nothing to show for it, its `expand` is `{}`. If every path is skipped, there is no `expand` key.
+- If a record has nothing that you may see behind a path, its `expand` is `{}`. The answer doesn't say whether something is hidden. If every path is unknown, there is no `expand` key.
 
 ## Fields
 
