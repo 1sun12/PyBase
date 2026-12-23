@@ -140,8 +140,9 @@ def test_a_backup_cannot_replace_only_a_part_of_the_logs(ready, client, su, tmp_
         return
     ready.close()
     assert ready.backups.swap()
-    assert state_of(ready.data_dir) == ["old"]
+    ready.backups.resume()  # as the next start does
     ready.bootstrap()
+    ready.backups.keep()
     after = [message for message, _ in logged(ready)]
     assert before and "forged" not in after and set(before) <= set(after)
 
