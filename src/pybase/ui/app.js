@@ -3,12 +3,13 @@ import { api, currentLogin, endLogin } from "./api.js";
 import { el } from "./dom.js";
 import { emailPage } from "./email.js";
 import { loginPage } from "./login.js";
+import { recordsPage } from "./records.js";
 
 // An address after the #, and the function that fills the page: (view, ...groups of the address, the query after ?).
 // It may return a promise. What it throws is shown on the page. The first h1 becomes the title of the tab.
 const PAGES = [
   [/^\/$/, home],
-  [/^\/collections\/([^/]+)$/, collection],
+  [/^\/collections\/([^/]+)$/, recordsPage],
 ];
 
 const root = document.getElementById("root");
@@ -16,34 +17,44 @@ let frame = null; // a promise of {node, name, collections, links, menu, main}
 let turn = 0;
 
 async function home(view) {
-  const [first] = (await frame).collections;
-  if (first) location.replace(`#/collections/${encodeURIComponent(first.name)}`);
+  const first = (await frame).collections.find((c) => !c.system);
+  if (first) location.replace(hrefOf(first.name));
   else view.append(el("h1", {}, "No collections yet"), el("p", {}, "Create one with the API."));
 }
 
-async function collection(view, name) {
-  const path = `collections/${encodeURIComponent(name)}/records`;
-  const { totalItems } = await api("GET", `${path}?perPage=1&fields=id`);
-  view.append(
-    el("header", { class: "request" }, el("strong", {}, "GET"), ` /api/${path}`),
-    el("h1", {}, name),
-    el("p", {}, `${totalItems.toLocaleString("en")} ${totalItems === 1 ? "record" : "records"}. The dashboard can't show them yet, only the API can.`));
-}
+const hrefOf = (name) => `#/collections/${encodeURIComponent(name)}`;
 
-function group(title, links) {
-  return [el("h2", {}, title), ...links.map(([text, href]) => el("a", { href }, text))];
+/** The links to all collections with a search field. The system collections are in a group of their own. */
+function collectionList(collections) {
+  const groups = [["Collections", false], ["System", true]].map(([title, system]) => ({
+    title: el("h2", {}, title),
+    links: collections.filter((c) => c.system === system).map((c) => el("a", { href: hrefOf(c.name) }, c.name)),
+  })).filter((group) => group.links.length);
+  const none = el("p", { class: "muted", role: "status" });
+  const search = el("input", {
+    type: "search", placeholder: "Search collections", "aria-label": "Search collections", autocomplete: "off", spellcheck: "false",
+    input: () => {
+      const text = search.value.trim().toLowerCase();
+      for (const { title, links } of groups) {
+        for (const link of links) link.hidden = !link.textContent.toLowerCase().includes(text);
+        title.hidden = links.every((link) => link.hidden);
+      }
+      none.textContent = groups.every(({ title }) => title.hidden) ? "No collection has this in its name." : "";
+    },
+  });
+  return [search, none, ...groups.flatMap(({ title, links }) => [title, ...links])];
 }
 
 async function openFrame() {
   const [{ meta }, { items }] = await Promise.all([
     api("GET", "settings?fields=meta"),
     // shortcut: the first 1000 collections, load more pages if anyone has that many
-    api("GET", `collections?perPage=1000&skipTotal=1&sort=name&fields=name&filter=${encodeURIComponent("system = false")}`),
+    api("GET", "collections?perPage=1000&skipTotal=1&sort=name&fields=name,system"),
   ]);
   const name = meta.appName;
   const nav = el("nav", { id: "nav", "aria-label": "Places" },
     el("strong", { class: "app-name" }, name),
-    ...(items.length ? group("Collections", items.map((c) => [c.name, `#/collections/${encodeURIComponent(c.name)}`])) : []),
+    ...collectionList(items),
     el("div", { class: "account" }, el("span", { class: "muted" }, currentLogin().email),
       el("button", { type: "button", class: "link", click: () => endLogin() }, "Log out")));
   const menu = el("button", {

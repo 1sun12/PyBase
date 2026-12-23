@@ -1,10 +1,13 @@
 """The dashboard: its files and their headers, and its pages in a real browser."""
 
+import io
+import json
 import re
 import secrets
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from playwright.sync_api import expect
 
 import pybase
@@ -57,7 +60,7 @@ def test_login(app, page, console):
     expect(page.get_by_role("heading", level=1)).to_have_text("closed")  # the first collection of `targets`
     page.get_by_role("link", name="public").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("public")
-    expect(page.get_by_text("1 record.")).to_be_visible()
+    expect(page.get_by_text("1 record", exact=True)).to_be_visible()
     page.reload()
     expect(page.get_by_role("heading", level=1)).to_have_text("public")
 
@@ -167,3 +170,240 @@ def test_oauth2_popup_closes_itself(page):
     expect(page).to_have_title("abc")
     if not popup.value.is_closed():
         popup.value.wait_for_event("close")
+
+
+# --- the records of a collection ---------------------------------------------------------------
+
+
+@pytest.fixture
+def dashboard(app, page):
+    """Opens a page of the dashboard, logged in as a new superuser: `dashboard("#/collections/posts")`."""
+    email, password = make_account(app, "_superusers")
+    page.goto("/_/")
+    log_in(page, email, password)
+    expect(page.get_by_role("navigation")).to_be_visible()
+    return lambda address: page.goto(f"/_/{address}")
+
+
+@pytest.fixture
+def make(client, visitors):
+    """Creates a collection over the API: `make("posts", {"type": "text", "name": "title"}, viewRule="")`."""
+
+    def create(name, *fields, **options):
+        r = client.post("/api/collections", headers=visitors["superuser"], json={"name": name, "fields": list(fields), **options})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    return create
+
+
+def column(page, name):
+    """The cells of a column, from top to bottom. Waits until the table is there."""
+    page.locator("thead th").filter(has_text=re.compile(f"^{name}$")).wait_for()
+    index = page.locator("thead th").all_inner_texts().index(name)
+    return page.locator(f"tbody td:nth-child({index + 1})")
+
+
+def test_collections_can_be_searched(page, dashboard):
+    dashboard("#/collections/public")
+    links = page.get_by_role("navigation").get_by_role("link")
+    expect(links).to_have_text(["closed", "owned", "public", "staff", "users", "_authOrigins", "_externalAuths", "_mfas", "_otps", "_superusers"])
+    search = page.get_by_label("Search collections")
+    search.fill("USERS")
+    expect(links.filter(visible=True)).to_have_text(["users", "_superusers"])
+    search.fill("nothing like this")
+    expect(links.filter(visible=True)).to_have_count(0)
+    expect(page.get_by_text("No collection has this in its name.")).to_be_visible()
+    search.fill("super")
+    links.filter(visible=True).click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("_superusers")
+
+
+def test_every_field_type_is_readable(app, client, visitors, page, dashboard, make):
+    authors = make("authors", {"type": "text", "name": "name", "presentable": True})
+    ann, bob = (app.records("authors").create({"name": name}).id for name in ("Ann", "Bob"))
+    make(
+        "posts",
+        {"type": "text", "name": "a_text"}, {"type": "editor", "name": "an_editor"}, {"type": "number", "name": "a_number"},
+        {"type": "bool", "name": "a_bool"}, {"type": "email", "name": "an_email"}, {"type": "url", "name": "a_url"},
+        {"type": "date", "name": "a_date"}, {"type": "select", "name": "a_select", "values": ["x", "y"], "maxSelect": 2},
+        {"type": "json", "name": "a_json"}, {"type": "geoPoint", "name": "a_place"}, {"type": "password", "name": "a_password"},
+        {"type": "relation", "name": "a_relation", "collectionId": authors["id"], "maxSelect": 1},
+        {"type": "relation", "name": "relations", "collectionId": authors["id"], "maxSelect": 5},
+        {"type": "file", "name": "a_file", "maxSelect": 1}, {"type": "file", "name": "protected", "maxSelect": 2, "protected": True},
+    )  # fmt: skip
+    image = io.BytesIO()
+    Image.new("RGB", (120, 120), "red").save(image, "PNG")
+    data = {
+        "a_text": "<b>not bold</b> " + "long " * 100, "an_editor": "<p>Some <b>bold</b> text</p>", "a_number": "1.5", "a_bool": "true",
+        "an_email": "a@example.com", "a_url": "https://example.com/x", "a_date": "2026-07-04 18:30:00.000Z", "a_select": ["x", "y"],
+        "a_json": json.dumps({"n": [1]}), "a_place": json.dumps({"lon": 23.5, "lat": 42.25}), "a_password": secrets.token_hex(8),
+        "a_relation": ann, "relations": [ann, bob],
+    }  # fmt: skip
+    files = [("a_file", ("notes.txt", b"hello")), ("protected", ("red.png", image.getvalue()))]
+    r = client.post("/api/collections/posts/records", headers=visitors["superuser"], data=data, files=files)
+    assert r.status_code == 200, r.text
+
+    page.context.new_cdp_session(page).send("Emulation.setTimezoneOverride", {"timezoneId": "America/Chicago"})
+    dashboard("#/collections/posts")
+    text = column(page, "a_text").inner_text()
+    assert text.startswith("<b>not bold</b> long") and text.endswith("…") and len(text) < 250
+    for name, shown in {
+        "an_editor": "Some bold text", "a_number": "1.5", "a_bool": "true", "an_email": "a@example.com", "a_url": "https://example.com/x",
+        "a_json": '{"n":[1]}', "a_place": "42.25, 23.5", "a_relation": "Ann", "a_file": re.compile(r"^notes_\w+\.txt$"),
+    }.items():  # fmt: skip
+        expect(column(page, name)).to_have_text(shown)
+    expect(column(page, "a_date")).to_contain_text(re.compile("Jul 4, 2026, 1:30"))
+    expect(column(page, "a_date").locator("time")).to_have_attribute("title", "2026-07-04 18:30:00 UTC")
+    expect(column(page, "a_select").locator(".tag")).to_have_text(["x", "y"])
+    expect(column(page, "relations").get_by_role("link")).to_have_text(["Ann", "Bob"])
+    assert "a_password" not in page.locator("thead").inner_text()
+
+    protected = column(page, "protected")
+    expect(protected.get_by_role("img")).to_have_js_property("naturalWidth", 100)  # the thumbnail was loaded
+    with page.expect_popup() as popup:
+        protected.get_by_role("link").click()
+    popup.value.wait_for_load_state()
+    assert "token=" in popup.value.url and popup.value.get_by_role("img").evaluate("(i) => i.naturalWidth") == 120
+
+    column(page, "relations").get_by_role("link", name="Bob").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("authors")
+    expect(column(page, "id")).to_have_text([bob])
+
+
+def test_sorting_paging_and_filter_are_in_the_address(app, page, dashboard, make):
+    make("posts", {"type": "text", "name": "title"}, {"type": "number", "name": "views"})
+    for i in range(60):
+        app.records("posts").create({"title": f"Post {i:02}", "views": -i})
+    dashboard("#/collections/posts")
+    titles = column(page, "title")
+    expect(titles).to_have_count(50)
+    expect(titles.first).to_have_text("Post 59")  # the newest first
+    expect(page.get_by_text("1–50 of 60 records")).to_be_visible()
+
+    sort = page.get_by_role("columnheader", name="views").get_by_role("button")
+    sort.click()
+    expect(page.get_by_role("columnheader", name="views")).to_have_attribute("aria-sort", "ascending")
+    expect(titles.first).to_have_text("Post 59")
+    sort.click()
+    expect(titles.first).to_have_text("Post 00")
+    expect(sort).to_be_focused()  # so that the keyboard can go on from here
+    page.get_by_role("button", name="Next").click()
+    expect(page.get_by_text("51–60 of 60 records")).to_be_visible()
+    expect(titles.first).to_have_text("Post 50")
+    assert page.url.endswith("#/collections/posts?page=2&sort=-views")
+    page.reload()
+    expect(titles.first).to_have_text("Post 50")
+
+    page.get_by_label("Filter").fill('title ~ "post 1"')
+    page.get_by_label("Filter").press("Enter")
+    expect(page.get_by_text("10 records", exact=True)).to_be_visible()  # and back on the first page
+    expect(titles.first).to_have_text("Post 10")
+    page.reload()
+    expect(page.get_by_label("Filter")).to_have_value('title ~ "post 1"')
+    expect(titles).to_have_count(10)
+    page.go_back()
+    expect(titles.first).to_have_text("Post 50")
+    expect(page.get_by_label("Filter")).to_have_value("")
+
+    dashboard("#/collections/posts?page=99")  # past the end
+    expect(page.get_by_text("51–60 of 60 records")).to_be_visible()
+    dashboard("#/collections/posts?filter=views%20%3E%205")
+    page.get_by_role("button", name="Clear the filter").click()
+    expect(titles).to_have_count(50)
+
+
+@pytest.mark.parametrize(
+    "filter, problem",
+    [
+        ("titel ~ 'x'", 'public has no field "titel". Its fields are id, title, secret, owner, next.'),
+        ("title = news", 'public has no field "news".'),
+        ("next.titel = 1", 'owned has no field "titel".'),
+        ("title = 'x", "A quote is never closed."),
+        ("title = ", "The server can't use this filter."),
+    ],
+)
+def test_a_broken_filter_says_what_is_wrong(page, console, dashboard, filter, problem):
+    dashboard("#/collections/public")
+    page.get_by_label("Filter").fill(filter)
+    page.get_by_role("button", name="Filter").click()
+    expect(page.get_by_label("Filter")).to_have_attribute("aria-invalid", "true")
+    expect(page.locator(".filter .error")).to_contain_text(problem)
+    expect(page.get_by_label("Filter")).to_have_value(filter)
+    expect(page.get_by_role("table")).to_be_hidden()
+    assert "status of 400" in console.pop()
+
+    page.get_by_label("Filter").fill("next.title = 'owned'")
+    page.get_by_role("button", name="Filter").click()
+    expect(column(page, "title")).to_have_text(["public"])
+    expect(page.locator(".filter .error")).to_have_count(0)
+
+
+def test_delete_with_the_keyboard(app, page, dashboard, make):
+    make("posts", {"type": "text", "name": "title"})
+    for title in "abc":
+        app.records("posts").create({"title": title})
+    dashboard("#/collections/posts")
+    page.get_by_label("Select all records on this page").press("Space")
+    expect(page.get_by_text("3 records selected")).to_be_visible()
+    page.locator("tbody input").nth(1).press("Space")  # not "b"
+    expect(page.get_by_text("2 records selected")).to_be_visible()
+
+    page.get_by_role("button", name="Delete").press("Enter")
+    dialog = page.get_by_role("alertdialog")
+    expect(dialog.get_by_role("heading")).to_have_text("Delete 2 records?")
+    expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    assert len(app.records("posts").all()) == 3
+
+    page.get_by_role("button", name="Delete").press("Enter")
+    dialog.get_by_role("button", name="Delete 2 records").press("Enter")
+    expect(page.get_by_text("Deleted 2 records.")).to_be_visible()
+    expect(column(page, "title")).to_have_text(["b"])
+    assert [r.get("title") for r in app.records("posts").all()] == ["b"]
+
+
+def test_a_refused_delete_is_explained(app, page, console, dashboard, make):
+    authors = make("authors", {"type": "text", "name": "name"})
+    needed, free = (app.records("authors").create({"name": name}).id for name in ("needed", "free"))
+    make("posts", {"type": "relation", "name": "author", "collectionId": authors["id"], "maxSelect": 1, "required": True})
+    app.records("posts").create({"author": needed})
+    dashboard("#/collections/authors")
+    page.get_by_label("Select all records on this page").check()
+    page.get_by_role("button", name="Delete").click()
+    page.get_by_role("button", name="Delete 2 records").click()
+    expect(page.get_by_role("alert")).to_contain_text("1 record could not be deleted.")
+    expect(page.get_by_role("alert")).to_contain_text(f"{needed}: Failed to delete record.")
+    expect(column(page, "id")).to_have_text([needed])
+    assert free != needed and "status of 400" in console.pop()
+
+
+def test_a_view_is_read_only(page, dashboard, make):
+    make("titles", type="view", viewQuery="SELECT id, title FROM public")
+    dashboard("#/collections/titles")
+    expect(column(page, "title")).to_have_text(["public"])
+    expect(page.locator("main").get_by_role("checkbox")).to_have_count(0)
+
+
+def test_a_big_collection_loads_one_page(app, page, dashboard, make):
+    make("big", {"type": "text", "name": "title"})
+    with app.db.write() as tx:
+        tx.executemany("INSERT INTO big (id, title) VALUES (?, ?)", ((f"{i:015}", f"Row {i}") for i in range(100_000)))
+    sizes = []
+    page.on("response", lambda r: sizes.append(len(r.body())) if "/big/records" in r.url else None)
+    dashboard("#/collections/big")
+    expect(page.get_by_text("1–50 of 100,000 records")).to_be_visible()
+    expect(column(page, "title").first).to_have_text("Row 99999")
+    assert len(sizes) == 2 and sum(sizes) < 20_000
+
+
+def test_records_on_a_phone(page, dashboard):
+    page.set_viewport_size({"width": 360, "height": 740})
+    dashboard("#/collections/public")
+    expect(column(page, "title")).to_have_text(["public"])
+    assert page.evaluate("document.documentElement.scrollWidth") == 360  # only the table scrolls sideways
+    page.get_by_role("button", name="public, change").click()
+    page.get_by_role("navigation").get_by_role("link", name="closed").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("closed")
+    expect(page.get_by_role("navigation")).to_be_hidden()
