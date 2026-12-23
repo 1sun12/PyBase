@@ -57,7 +57,7 @@ DEFAULTS: dict[str, Any] = {
 }  # fmt: skip
 _SECRETS = (("smtp", "password"), ("s3", "secret"), ("backups", "s3", "secret"))
 # Settings whose feature doesn't exist yet. They can't be turned on, so nobody relies on protection that isn't there.
-_UNSUPPORTED = (("superuserIPs",), ("backups", "cron"), ("backups", "s3", "enabled"), ("s3", "enabled"))
+_UNSUPPORTED = (("backups", "cron"), ("backups", "s3", "enabled"), ("s3", "enabled"))
 
 
 def _at(settings: dict[str, Any], path: tuple[str, ...]) -> Any:
@@ -195,6 +195,7 @@ def validate(new: dict[str, Any], old: dict[str, Any]) -> ValidationErrors:
     meta, batch, logs, smtp = new["meta"], new["batch"], new["logs"], new["smtp"]
     bad_host = ("validation_is_host", "must be a valid IP address or DNS name")
     errors = collect({
+        "superuserIPs": lambda: check_ips(new["superuserIPs"]),
         "meta": section({
             "accentColor": lambda: length(meta["accentColor"], 7, 7),
             "appName": lambda: (required(meta["appName"]), length(meta["appName"], 1, 255)),

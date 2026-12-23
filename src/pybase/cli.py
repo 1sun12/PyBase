@@ -14,6 +14,7 @@ from pybase.core.app import App
 from pybase.core.fields import _EMAIL
 from pybase.core.otps import create_otp, new_code
 from pybase.core.record import Record
+from pybase.tools.validation import ValidationErrors
 
 SUPERUSERS = "_superusers"
 
@@ -112,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
     upsert.add_argument("password")
     otp = superuser.add_parser("otp", help="create a one-time code for a superuser", parents=[data])
     otp.add_argument("email")
+    ips = superuser.add_parser("ips", help="limit superusers to these IP addresses and subnets, or allow all without any", parents=[data])
+    ips.add_argument("addresses", nargs="*")
     migrate_ = commands.add_parser("migrate", help="run or undo migration files").add_subparsers(dest="action")
     create = migrate_.add_parser("create", help="write an empty migration file", parents=[data])
     create.add_argument("name")
@@ -148,8 +151,12 @@ def main(argv: list[str] | None = None) -> int:
             otp_id, code, seconds = superuser_otp(app, args.email)
             print(f'Successfully created OTP for superuser "{args.email}":\n├─ Id:    {otp_id}\n├─ Pass:  {code}\n└─ Valid: {seconds}s')
             return 0
+        if args.action == "ips":
+            app.save_settings({"superuserIPs": args.addresses})
+            print(f"Superusers are now allowed from {', '.join(args.addresses) or 'every address'}. Restart the server if it's running.")
+            return 0
         rec = superuser_upsert(app, args.email, args.password)
-    except ValueError as err:
+    except (ValueError, ValidationErrors) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 1
     finally:

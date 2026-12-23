@@ -7,11 +7,10 @@ from collections.abc import Callable
 from starlette.responses import FileResponse, Response
 
 from pybase.apis.errors import bad_request, forbidden, not_found
-from pybase.apis.middlewares import SUPERUSERS, require_superuser
+from pybase.apis.middlewares import SUPERUSERS, file_token_auth, require_superuser
 from pybase.apis.record_email import form
 from pybase.apis.router import RequestEvent, Router
 from pybase.core.backups import BackupError
-from pybase.core.tokens import find_auth_record_by_token
 from pybase.tools.validation import ValidationError, ValidationErrors
 
 __all__ = ["UPLOAD", "bind_backup_api", "check_upload"]
@@ -60,7 +59,7 @@ def bind_backup_api(router: Router) -> None:
     @router.get("/api/backups/{key}")
     def download(e: RequestEvent) -> Response:
         # a browser sends no Authorization header with a link, so it doesn't count here
-        auth = find_auth_record_by_token(e.app, e.request.query_params.get("token", ""), "file")
+        auth = file_token_auth(e)
         if auth is None or auth.collection["name"] != SUPERUSERS:
             raise forbidden("Insufficient permissions to access the resource.")
         path = e.app.backups.path(e.request.path_params["key"])

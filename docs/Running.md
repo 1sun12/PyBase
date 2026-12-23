@@ -9,6 +9,7 @@ PyBase is **pre-alpha**. It hasn't had a security review yet, so don't use it fo
 | `pybase serve` | Starts the server |
 | `pybase superuser upsert EMAIL PASSWORD` | Creates a superuser, or changes its password |
 | `pybase superuser otp EMAIL` | Makes a one-time code for a superuser, for when [two-step login](Auth.md#superusers) is on and email doesn't work |
+| `pybase superuser ips [ADDRESS ...]` | Limits superusers to [these IP addresses and subnets](Settings.md#superuser-addresses), or allows every address again if you give none. Restart the server afterwards |
 | `pybase migrate create NAME`, `up`, `down [COUNT]` | Writes, runs or undoes [migration files](Migrations.md) |
 | `pybase --version` | Shows the version |
 
@@ -97,7 +98,7 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 - [ ] The `createRule` of `users` is what you want. By default, anyone can sign up.
 - [ ] Fields that nobody should see are `hidden`, and files that aren't public are `protected`.
 - [ ] [Views](Views.md) select only what their readers may see.
-- [ ] Superusers have long passwords, and two-step login if you can.
+- [ ] Superusers have long passwords, and two-step login if you can. If you always use the same addresses, [allow only those](Settings.md#superuser-addresses).
 - [ ] You have read the [known limits](#known-limits).
 - [ ] You have a backup, and have tried to restore it.
 
@@ -140,6 +141,7 @@ To go back to a copied folder, stop the server and put it back in its place. A b
 | 400 `Failed to create record` with empty `data` | The `createRule` doesn't match, or a hook raised an error. |
 | An empty list | The `listRule` filters everything out. Try it as a superuser. |
 | 401 for a token that worked before | It expired, or the password or email changed. |
+| 403 `Superusers aren't allowed from this IP address.` | The [list of addresses](Settings.md#superuser-addresses) doesn't have yours. Change it with `pybase superuser ips` on the server. |
 | 429 | A rate limit, or [too many large requests at the same time](Settings.md#rate-limits). Behind a proxy, check `trustedProxy`. |
 | Realtime events arrive late, in bursts | The proxy buffers them. |
 | `expand` is empty | The `viewRule` of the other collection doesn't match. |

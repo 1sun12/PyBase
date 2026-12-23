@@ -171,6 +171,8 @@ For two-step login, turn on one-time codes for `_superusers`. That turns on MFA 
 pybase superuser otp EMAIL
 ```
 
+To let superusers in from chosen IP addresses only, set [`superuserIPs`](Settings.md#superuser-addresses).
+
 ## Creating users
 
 Users sign up by creating a record in an auth collection, if its `createRule` allows it (the built-in `users` collection allows everyone):
