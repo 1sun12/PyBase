@@ -10,6 +10,7 @@ from starlette.responses import Response
 
 from pybase.apis.errors import bad_request
 from pybase.apis.middlewares import require_superuser
+from pybase.apis.rate_limit import ip_in_list
 from pybase.apis.record_email import check_email, form
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import settings as S
@@ -45,6 +46,14 @@ def _log_webhooks(e: RequestEvent, old: list[dict[str, Any]], new: list[dict[str
             log.info("superuser %s %s the webhook %s (%r) to %s", e.auth.id, action, webhook_id, webhook["name"], host)
 
 
+def _check_own_ip(e: RequestEvent, new: dict[str, Any]) -> None:
+    """Refuse settings that would lock out whoever sends them. A changed ``trustedProxy`` can do that too."""
+    ip = e.ip_with(new["trustedProxy"])
+    if new["superuserIPs"] and not ip_in_list(ip, new["superuserIPs"]):
+        message = "You would lock yourself out, because your own address {{.ip}} isn't in the list."
+        raise ValidationErrors({"superuserIPs": ValidationError("validation_own_ip_missing", message, {"ip": ip})})
+
+
 def bind_settings_api(router: Router) -> None:
     @router.get("/api/settings")
     def view(e: RequestEvent) -> Response:
@@ -59,7 +68,9 @@ def bind_settings_api(router: Router) -> None:
         if not isinstance(body, dict):
             raise bad_request(message)
         try:
-            old, new = e.app.save_settings(body)
+            with e.app.db.write():  # so that a refusal undoes the change
+                old, new = e.app.save_settings(body)
+                _check_own_ip(e, new)
         except BindError:
             raise bad_request(message) from None
         except ValidationErrors as err:

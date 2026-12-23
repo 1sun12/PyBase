@@ -1,6 +1,7 @@
 """``/api/settings`` and ``/api/batch``."""
 
 import json
+import secrets
 from types import SimpleNamespace
 
 import pytest
@@ -40,7 +41,7 @@ def test_settings(client, su, user_auth, app):
     ({"meta": {"appName": ""}}, ("meta", "appName")), ({"batch": {"enabled": True, "maxRequests": 0}}, ("batch", "maxRequests")),
     ({"meta": {"senderAddress": "nope"}}, ("meta", "senderAddress")), ({"rateLimits": {"rules": [{"label": "x y"}]}}, ("rateLimits", "rules", "0", "label")),
     ({"s3": {"enabled": True}}, ("s3", "enabled")), ({"backups": {"s3": {"enabled": True}}}, ("backups", "s3", "enabled")),
-    ({"superuserIPs": ["127.0.0.1"]}, ("superuserIPs",)),
+    ({"superuserIPs": ["10.0.0.0/8", "10.0.0.0/33"]}, ("superuserIPs", "1")),
 ])  # fmt: skip
 def test_settings_validation(client, su, body, path):
     r = client.patch("/api/settings", headers=su, json=body)
@@ -208,3 +209,18 @@ def test_delete_and_recreate_the_same_id_keeps_the_new_files(client, posts, su, 
     new = r.json()[1]["body"]
     assert client.get(f"/api/files/posts/{new['id']}/{new['doc']}").content == b"new"
     assert client.get(f"/api/files/posts/{old['id']}/{old['doc']}").status_code == 404
+
+
+def test_recreating_an_account_keeps_the_new_files(client, posts, su, app):
+    users = "/api/collections/users/records"
+    login = {"email": "a@example.com", "password": secrets.token_hex(8)}
+    login["passwordConfirm"] = login["password"]
+    old = client.post(users, headers=su, json=login).json()
+    payload = {"requests": [
+        {"method": "DELETE", "url": f"{users}/{old['id']}"},
+        {"method": "POST", "url": users, "body": {"id": old["id"], **login}},
+    ]}  # fmt: skip
+    r = client.post(URL, headers=su, data={"@jsonPayload": json.dumps(payload)}, files={"requests.1.avatar": ("b.png", b"\x89PNG\r\n\x1a\n")})
+    assert r.status_code == 200, r.text
+    new = r.json()[1]["body"]
+    assert client.get(f"/api/files/users/{new['id']}/{new['avatar']}").status_code == 200

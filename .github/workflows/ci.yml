@@ -26,8 +26,11 @@ jobs:
           node --version | grep -q '^v24\.'
           node --experimental-eventsource -e "process.exit(typeof EventSource === 'function' ? 0 : 1)"
       - run: npm ci --ignore-scripts --prefix tests/sdk  # the JS SDK for tests/test_sdk.py
+      - run: uv run --frozen playwright install --with-deps --only-shell chromium  # for the dashboard tests, on one Python version only
+        if: matrix.python == '3.14'
       - run: uv run --frozen pytest -q -rs
         env:
+          PYBASE_REQUIRE_BROWSER: ${{ matrix.python == '3.14' && '1' || '' }}  # there the browser tests must run, never skip
           PYBASE_REQUIRE_SDK: "1"  # the SDK tests must run in CI, never skip
 
   checks:

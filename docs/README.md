@@ -96,4 +96,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-Logs through the API ([they are stored](Settings.md#logs)) and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and the form for collections, fields, indexes and login options so far.
+Logs through the API ([they are stored](Settings.md#logs)) and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) can't create or edit records, or change rules, settings and logs yet.

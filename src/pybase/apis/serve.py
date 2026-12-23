@@ -102,7 +102,7 @@ def _serve(app: Any, router: Router | None, http: str) -> bool:
         migrations.up(app)
         app.hooks.serve.trigger(AppEvent(app, router), run)
     finally:
-        app.cron.stop()  # before app.close(), which running jobs may still need
+        app.cron.stop(interrupt=app.db.interrupt)  # before app.close(), which running jobs may still need
         app.backups.stop_server = None
         app.close()
     # after Ctrl+C or SIGTERM, it's the next start that uses the restored data

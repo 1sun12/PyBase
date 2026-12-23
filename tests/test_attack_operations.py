@@ -1,6 +1,6 @@
-"""Attacks on what runs a PyBase: backups, restoring them, logs, scheduled jobs and migrations."""
+"""Attacks on what runs a PyBase: backups, restoring them, logs, scheduled jobs, migrations and webhooks."""
 
-# ruff: noqa: F811 - the fixtures are imported from test_restore
+# ruff: noqa: F811 - the fixtures are imported from test_restore and test_webhooks
 
 import http.client
 import io
@@ -9,7 +9,9 @@ import os
 import secrets
 import shutil
 import signal
+import socket
 import sqlite3
+import ssl
 import struct
 import subprocess
 import sys
@@ -27,13 +29,15 @@ from pybase.core import migrations
 from pybase.core.app import App
 from pybase.core.backups import FAILED, TEMP_DIR, Backups
 from pybase.core.migrations import MigrationError
+from pybase.core.webhooks import WebhookError
 from pybase.core.tokens import find_auth_record_by_token, new_token
 from pybase.tools.cron import Cron
 
 from test_restore import archive, ready, state_of  # noqa: F401 - ready is a fixture
+from test_webhooks import add, idle, posts, received, receiver  # noqa: F401 - posts and receiver are fixtures
 
 BACKUPS = "/api/backups"
-OPERATIONS = ("/api/backups", "/api/crons", "/api/logs")
+OPERATIONS = ("/api/backups", "/api/crons", "/api/logs", "/api/settings/test")
 ROUTES = [(m, p.replace("{key}", "a.zip").replace("{id}", "job")) for m, p, _ in new_router().routes if p.startswith(OPERATIONS)]
 
 
@@ -119,19 +123,15 @@ def patched(app, local, central, value):
         pytest.param(lambda app: patched(app, 6, 8, 1), id="encrypted"),
         pytest.param(lambda app: patched(app, 8, 10, 99), id="unknown compression"),
         pytest.param(lambda app: archive([("data.db", data_db(app)), ("storage/" + "a/" * 3000 + "x", b"")]), id="deep folders"),
-        pytest.param(
-            lambda app: archive([("data.db", data_db(app)), ("storage", b"x")]), id="storage as a file",
-            marks=pytest.mark.xfail(strict=True, reason="#193"),
-        ),
+        pytest.param(lambda app: archive([("data.db", data_db(app)), ("storage", b"x")]), id="storage as a file"),
     ],
-)  # fmt: skip
+)
 def test_a_hostile_archive_changes_nothing(ready, client, su, build):
     r = restore(client, su, ready, build(ready))
     assert r.status_code == 400, r.text
     assert ready.stopped == [] and ready.backups.busy is None and not list((ready.data_dir / TEMP_DIR).iterdir())
 
 
-@pytest.mark.xfail(strict=True, reason="#193")
 def test_a_backup_cannot_replace_only_a_part_of_the_logs(ready, client, su, tmp_path):
     other = App(tmp_path / "other")
     other.bootstrap()
@@ -211,7 +211,6 @@ def test_no_request_body_reaches_the_log(client, app, su, user_auth):
     assert [entry for entry in entries if secret in str(entry)] == []
 
 
-@pytest.mark.xfail(strict=True, reason="#194")
 @pytest.mark.parametrize("name", ["password", "passwordConfirm", "oldPassword", "p%61ssword"])
 def test_a_password_in_a_url_is_not_logged(client, app, name):
     """A form without a method sends its fields this way."""
@@ -221,7 +220,6 @@ def test_a_password_in_a_url_is_not_logged(client, app, name):
     assert len(entries) == 2 and "opaque-secret" not in str(entries)
 
 
-@pytest.mark.xfail(strict=True, reason="#194")
 @pytest.mark.parametrize("character", ["\n", "\r", "\x1b", "\x00", "\x85", "\u2028", "\u202e"])
 def test_a_url_cannot_fake_an_entry(client, app, character):
     """Whoever prints the messages line by line, such as the sqlite3 command, would take the rest for another entry."""
@@ -269,14 +267,17 @@ def test_a_flood_of_requests_does_not_hold_up_saves(server, app, visitors):
     assert len(sent) > 200
 
 
-@pytest.mark.xfail(strict=True, reason="#195")
-def test_the_log_leaves_room_on_the_disk(client, app, monkeypatch):
+def test_the_log_leaves_room_on_the_disk(client, app, monkeypatch, caplog):
     """Else a guest can fill the disk with requests, and then nothing can be saved anymore."""
     logged(app)
     monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(total=10 << 30, used=(10 << 30) - 1000, free=1000))
     for _ in range(5):
         assert client.get("/nope").status_code == 404
-    assert logged(app) == []
+        app.logs.flush()
+    assert logged(app) == [] and caplog.text.count("the disk has only 0 MB left") == 1
+    monkeypatch.undo()
+    client.get("/later")
+    assert [message for message, _ in logged(app)] == ["GET /later"]
 
 
 # --- jobs ----------------------------------------------------------------------------------------
@@ -288,7 +289,7 @@ from pybase import PyBase
 from pybase.tools.cron import Cron
 
 app = PyBase()
-app.cron.stop = lambda: Cron.stop(app.cron, 0.2)  # don't wait 10 seconds for the job
+app.cron.stop = lambda **options: Cron.stop(app.cron, 0.2, **options)  # don't wait 10 seconds for the job
 
 ENDLESS = "WITH RECURSIVE t(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM t) SELECT COUNT(*) FROM t"
 
@@ -324,10 +325,7 @@ def stuck(tmp_path, targets, visitors, app, request):
     return start
 
 
-stop_bug = pytest.mark.xfail(strict=True, reason="#191")
-
-
-@pytest.mark.parametrize("job", ["sleep", pytest.param("read", marks=stop_bug), pytest.param("write", marks=stop_bug)])
+@pytest.mark.parametrize("job", ["sleep", "read", "write"])
 def test_an_endless_job_does_not_keep_the_server_from_stopping(stuck, job):
     process, _ = stuck(job)
     process.send_signal(signal.SIGTERM)
@@ -338,7 +336,6 @@ def test_an_endless_job_does_not_keep_the_server_from_stopping(stuck, job):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="there is no restore on Windows")
-@stop_bug
 def test_an_endless_job_does_not_keep_a_restore_from_ending(stuck, visitors):
     _, port = stuck("read")
     assert ask(port, "POST", f"{BACKUPS}/a.zip/restore", visitors["superuser"]) == 204
@@ -365,7 +362,6 @@ def test_starting_a_job_many_times_runs_it_once(client, app, su):
         app.cron.stop()
 
 
-@pytest.mark.xfail(strict=True, reason="#192")
 def test_jobs_run_again_after_the_system_had_no_thread_left(monkeypatch):
     """A flood of requests, or a limit such as TasksMax of systemd, can use up all threads for a moment."""
     from datetime import UTC, datetime
@@ -430,3 +426,159 @@ def test_a_server_killed_in_a_migration_keeps_its_data(ready, tmp_path):
     assert ready.settings["meta"]["appName"] == "Acme"
     now = files(ready)
     assert {path: now.get(path) for path in before} == before  # a new file may be left, but none is missing
+
+
+# --- webhooks ------------------------------------------------------------------------------------
+
+INTERNAL = [
+    "0.0.0.0", "100.64.0.1", "100.100.100.200", "127.255.255.254", "169.254.169.254", "192.0.0.1", "198.18.0.1", "224.0.0.1", "255.255.255.255",
+    "::", "::127.0.0.1", "::ffff:127.0.0.1", "::ffff:0:127.0.0.1", "64:ff9b::7f00:1", "64:ff9b:1::7f00:1", "2002:7f00:1::",
+    "2001:0:4136:e378:8000:63bf:80ff:fffe", "fe80::1%1", "fd00:ec2::254", "ff02::1",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("ip", INTERNAL)
+def test_no_name_leads_a_webhook_inside(app, posts, monkeypatch, ip):
+    family = socket.AF_INET6 if ":" in ip else socket.AF_INET
+    connected = []
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **options: [(family, socket.SOCK_STREAM, 6, "", (ip, 80))])
+    monkeypatch.setattr(socket, "create_connection", lambda *args: connected.append(args))
+    for host in ("innocent.example.com", "%31%32%37.0.0.1", "0177.0.0.1"):  # what the lookup makes of a name doesn't matter
+        with pytest.raises(WebhookError, match="isn't public"):
+            app.webhooks.send_test(add(app, f"http://{host}/")["id"])
+    assert connected == []
+
+
+def test_a_restored_webhook_leads_nowhere_else(ready, client, su, receiver):
+    """A backup can hold addresses that the settings would refuse. They are checked again when sending."""
+    add(ready, receiver.url)  # allowed for now
+    ready.backups.create("hook.zip")
+    ready.backups.restore("hook.zip")
+    ready.close()
+    assert ready.backups.swap()
+    ready.webhooks.hosts = frozenset()  # as on another server
+    ready.backups.resume()
+    ready.bootstrap()
+    ready.backups.keep()
+    assert ready.settings["webhooks"]
+    ready.records("posts").create({"title": "a"})
+    idle(ready)
+    assert receiver.requests.empty()
+
+
+ENDLESS_ANSWERS = {
+    "status line": (b"HTTP/1.1 200 ", b"x" * 1000),
+    "continue": (b"", b"HTTP/1.1 100 Continue\r\n\r\n"),
+    "headers": (b"HTTP/1.1 200 OK\r\n", b"X-A: b\r\n"),
+    "header": (b"HTTP/1.1 200 OK\r\nX-A: ", b"x" * 1000),
+    "body": (b"HTTP/1.1 200 OK\r\n\r\n", b"x" * 1000),
+}
+
+
+@pytest.mark.parametrize("kind", ENDLESS_ANSWERS)
+def test_an_endless_answer_ends(app, posts, receiver, monkeypatch, kind):
+    start, rest = ENDLESS_ANSWERS[kind]
+
+    def answer(handler):
+        try:
+            handler.wfile.write(start)
+            while True:
+                handler.wfile.write(rest)
+        except OSError:  # PyBase has hung up
+            handler.close_connection = True
+
+    receiver.answer = answer
+    monkeypatch.setattr("pybase.core.webhooks.SECONDS", 0.5)
+    webhook = add(app, receiver.url)
+    started = time.monotonic()
+    try:
+        assert app.webhooks.send_test(webhook["id"]) == 200
+    except WebhookError:
+        pass
+    assert time.monotonic() - started < 3
+
+
+def test_a_dead_receiver_holds_up_no_save(app, client, su, posts):
+    with socket.socket() as s:  # it takes connections, and never answers
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        host = f"127.0.0.1:{s.getsockname()[1]}"
+        app.webhooks.hosts = frozenset([host])
+        for _ in range(3):
+            add(app, f"http://{host}/")
+        started = time.monotonic()
+        for i in range(30):
+            assert client.post("/api/collections/posts/records", headers=su, json={"title": str(i)}).status_code == 200
+        assert time.monotonic() - started < 5
+        for waiting in app.webhooks._waiting.values():
+            assert len(waiting) == 30
+        app.save_settings({"webhooks": []})  # so that the rest isn't sent
+    idle(app)
+
+
+def test_no_login_secret_is_sent(app, client, su, receiver):
+    """A webhook for every system collection, while somebody signs up and logs in."""
+    app.save_settings({"smtp": {"enabled": True, "host": "127.0.0.1", "port": 1}})
+    options = {name: {"enabled": True} for name in ("otp", "mfa", "authAlert")}
+    assert client.patch("/api/collections/users", headers=su, json=options).status_code == 200
+    names = ("users", "_superusers", "_otps", "_mfas", "_externalAuths", "_authOrigins")
+    add(app, receiver.url, collections=list(names))
+    email, password = "hidden@example.com", secrets.token_hex(8)
+    user = app.records("users").create({"email": email, "password": password})
+    app.records("_superusers").create({"email": email, "password": password})
+    assert client.post("/api/collections/users/request-otp", json={"email": email}).status_code == 200
+    assert client.post("/api/collections/users/auth-with-password", json={"identity": email, "password": password}).status_code == 401  # MFA
+    user.set("password", password + "x")
+    app.save(user)
+    idle(app)
+    bodies = [receiver.requests.get()[2].decode() for _ in range(receiver.requests.qsize())]
+    assert {json.loads(b)["data"]["collection"] for b in bodies} >= {"users", "_superusers", "_otps", "_mfas"}
+    stored = [row[0] for name in names[:3] for row in app.db.reader().execute(f"SELECT password FROM {name}")]
+    stored += [row[0] for name in names[:2] for row in app.db.reader().execute(f"SELECT tokenKey FROM {name}")]
+    for secret in (email, password, "tokenKey", *stored):
+        assert secret and secret not in "".join(bodies)
+
+
+def test_the_secret_of_a_webhook_cannot_be_read_or_set(app, client, su, posts):
+    webhook = add(app, "https://example.com")
+    chosen = "whsec_" + "A" * 43 + "="
+    for change in ({"secret": chosen}, {"secret": None}, {"url": "https://example.org", "secret": chosen}):
+        r = client.patch("/api/settings", headers=su, json={"webhooks": [{"id": webhook["id"]} | change]})
+        assert r.status_code == 200 and "whsec_" not in r.text
+        assert app.settings["webhooks"][0]["secret"] == webhook["secret"]
+    assert "whsec_" not in client.get("/api/settings", headers=su).text
+    client.patch("/api/settings", headers=su, json={"webhooks": [{"id": webhook["id"], "url": "x"}]})
+    assert webhook["secret"] not in str(logged(app))
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="it needs openssl to make a certificate")
+def test_a_receiver_with_a_wrong_certificate_gets_nothing(app, posts, receiver, tmp_path):
+    key, certificate = str(tmp_path / "key"), str(tmp_path / "certificate")
+    args = ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1"]
+    subprocess.run([*args, "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", key, "-out", certificate], check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, key)
+    receiver.socket = context.wrap_socket(receiver.socket, server_side=True)
+    with pytest.raises(WebhookError, match="certificate"):
+        app.webhooks.send_test(add(app, receiver.url.replace("http:", "https:"))["id"])
+    assert receiver.requests.empty()
+
+
+def test_webhooks_go_on_after_the_system_had_no_thread_left(app, client, su, posts, receiver, monkeypatch):
+    add(app, receiver.url)
+    real = threading.Thread.start
+
+    def refuse(thread):
+        if thread.name == "pybase-webhook":
+            raise RuntimeError("can't start new thread")
+        real(thread)
+
+    try:
+        with monkeypatch.context() as m:
+            m.setattr(threading.Thread, "start", refuse)
+            r = client.post("/api/collections/posts/records", headers=su, json={"title": "a"})
+        assert r.status_code == 200  # the record is saved, so an error would be wrong
+        assert client.post("/api/collections/posts/records", headers=su, json={"title": "b"}).status_code == 200
+        assert received(receiver)[1]["record"]["title"] == "b"
+    finally:
+        app.webhooks._waiting.clear()  # else the end of the test waits for it
