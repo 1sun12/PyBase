@@ -265,6 +265,16 @@ def test_move_a_field_and_change_and_remove_an_index_with_the_keyboard(app, tab)
     assert app.find_collection("public")["indexes"] == []
 
 
+def test_a_button_pressed_right_after_typing_a_name_works(app, tab):
+    tab.goto("#/collections/public/edit")
+    tab.get_by_role("button", name="Add field").click()
+    tab.locator("tr.editing").get_by_label("Name").fill("nick")
+    tab.get_by_role("button", name="Add index").click()  # leaving the input draws the indexes again
+    tab.locator("section").last.get_by_label("Field").select_option("nick")
+    save(tab)
+    assert app.find_collection("public")["indexes"] == ["CREATE INDEX `idx_public_nick` ON `public` (`nick`)"]
+
+
 def test_an_index_goes_with_its_field(app, tab):
     tab.goto("#/collections/public/edit")
     tab.get_by_role("button", name="Add index").click()

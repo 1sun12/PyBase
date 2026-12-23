@@ -331,6 +331,18 @@ function openForm(view, state, { collections, records, changeType }) {
 
   const input = (name) => [...node.elements].find((i) => i.name === name);
 
+  let pressed = false;
+  node.addEventListener("pointerdown", () => { pressed = true; });
+  for (const type of ["pointerup", "pointercancel"]) node.addEventListener(type, () => { pressed = false; });
+
+  /** Draw a part again after an input has changed. If that was by pressing a button, the button must still get its click. */
+  function afterPress(draw) {
+    if (pressed) return setTimeout(() => afterPress(draw), 20);
+    const { name } = document.activeElement;
+    draw();
+    if (name && !document.activeElement.name) input(name)?.focus();
+  }
+
   /** Draw a part again and put the focus on the element that `focus` finds. */
   function redraw(draw, focus) {
     draw();
@@ -472,7 +484,7 @@ function openForm(view, state, { collections, records, changeType }) {
           if (!row.field.name) event.target.value = row.field.name = row.known;
           followRename(state, row);
           update();
-          drawIndexes();
+          afterPress(drawIndexes);
         },
       }),
       select("Type", Object.keys(OPTIONS).map((type) => [type, type]), row.field.type, (type) => {
