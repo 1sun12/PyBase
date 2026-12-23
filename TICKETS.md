@@ -99,7 +99,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#82](https://github.com/1sun12/PyBase/issues/82) | Run migration files | 0.2.9 | `feat/0058-migrations` | CodeDemon | done | #18, #19, #20 | #76, #79, #81, #83, #86, #101 |
 | [#83](https://github.com/1sun12/PyBase/issues/83) | Write the collections into a migration file | 0.2.9 | `feat/0059-collections-snapshot` | Mango | claimed | #82, #10, #15, #54 | #73, #76, #77, #80, #81, #82, #101 |
 | [#84](https://github.com/1sun12/PyBase/issues/84) | Show proxy and backup details in the health check | 0.2.9 | `feat/0060-health-details` | Mango | claimed | #78 |  |
-| [#99](https://github.com/1sun12/PyBase/issues/99) | Run SQL queries over the API | 0.2.9 | `feat/0075-sql-api` | CodeDemon | claimed | #73, #81 |  |
+| [#99](https://github.com/1sun12/PyBase/issues/99) | Run SQL queries over the API | 0.2.9 | `feat/0075-sql-api` | CodeDemon | in review | #73, #81 |  |
 | [#101](https://github.com/1sun12/PyBase/issues/101) | Send webhooks when records change | 0.2.9 | `feat/0077-webhooks` | CodeDemon | done | #56, #81 | #73, #76, #77, #80, #81, #82, #83, #103 |
 | [#103](https://github.com/1sun12/PyBase/issues/103) | Webhooks: retries and history | 0.2.9 | `feat/0078-webhook-retries` | Mango | claimed | #73, #77, #101 | #101 |
 | [#85](https://github.com/1sun12/PyBase/issues/85) | Sketch the dashboard | 0.3.0 |  | CodeDemon | done |  |  |
