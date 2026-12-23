@@ -1,6 +1,6 @@
 # SQL
 
-Superusers can run an SQL statement on the records, for example to count something or to correct many records at once. Guests get 401, and other accounts 403.
+Superusers can run an SQL statement on the records, for example to count something or to correct many records at once. Guests get 401, and other accounts get 403, as do superusers from an address that [`superuserIPs`](Settings.md#superuser-addresses) leaves out.
 
 **Make a [backup](Backups.md) before you change something with SQL.** PyBase checks nothing about the new values, and there is no undo.
 

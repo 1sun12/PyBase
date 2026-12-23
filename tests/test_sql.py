@@ -80,6 +80,14 @@ def test_who_may_use_it(app, client, su, user_auth):
     assert client.post("/api/sql", headers=su, json={"query": "select 1 --" + "x" * 4989}).status_code == 200
 
 
+def test_a_superuser_from_another_address_may_not_use_it(app, client, su, data):
+    app.save_settings({"trustedProxy": {"headers": ["X-Forwarded-For"]}, "superuserIPs": ["203.0.113.7"]})
+    for ip, status in (("198.51.100.9", 403), ("203.0.113.7", 200)):
+        r = client.post("/api/sql", headers=su | {"X-Forwarded-For": ip}, json={"query": "delete from posts"})
+        assert r.status_code == status
+        assert len(app.records("posts").all()) == (2 if status == 403 else 0)
+
+
 def test_queries_are_logged(app, run, data, caplog):
     caplog.set_level(logging.INFO, "pybase")
     run("select 42")
