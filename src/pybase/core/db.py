@@ -173,7 +173,14 @@ class DB:
         if not self._writer.in_transaction:
             raise sqlite3.OperationalError("the transaction was rolled back")
 
+    def interrupt(self) -> None:
+        """End all queries that run now, in any thread, with an ``OperationalError`` there."""
+        with self._readers_lock:
+            for conn in (self._writer, *(conn for _, conn in self._readers)):
+                conn.interrupt()
+
     def close(self) -> None:
+        self.interrupt()  # closing a connection waits for its query, which may never end
         with self._readers_lock:
             for _, conn in self._readers:
                 conn.close()

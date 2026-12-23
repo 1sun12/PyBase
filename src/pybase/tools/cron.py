@@ -140,8 +140,11 @@ class Cron:
         """Start no new jobs."""
         self._halted.set()
 
-    def stop(self, timeout: float = 10) -> None:
-        """Start no new jobs, and wait up to ``timeout`` seconds for the running ones."""
+    def stop(self, timeout: float = 10, interrupt: Callable[[], None] | None = None) -> None:
+        """Start no new jobs, and wait up to ``timeout`` seconds for the running ones.
+
+        After that, ``interrupt`` is called to make them fail, and they get one more second to end.
+        """
         self.halt()
         deadline = time.monotonic() + timeout
         with self._lock:
@@ -149,3 +152,8 @@ class Cron:
         for thread in [*threads, *([self._ticker] if self._ticker else [])]:
             thread.join(max(0, deadline - time.monotonic()))
         self._ticker = None
+        if interrupt is not None and any(t.is_alive() for t in threads):
+            interrupt()
+            deadline = time.monotonic() + 1
+            for thread in threads:
+                thread.join(max(0, deadline - time.monotonic()))

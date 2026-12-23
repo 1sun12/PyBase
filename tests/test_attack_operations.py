@@ -288,7 +288,7 @@ from pybase import PyBase
 from pybase.tools.cron import Cron
 
 app = PyBase()
-app.cron.stop = lambda: Cron.stop(app.cron, 0.2)  # don't wait 10 seconds for the job
+app.cron.stop = lambda **options: Cron.stop(app.cron, 0.2, **options)  # don't wait 10 seconds for the job
 
 ENDLESS = "WITH RECURSIVE t(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM t) SELECT COUNT(*) FROM t"
 
@@ -324,10 +324,7 @@ def stuck(tmp_path, targets, visitors, app, request):
     return start
 
 
-stop_bug = pytest.mark.xfail(strict=True, reason="#191")
-
-
-@pytest.mark.parametrize("job", ["sleep", pytest.param("read", marks=stop_bug), pytest.param("write", marks=stop_bug)])
+@pytest.mark.parametrize("job", ["sleep", "read", "write"])
 def test_an_endless_job_does_not_keep_the_server_from_stopping(stuck, job):
     process, _ = stuck(job)
     process.send_signal(signal.SIGTERM)
@@ -338,7 +335,6 @@ def test_an_endless_job_does_not_keep_the_server_from_stopping(stuck, job):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="there is no restore on Windows")
-@stop_bug
 def test_an_endless_job_does_not_keep_a_restore_from_ending(stuck, visitors):
     _, port = stuck("read")
     assert ask(port, "POST", f"{BACKUPS}/a.zip/restore", visitors["superuser"]) == 204
