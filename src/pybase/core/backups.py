@@ -1,4 +1,13 @@
-"""Backups: zip files in ``pb_data/backups`` with both databases and the uploaded files (``core/base_backup.go``)."""
+"""Backups: zip files in ``pb_data/backups`` with both databases and the uploaded files (``core/base_backup.go``).
+
+A restore replaces the data between two runs of the server, in the same process:
+
+1. ``restore`` unpacks and checks the backup next to the data, then stops the server.
+2. ``swap`` moves the data to ``.pb_restore/old`` and the backup's data in its place, and the process runs itself again.
+3. ``resume`` finds that at the start. ``keep`` deletes the old data once the start worked, ``give_up`` brings it back.
+
+``.pb_restore/state`` says how far it got, so a crash or a power cut at any point is repaired by the next start.
+"""
 
 from __future__ import annotations
 
@@ -7,10 +16,12 @@ import os
 import re
 import shutil
 import sqlite3
+import stat
+import sys
 import tempfile
 import threading
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +36,10 @@ log = logging.getLogger("pybase.backups")
 
 TEMP_DIR = ".pb_temp_to_delete"  # inside pb_data: a finished file is moved from here, which only works on the same disk
 DATABASES = ("data.db", "auxiliary.db")
+RESTORE_DIR = ".pb_restore"  # inside pb_data
+FAILED = "PYBASE_RESTORE_FAILED"  # an environment variable: why the last start brought the old data back
+_DATA = ("data.db", "data.db-wal", "data.db-shm", "storage")
+_LOGS = ("auxiliary.db", "auxiliary.db-wal", "auxiliary.db-shm")
 _NEW_NAME = re.compile(r"[a-z0-9_-]+\.zip", re.ASCII)
 _KEY = re.compile(r"@?[a-z0-9_-]+\.zip", re.ASCII)  # only the server itself makes names with an @
 MAX_NAME = 150
@@ -49,6 +64,10 @@ class Backups:
         self.app = app
         self.busy: str | None = None  # the backup that is being made
         self.held: Path | None = None  # deleted uploads are moved here instead, while a backup is made
+        self.stop_server: Callable[[], None] | None = None  # set by serve(), if it can start again
+        self.on_trial = False  # this start is the first one with restored data
+        self._pending: Path | None = None  # the unpacked backup, once the server is about to stop for it
+        self._failure = ""
         self._lock = threading.Lock()  # for `busy`, and for giving a finished file its name
 
     @property
@@ -135,7 +154,8 @@ class Backups:
         try:
             yield
         finally:
-            self.busy = None
+            if self._pending is None:  # else the server stops now
+                self.busy = None
 
     @contextmanager
     def temp(self) -> Iterator[Path]:
@@ -208,3 +228,168 @@ class Backups:
                 raise
             log.warning("the logs aren't in the backup, because %s can't be read", source, exc_info=True)
             target.unlink(missing_ok=True)
+
+    # --- restore --------------------------------------------------------------------------
+
+    def restore(self, key: str) -> None:
+        """Check and unpack a backup, then stop the server, which starts again with it. Raises ``BackupError``."""
+        if sys.platform == "win32":
+            raise BackupError("Restoring over the API doesn't work on Windows. Stop the server and unpack the backup by hand.")
+        if self.stop_server is None:
+            raise BackupError("This server can't restart itself. Stop it and unpack the backup by hand.")
+        path = self.path(key)
+        if path is None:
+            raise BackupError("Missing or invalid backup file.")
+        with self.exclusive(key):
+            storage = self.app.storage.root
+            if storage.is_symlink() or storage.is_mount():
+                raise BackupError(f"{storage} is on another disk, so it can't be replaced. Unpack the backup by hand.")
+            root = self.app.data_dir / TEMP_DIR
+            root.mkdir(exist_ok=True)
+            folder = Path(tempfile.mkdtemp(dir=root))
+            try:
+                self._unpack(path, folder)
+                self._check(folder)
+                self._pending = folder
+                self.stop_server()
+            except Exception as err:  # broken archives raise errors of many kinds
+                self._pending = None
+                shutil.rmtree(folder, ignore_errors=True)
+                if isinstance(err, BackupError):
+                    raise
+                log.warning("can't restore the backup %s", key, exc_info=True)
+                raise BackupError(f"The backup can't be used: {err}") from err
+
+    def _unpack(self, path: Path, target: Path) -> None:
+        with zipfile.ZipFile(path) as z:
+            wanted, names = [], set()
+            for entry in z.infolist():
+                name, kind = entry.orig_filename, stat.S_IFMT(entry.external_attr >> 16)
+                parts = name.removesuffix("/").split("/")
+                if any(p in ("", ".", "..") or "\\" in p or "\0" in p for p in parts) or re.match("[A-Za-z]:", name):
+                    raise BackupError(f"The backup has an entry with an unsafe name: {name!r}.")
+                if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
+                    raise BackupError(f"The backup has an entry that isn't a file: {name!r}.")
+                if name in names:
+                    raise BackupError(f"The backup has two entries with the same name: {name!r}.")
+                names.add(name)
+                # other compatible servers add the -wal files, which hold the latest changes, and files that PyBase doesn't have
+                if not entry.is_dir() and (parts[0] == "storage" or name.removesuffix("-wal") in DATABASES):
+                    wanted.append((entry, target.joinpath(*parts)))
+            if "data.db" not in names:
+                raise BackupError("The backup has no data.db.")
+            size, free = sum(entry.file_size for entry, _ in wanted), shutil.disk_usage(target).free
+            if size > free:
+                raise BackupError(f"The backup needs {size} bytes, but the disk has only {free} left.")
+            for entry, file in wanted:  # zipfile never reads more than file_size
+                file.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(entry) as source, file.open("xb") as out:
+                    shutil.copyfileobj(source, out, 1 << 20)
+
+    def _check(self, folder: Path) -> None:
+        with closing(connect(folder / "data.db")) as conn:
+            problem = conn.execute("PRAGMA quick_check(1)").fetchone()[0]
+            if problem != "ok":
+                raise BackupError(f"The backup's data.db is broken: {problem}")
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = '_collections'").fetchone():  # an empty file passes the check
+                raise BackupError("The backup's data.db isn't a PyBase database.")
+        logs = folder / "auxiliary.db"
+        try:
+            if logs.exists():
+                with closing(connect(logs)) as conn:
+                    if conn.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+                        raise sqlite3.DatabaseError("the check failed")
+        except sqlite3.Error:
+            log.warning("the logs of the backup are broken, so the current ones stay", exc_info=True)
+            for name in _LOGS:
+                (folder / name).unlink(missing_ok=True)
+
+    @property
+    def _restore_dir(self) -> Path:
+        return self.app.data_dir / RESTORE_DIR
+
+    def _state(self) -> str:
+        try:
+            return (self._restore_dir / "state").read_text()
+        except FileNotFoundError:
+            return ""
+
+    def _set_state(self, state: str) -> None:
+        """``moving``: the old data is on its way out (or back). ``filling``: the new data is on its way in.
+        ``ready``: it's in place. ``trying``: a server has started with it."""
+        file = self._restore_dir / "state"
+        with file.with_suffix(".tmp").open("w") as f:
+            f.write(state)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(f.name, file)
+
+    def swap(self) -> bool:
+        """Put the unpacked backup in place, after the server has stopped. ``False`` if there is none."""
+        if self._pending is None:
+            return False
+        data, base = self.app.data_dir, self._restore_dir
+        try:
+            shutil.rmtree(base, ignore_errors=True)
+            (base / "old").mkdir(parents=True)
+            self._set_state("moving")
+            new = self._pending.rename(base / "new")
+            for name in (*_DATA, *(_LOGS if (new / "auxiliary.db").exists() else ())):
+                if (data / name).exists():
+                    os.replace(data / name, base / "old" / name)
+            self._set_state("filling")
+            for path in list(new.iterdir()):
+                os.replace(path, data / path.name)
+            self._set_state("ready")
+        except OSError as err:
+            self.give_up(err)
+        return True
+
+    def resume(self) -> None:
+        """Before the server's start: go on with a restore, or repair one that was cut off."""
+        self._failure = os.environ.pop(FAILED, "")
+        state = self._state()
+        if not state:
+            shutil.rmtree(self._restore_dir, ignore_errors=True)  # nothing was moved yet
+        elif state == "ready":
+            self._set_state("trying")
+            self.on_trial = True
+        else:
+            self.give_up(RuntimeError("the last start with the restored data crashed" if state == "trying" else "it was cut off"))
+            self._failure = os.environ.pop(FAILED, "")
+
+    def report(self) -> None:
+        """After the start, so that it's in the logs."""
+        if self._failure:
+            log.error("the backup wasn't restored, the old data is back: %s", self._failure)
+            self._failure = ""
+
+    def try_again_later(self) -> None:
+        """The first start with the restored data was interrupted by the user, so it says nothing about the data."""
+        self._set_state("ready")
+
+    def keep(self) -> None:
+        """The start with the restored data worked: delete the old data."""
+        if self.on_trial:
+            self.on_trial = False
+            root = self.app.data_dir / TEMP_DIR
+            root.mkdir(exist_ok=True)
+            old = self._restore_dir.rename(Path(tempfile.mkdtemp(dir=root)) / "old")
+            log.warning("the server runs with the restored data")
+            threading.Thread(target=shutil.rmtree, args=(old, True), daemon=True).start()  # may take long
+
+    def give_up(self, reason: BaseException) -> None:
+        """Bring the old data back."""
+        log.error("going back to the data from before the restore", exc_info=reason)
+        self.on_trial = False
+        data, base = self.app.data_dir, self._restore_dir
+        old = base / "old"
+        if self._state() not in ("", "moving"):  # so everything in place is the new data
+            for name in (*_DATA, *(_LOGS if (old / "auxiliary.db").exists() else ())):
+                path = data / name
+                shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
+            self._set_state("moving")
+        for path in list(old.iterdir()) if old.exists() else []:
+            os.replace(path, data / path.name)
+        shutil.rmtree(base, ignore_errors=True)
+        os.environ[FAILED] = f"{type(reason).__name__}: {reason}"

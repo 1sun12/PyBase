@@ -68,6 +68,13 @@ def bind_backup_api(router: Router) -> None:
             raise not_found()
         return FileResponse(path, media_type="application/zip", filename=path.name, headers={"Cache-Control": "no-store"})
 
+    @router.post("/api/backups/{key}/restore")
+    def restore(e: RequestEvent) -> Response:
+        require_superuser(e)
+        # this stops the server, which finishes the open requests first: also this one
+        _try(lambda: e.app.backups.restore(e.request.path_params["key"]), "key", "")
+        return e.no_content()
+
     @router.delete("/api/backups/{key}")
     def delete(e: RequestEvent) -> Response:
         require_superuser(e)
