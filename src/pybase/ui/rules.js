@@ -9,7 +9,7 @@ const RULES = {
   updateRule: ["Who can change records", "Others get a 404. @request.body has what is being sent."],
   deleteRule: ["Who can delete records", "Others get a 404."],
 };
-const CHOICES = [["null", "Only superusers"], ["", "Everyone, also without a login"]];
+const CHOICES = [["null", "Only superusers"], ["", "Everyone, also guests"]];
 
 const VIEW_RULES = ["listRule", "viewRule"];
 
