@@ -180,18 +180,21 @@ class DB:
                 conn.close()
 
     def checkpoint(self) -> None:
-        """Move the WAL file into the database and make it small. Readers that are still busy can leave a part of it for later."""
-        with self._lock:
-            self._writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        """Move the WAL file into the database and make it small. With a reader or writer busy, it does what it can and doesn't wait."""
+        conn = connect(self.path)  # not the writer, and no waiting: a long read, such as a backup, must not hold up every save
+        try:
+            conn.execute("PRAGMA busy_timeout = 0")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        finally:
+            conn.close()
 
     def optimize(self) -> None:
         """Refresh SQLite's statistics for all tables (``0x10000``), where that's worth it."""
-        with self._lock:
-            conn = connect(self.path)  # it writes, which the writer's authorizer refuses outside a transaction
-            try:
-                conn.execute("PRAGMA optimize=0x1fffe").fetchall()
-            finally:
-                conn.close()
+        conn = connect(self.path)  # it writes, which the writer's authorizer refuses outside a transaction
+        try:
+            conn.execute("PRAGMA optimize=0x1fffe").fetchall()
+        finally:
+            conn.close()
 
     def check_open(self) -> None:
         """Inside ``write()``: raise if SQLite has already rolled the transaction back."""

@@ -2,6 +2,7 @@
 
 import sqlite3
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -90,7 +91,7 @@ def test_a_higher_min_level_deletes_what_it_would_not_store(app):
     assert messages(app) == ["error"]
 
 
-def test_other_settings_leave_the_logs_alone(app, monkeypatch):
+def test_other_settings_leave_the_logs_alone(app):
     add_log(app, age(days=100), message="old")
     app.save_settings({"meta": {"appName": "new"}})
     assert messages(app) == ["old"]
@@ -154,11 +155,52 @@ def test_the_mail_limit_of_a_code_survives_the_cleanup(client, app, record):
     assert not app.limiter.allow(("otp-mail", record.id), 20, 3600)
 
 
-def test_optimize_runs_on_both_databases(app):
+def test_optimize_runs_on_both_databases(app, monkeypatch):
+    calls = []
+    for db in (app.db, app.logs.db):
+        for name in ("checkpoint", "optimize"):
+            real = getattr(db, name)
+            monkeypatch.setattr(db, name, lambda db=db, name=name, real=real: (calls.append((db.path, name)), real()))
     add_log(app, age(hours=1))
     run(app, "__pbDBOptimize__")
-    for db in (app.db, app.logs.db):
-        assert db.reader().execute("PRAGMA wal_checkpoint").fetchone()[0] == 0
+    assert sorted(calls) == sorted((db.path, name) for db in (app.db, app.logs.db) for name in ("checkpoint", "optimize"))
+
+
+def test_a_checkpoint_shortens_the_wal_file(app):
+    for i in range(200):
+        add_log(app, age(hours=1), message=f"{i}" * 100)
+    wal = app.data_dir / "auxiliary.db-wal"
+    assert wal.stat().st_size > 0
+    app.logs.db.checkpoint()
+    assert wal.stat().st_size == 0
+
+
+def test_a_checkpoint_does_not_hold_up_saves_during_a_long_read(app, record):
+    reader = sqlite3.connect(app.data_dir / "data.db")
+    reader.execute("BEGIN")
+    reader.execute("SELECT count(*) FROM users").fetchall()
+    app.records("users").update(record.id, {"name": "a"})
+    try:
+        started = time.monotonic()
+        app.db.checkpoint()
+        app.records("users").update(record.id, {"name": "b"})
+        assert time.monotonic() - started < 2
+    finally:
+        reader.close()
+
+
+def test_a_huge_max_days_deletes_nothing_and_breaks_nothing(app):
+    add_log(app, age(days=100), message="old")
+    app.save_settings({"logs": {"maxDays": 10**7}})
+    assert app.settings["logs"]["maxDays"] == 10**7
+    run(app, "__pbLogsCleanup__")
+    assert messages(app) == ["old"]
+
+
+def test_entries_still_waiting_go_with_the_settings_change(app):
+    app.logs.add(0, "waiting", {})
+    app.save_settings({"logs": {"maxDays": 0}})
+    assert messages(app) == []
 
 
 def test_optimize_only_warns_when_it_fails(app, monkeypatch, caplog):
