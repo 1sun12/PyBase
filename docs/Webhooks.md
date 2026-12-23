@@ -120,10 +120,64 @@ Write the host as it is in the webhook's `url`. Without a port, 80 and 443 are a
 
 ## Slow and failing receivers
 
-- Requests are sent after the change is saved, so a receiver never delays a save. Each webhook has its own queue, and sends one request at a time, in order.
+- Requests are sent after the change is saved, so a receiver never delays a save. Each webhook has its own queue, and sends one request at a time.
 - A request may take 10 seconds in total. Answer quickly, and do slow work afterwards.
 - Every status from 200 to 299 counts as success. Anything else is written to the [logs](Settings.md#logs) as a warning.
-- **A request that fails isn't sent again**, so don't rely on webhooks alone to keep two systems the same.
+- **A request that fails is sent again** after 1 minute, 10 minutes and 1 hour, also if the server was restarted in between. After that it's given up, so don't rely on webhooks alone to keep two systems the same.
+- **A request can arrive twice, or in a different order.** Every try has the same `webhook-id`, so skip the ones that you have already handled. The `timestamp` in the body is the time of the change, and stays the same too.
 - At most 1,000 requests, or 16 MB, wait for one webhook. Further ones are dropped, with a warning in the logs.
-- Waiting requests are kept in memory. When the server stops, they get up to 10 seconds, and the rest is dropped.
+- When the server stops, waiting requests get up to 10 seconds, and the rest is sent after the next start. After a crash, those that hadn't been tried yet are lost.
 - If you switch a webhook off or delete it, its waiting requests aren't sent.
+
+## List the deliveries
+
+```http
+GET /api/webhooks/deliveries
+```
+
+What was sent in the last 7 days, one entry for each event and webhook:
+
+```sh
+curl -G http://127.0.0.1:8090/api/webhooks/deliveries -H "Authorization: $TOKEN" \
+  --data-urlencode 'filter=state = "waiting"' --data-urlencode 'sort=-created'
+```
+
+```json
+{
+  "page": 1,
+  "perPage": 30,
+  "totalItems": 1,
+  "totalPages": 1,
+  "items": [
+    {
+      "id": "msg_h2kX0aQ9ZrT5vN8cJ4mW7pLs",
+      "webhook": "k3v9x0q2m7c1b8z",
+      "event": "record.create",
+      "state": "waiting",
+      "status": 503,
+      "error": "answered with 503",
+      "tries": 1,
+      "created": "2026-01-01 00:00:00.120Z",
+      "updated": "2026-01-01 00:00:00.120Z",
+      "nextTry": "2026-01-01 00:01:00.120Z"
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `id` | The `webhook-id` of the request. |
+| `state` | `delivered`, `waiting` for the next try, `failed` for good, or `stopped`, because the webhook was switched off or deleted. |
+| `status` | The status code of the last answer, or `0` if there was none. `error` says what went wrong. |
+| `updated`, `nextTry` | The times of the last try and the next one. |
+
+`page`, `perPage`, `sort`, `filter` and `skipTotal` work as for [records](Records.md#list-records), with all of these keys. What the receiver answered is never stored. What was sent is only kept while the state is `waiting`, and never shown. The list is in `auxiliary.db`, like the logs. While the disk has less than 200 MB left, a request that fails isn't kept for another try.
+
+## Send a delivery again
+
+```http
+POST /api/webhooks/deliveries/{id}/retry
+```
+
+Sends a waiting delivery now, and returns it as in the list, whether it worked or not. The planned tries stay as they are. Other deliveries return 400, because their content is deleted, and so do those of a webhook that is switched off.

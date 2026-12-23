@@ -32,6 +32,7 @@ app.cron.add("cleanup", "0 3 * * *", cleanup)  # every day at 03:00 UTC
 | `__pbOTPCleanup__` | Every hour | Deletes expired [one-time codes](Auth.md#one-time-codes). |
 | `__pbMFACleanup__` | Every hour | Deletes expired [MFA](Auth.md#mfa) sessions. |
 | `__pbDBOptimize__` | Every 12 hours | Shortens SQLite's WAL files, and refreshes its statistics so that queries stay fast. |
+| `__pbWebhooks__` | Every minute | Sends failed [webhook](Webhooks.md#slow-and-failing-receivers) requests again when they're due, and deletes deliveries older than 7 days. |
 
 To change one, add a job with the same id in your app file. To switch one off, use `app.cron.remove("__pbLogsCleanup__")`.
 

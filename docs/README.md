@@ -90,6 +90,8 @@ Every endpoint a client can call, what it expects, and what it returns.
 | PATCH | `/api/settings` | [Settings](Settings.md#update-the-settings) |
 | POST | `/api/settings/test/email` | [Email](Email.md#set-up-smtp) |
 | POST | `/api/settings/test/webhook` | [Webhooks](Webhooks.md#send-a-test) |
+| GET | `/api/webhooks/deliveries` | [Webhooks](Webhooks.md#list-the-deliveries) |
+| POST | `/api/webhooks/deliveries/{id}/retry` | [Webhooks](Webhooks.md#send-a-delivery-again) |
 
 `{collection}` is always a collection name or id.
 

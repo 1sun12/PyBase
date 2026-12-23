@@ -217,7 +217,7 @@ def test_the_schema_is_the_reference_servers(app):
     conn = app.logs.db.reader()
     columns = [(c["name"], c["type"], c["notnull"], c["pk"]) for c in conn.execute("PRAGMA table_info(_logs)")]
     assert columns == [("id", "TEXT", 1, 1), ("level", "INTEGER", 1, 0), ("message", "TEXT", 1, 0), ("data", "JSON", 1, 0), ("created", "TEXT", 1, 0)]
-    indexes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")}
+    indexes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = '_logs' AND sql IS NOT NULL")}
     assert indexes == {"idx_logs_level", "idx_logs_message", "idx_logs_created_hour"}
     with app.logs.db.write() as tx:
         tx.execute("INSERT INTO _logs DEFAULT VALUES")

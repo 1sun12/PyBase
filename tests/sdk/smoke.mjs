@@ -244,6 +244,9 @@ assert.equal((await admin.logs.getOne(entry.id)).message, entry.message);
 assert.ok((await admin.logs.getStats({ filter: "level = 8" })).every((s) => s.total > 0 && s.date.endsWith(":00:00.000Z")));
 await assert.rejects(pb.logs.getList(), (e) => e.status === 401);
 
+// --- webhook deliveries: the SDK has no method for them
+assert.deepEqual((await admin.send("/api/webhooks/deliveries", {})).items, []);
+
 // --- restore: the server restarts with the data of the backup
 await admin.settings.update({ meta: { appName: "before" } });
 await admin.backups.create("restore.zip");
