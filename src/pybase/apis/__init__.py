@@ -7,6 +7,7 @@ from typing import Any
 
 from starlette.types import ASGIApp
 
+from pybase.apis.backup import UPLOAD, bind_backup_api, check_upload
 from pybase.apis.batch import bind_batch_api
 from pybase.apis.collection import bind_collection_api
 from pybase.apis.cron import bind_cron_api
@@ -43,6 +44,7 @@ def new_router() -> Router:
     bind_settings_api(router)
     bind_batch_api(router)
     bind_cron_api(router)
+    bind_backup_api(router)
     bind_ui(router)
     router.builtin = len(router.routes)
     return router
@@ -58,5 +60,7 @@ def new_asgi(app: Any, router: Router | None = None, load_auth: Callable[[Reques
         # last, so a custom loader and the rate limits come first; routes outside /api/ may use their own scheme
         if e.auth is None and route.startswith("/api/") and token_from_request(e):
             raise unauthorized("", {})
+        if route == UPLOAD:
+            check_upload(e)
 
     return build_asgi(app, router or new_router(), before, lambda method, path: body_limit(app, method, path))

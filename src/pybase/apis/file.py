@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 from dataclasses import replace
 from typing import Any
 
@@ -40,9 +41,11 @@ _HEADERS = {
 
 
 def body_limit(app: Any, method: str, path: str) -> int:
-    """The body size a route accepts: 32 MiB, plus what the file fields allow, or the batch setting."""
+    """The body size a route accepts: 32 MiB, plus what the file fields allow, or the batch setting. A backup has no limit."""
     if method == "POST" and path == "/api/batch":
         return app.settings["batch"]["maxBodySize"] or 128 << 20
+    if method == "POST" and path == "/api/backups/upload":
+        return sys.maxsize  # only superusers get this far: check_upload
     m = _RECORDS.fullmatch(path) if method in ("POST", "PATCH") else None
     col = C.find(app.db.reader(), m[1]) if m else None
     files = [f for f in col["fields"] if f["type"] == "file"] if col else []

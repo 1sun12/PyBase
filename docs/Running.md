@@ -112,22 +112,17 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 
 Everything is in the data folder: `data.db` with all records and settings, `storage` with the files, and `auxiliary.db` with the [logs](Settings.md#logs). It contains the password hashes and the secrets of your settings, so store backups safely.
 
-The safe way is to stop the server and copy the folder:
+The easiest way is a backup [through the API](Backups.md). It works while the server runs, and makes one zip file in `pb_data/backups`. **Copy it to another machine:** a backup on the same disk doesn't survive the disk.
+
+You can also stop the server and copy the folder:
 
 ```sh
 cp -a pb_data backup-2026-01-31
 ```
 
-**Don't copy `data.db` while the server runs.** The copy can be broken, because recent changes are in a second file. To back up a running server, let SQLite make the copy, and copy the files after it:
+**Don't copy `data.db` while the server runs.** The copy can be broken, because recent changes are in a second file.
 
-```sh
-mkdir backup
-sqlite3 pb_data/data.db ".backup backup/data.db"
-sqlite3 pb_data/auxiliary.db ".backup backup/auxiliary.db"  # the logs, if you want them
-[ -d pb_data/storage ] && cp -a pb_data/storage backup/
-```
-
-To restore, stop the server and put the folder back in its place.
+To restore, stop the server and put the folder back in its place. For a zip file, see [Backups](Backups.md#restore).
 
 ## Upgrades
 

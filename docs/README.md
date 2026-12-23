@@ -29,6 +29,7 @@ Every endpoint a client can call, what it expects, and what it returns.
 | [Realtime](Realtime.md) | Live record changes over Server-Sent Events |
 | [Files](Files.md) | Uploading, downloading, thumbnails and protected files |
 | [Batch](Batch.md) | Several record changes in one transaction |
+| [Backups](Backups.md) | Making, downloading, uploading and deleting backups (superusers only) |
 | [Settings](Settings.md) | The app's settings (superusers only) |
 
 ## Endpoint index
@@ -73,6 +74,11 @@ Every endpoint a client can call, what it expects, and what it returns.
 | POST | `/api/batch` | [Batch](Batch.md#send-a-batch) |
 | GET | `/api/crons` | [Scheduled jobs](Jobs.md#list-the-jobs) |
 | POST | `/api/crons/{id}` | [Scheduled jobs](Jobs.md#run-a-job-now) |
+| GET | `/api/backups` | [Backups](Backups.md#list-the-backups) |
+| POST | `/api/backups` | [Backups](Backups.md#make-a-backup) |
+| POST | `/api/backups/upload` | [Backups](Backups.md#upload-a-backup) |
+| GET | `/api/backups/{key}` | [Backups](Backups.md#download-a-backup) |
+| DELETE | `/api/backups/{key}` | [Backups](Backups.md#delete-a-backup) |
 | GET | `/api/settings` | [Settings](Settings.md#view-the-settings) |
 | PATCH | `/api/settings` | [Settings](Settings.md#update-the-settings) |
 | POST | `/api/settings/test/email` | [Email](Email.md#set-up-smtp) |
@@ -85,4 +91,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-Logs through the API ([they are stored](Settings.md#logs)), backups through the API and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and the form for collections, fields and indexes so far. For backups, see [Running PyBase](Running.md#backups).
+Logs through the API ([they are stored](Settings.md#logs)) and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and the form for collections, fields and indexes so far.
