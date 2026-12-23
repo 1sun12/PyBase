@@ -14,8 +14,10 @@ from pybase.core import collection as C
 from pybase.core import records
 from pybase.core import settings as S
 from pybase.core import view
+from pybase.core.backups import Backups
 from pybase.core.db import DB
 from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks, MailerEvent
+from pybase.core.logs import Logs
 from pybase.core.record import Record
 from pybase.migrations import run_system
 from pybase.tools.cron import Cron
@@ -30,7 +32,7 @@ log = logging.getLogger("pybase")
 
 
 class App:
-    """Owns ``pb_data/``, ``data.db`` and the hooks. ``bootstrap()`` must run before use.
+    """Owns ``pb_data/``, ``data.db``, ``auxiliary.db`` and the hooks. ``bootstrap()`` must run before use.
 
     Every record hook has a decorator method named after it, e.g.::
 
@@ -44,10 +46,12 @@ class App:
         self.data_dir = Path(data_dir)
         self.migrations_dir = Path(migrations_dir)  # serve() and `pybase migrate` run the files in it
         self.db: DB | None = None  # type: ignore[assignment]
+        self.logs: Logs | None = None  # auxiliary.db
         self.settings: dict[str, Any] = {}  # loaded by bootstrap; change it with save_settings
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
         self.limiter = RateLimiter()  # in memory (one process only)
+        self.backups = Backups(self)
         self.cron = Cron()  # scheduled jobs; they run while the server runs
         self._sent: dict[tuple[str, str, str], float] = {}  # (kind, collection, record) -> when it may be sent again
         self._sent_lock = threading.Lock()
@@ -65,11 +69,17 @@ class App:
             self.data_dir.mkdir(parents=True, exist_ok=True)
             if self.db is not None:
                 self.db.close()
+            if self.logs is not None:
+                self.logs.close()
+                self.logs = None
             self.db = DB(self.data_dir / "data.db")
             created = run_system(self.db)
             with self.db.write() as tx:
                 self.settings = S.load(tx, new_install=bool(created))
                 view.close_unsafe(tx)
+            logs = Logs(self.data_dir / "auxiliary.db", lambda: self.settings["logs"])
+            logs.open()
+            self.logs = logs
 
         self.hooks.bootstrap.trigger(AppEvent(self), run)
 
@@ -80,6 +90,9 @@ class App:
         if self.db is not None:
             self.db.close()
             self.db = None
+        if self.logs is not None:  # last, so that it gets the messages of the steps above
+            self.logs.close()
+            self.logs = None
         self.subscriptions = Broker()  # serve() closed the old one
 
     def __getattr__(self, name: str) -> Callable[..., HookBinder]:
@@ -92,7 +105,7 @@ class App:
     @property
     def storage(self) -> LocalStorage:
         """The uploaded files, under ``pb_data/storage``."""
-        return LocalStorage(self.data_dir / "storage")
+        return LocalStorage(self.data_dir / "storage", self.backups)
 
     def save_settings(self, patch: dict[str, Any]) -> None:
         """Merge ``patch`` into the settings and store them. Raises ``ValidationErrors``."""
@@ -103,7 +116,12 @@ class App:
             if errors:
                 raise errors
             S.save(tx, new)
-            self.db.after_commit(lambda: setattr(self, "settings", new))  # pyright: ignore[reportOptionalMemberAccess]
+            self.db.after_commit(lambda: self._use_settings(new))  # pyright: ignore[reportOptionalMemberAccess]
+
+    def _use_settings(self, new: dict[str, Any]) -> None:
+        self.settings = new
+        if self.logs is not None:
+            self.logs.refresh()
 
     # --- email ----------------------------------------------------------------------------
 
