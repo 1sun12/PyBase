@@ -19,7 +19,7 @@ from starlette.testclient import TestClient
 from pybase.apis import new_asgi
 from pybase.cli import main
 from pybase.core.tokens import find_auth_record_by_token
-from pybase.tools import oauth2
+from pybase.tools import oauth2, web
 from pybase.tools.oauth2 import OAuth2Error, download_public_file
 from pybase.tools.subscriptions import Client
 
@@ -152,7 +152,7 @@ def test_otp_requests(client, app, su, outbox, account, monkeypatch):
     unknown = post(client, "request-otp", {"email": "nobody@example.com"})
     assert unknown.status_code == 200 and re.fullmatch("[a-z0-9]{15}", unknown.json()["otpId"]) and outbox() == []  # like a real id
     ids = [post(client, "request-otp", {"email": account[0].get("email")}).json()["otpId"] for _ in range(14)]
-    assert len(outbox()) == 10 and len(set(ids)) == 10  # then the newest one is reused, without more mail
+    assert len(outbox()) == 10 and len(set(ids)) == 14  # then no more mail, and every answer still has its own id
     app.hooks.mailer_send.unbind_all()  # smtp is off, so sending fails
     with app.db.write() as tx:
         tx.execute("DELETE FROM `_otps`")
@@ -435,8 +435,8 @@ def test_avatars_never_come_from_the_inside(client, app, provider, monkeypatch):
         with pytest.raises(OAuth2Error):
             download_public_file(url)
     for ip in ("127.0.0.1", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254", "0.0.0.0", "::1", "::ffff:127.0.0.1", "fe80::1%eth0", "fd00::1", "224.0.0.1"):
-        assert not oauth2._is_public(ip)
-    assert oauth2._is_public("1.1.1.1") and oauth2._is_public("2606:4700::1111")
+        assert not web.is_public(ip)
+    assert web.is_public("1.1.1.1") and web.is_public("2606:4700::1111")
     provider.state["user"]["picture"] = base
     assert sign_in(client).json()["record"]["avatar"] == ""  # no avatar, but the login works
     image = io.BytesIO()

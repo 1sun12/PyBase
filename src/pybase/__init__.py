@@ -17,6 +17,7 @@
         app.start()  # or: pybase serve (which imports ./main.py)
 """
 
+from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 
 try:
@@ -33,8 +34,8 @@ __all__ = ["PyBase", "__version__"]
 class PyBase(App):
     """The app plus its HTTP side: ``app.router`` for custom routes, ``app.start()`` to serve."""
 
-    def __init__(self, data_dir: str = "pb_data") -> None:
-        super().__init__(data_dir)
+    def __init__(self, data_dir: str = "pb_data", migrations_dir: str = "migrations", *, webhook_hosts: Iterable[str] = ()) -> None:
+        super().__init__(data_dir, migrations_dir, webhook_hosts=webhook_hosts)
         self.router = new_router()
 
     def start(self, http: str = "127.0.0.1:8090") -> None:

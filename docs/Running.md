@@ -9,19 +9,20 @@ PyBase is **pre-alpha**. It hasn't had a security review yet, so don't use it fo
 | `pybase serve` | Starts the server |
 | `pybase superuser upsert EMAIL PASSWORD` | Creates a superuser, or changes its password |
 | `pybase superuser otp EMAIL` | Makes a one-time code for a superuser, for when [two-step login](Auth.md#superusers) is on and email doesn't work |
+| `pybase migrate create NAME`, `up`, `down [COUNT]` | Writes, runs or undoes [migration files](Migrations.md) |
 | `pybase --version` | Shows the version |
 
 | Option | Default | |
 |---|---|---|
 | `--dir` | `pb_data` | The data folder. For every command |
 | `--http` | `127.0.0.1:8090` | The address to listen on. For `serve`. Use `0.0.0.0:8090` to accept other machines |
-| `--app` | `main.py`, if it exists | Your [app file](Python.md#the-app-file). For `serve` |
+| `--app` | `main.py`, if it exists | Your [app file](Python.md#the-app-file). For `serve`, `superuser` and `migrate` |
 
 A password on the command line can end up in your shell's history. Most shells skip a command that starts with a space.
 
 ## Dashboard
 
-`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can log in and see your collections, but not change anything yet.
+`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can create, change, empty and delete collections with their fields, indexes and login options, but not see records or change rules yet.
 
 - You log in with the email and password of a superuser. If [two-step login](Auth.md#superusers) is on, a code from your email comes next. If the email doesn't arrive, run `pybase superuser otp EMAIL` on the server, and enter the code and its ID under "No email?".
 - The login belongs to the browser tab. It ends when you close the tab, and is renewed while you use the dashboard.
@@ -83,7 +84,7 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
-When PyBase stops, it closes the realtime connections and gives other running requests up to 10 seconds to finish. Clients of the JS SDK reconnect on their own once it's back. Then it sends the emails that are still waiting and closes the database.
+When PyBase stops, it closes the realtime connections and gives other running requests up to 10 seconds to finish. Clients of the JS SDK reconnect on their own once it's back. Then it sends the emails that are still waiting, gives waiting [webhook](Webhooks.md) requests up to 10 seconds, and closes the database.
 
 systemd usually allows 90 seconds for all of this, which is enough unless many emails wait. Docker allows only 10 before it ends the process, so give it more time, for example with `docker stop -t 60` or `stop_grace_period: 60s` in a Compose file.
 
@@ -109,23 +110,19 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 
 ## Backups
 
-Everything is in the data folder: `data.db` with all records and settings, and `storage` with the files. It contains the password hashes and the secrets of your settings, so store backups safely.
+Everything is in the data folder: `data.db` with all records and settings, `storage` with the files, and `auxiliary.db` with the [logs](Settings.md#logs). It contains the password hashes and the secrets of your settings, so store backups safely.
 
-The safe way is to stop the server and copy the folder:
+The easiest way is a backup [through the API](Backups.md). It works while the server runs, and makes one zip file in `pb_data/backups`. **Copy it to another machine:** a backup on the same disk doesn't survive the disk.
+
+You can also stop the server and copy the folder:
 
 ```sh
 cp -a pb_data backup-2026-01-31
 ```
 
-**Don't copy `data.db` while the server runs.** The copy can be broken, because recent changes are in a second file. To back up a running server, let SQLite make the copy, and copy the files after it:
+**Don't copy `data.db` while the server runs.** The copy can be broken, because recent changes are in a second file.
 
-```sh
-mkdir backup
-sqlite3 pb_data/data.db ".backup backup/data.db"
-[ -d pb_data/storage ] && cp -a pb_data/storage backup/
-```
-
-To restore, stop the server and put the folder back in its place.
+To go back to a copied folder, stop the server and put it back in its place. A backup made through the API can be [restored through it](Backups.md#restore-a-backup) too.
 
 ## Upgrades
 
@@ -143,6 +140,6 @@ To restore, stop the server and put the folder back in its place.
 | 400 `Failed to create record` with empty `data` | The `createRule` doesn't match, or a hook raised an error. |
 | An empty list | The `listRule` filters everything out. Try it as a superuser. |
 | 401 for a token that worked before | It expired, or the password or email changed. |
-| 429 | A rate limit. Behind a proxy, check `trustedProxy`. |
+| 429 | A rate limit, or [too many large requests at the same time](Settings.md#rate-limits). Behind a proxy, check `trustedProxy`. |
 | Realtime events arrive late, in bursts | The proxy buffers them. |
 | `expand` is empty | The `viewRule` of the other collection doesn't match. |

@@ -60,6 +60,15 @@ def _client_key(ip: str) -> str:
     return str(ipaddress.ip_network((address, 64), strict=False)) if address.version == 6 else ip
 
 
+def _visitor(ip: str) -> tuple[str, str]:
+    """Who ``ip`` counts as in ``Shares``. One IPv6 connection often has many /64 networks, but seldom more than a /48."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip, f"site {ip}"
+    return _client_key(ip), f"site {ipaddress.ip_network((address, 48), strict=False) if address.version == 6 else ip}"
+
+
 def find_rule(rules: list[dict[str, Any]], labels: list[str], audiences: tuple[str, str]) -> dict[str, Any] | None:
     """The rule for the most specific label: an exact match, else a rule ending in ``/`` that is a prefix."""
     rules = [r for r in rules if r["audience"] in audiences]

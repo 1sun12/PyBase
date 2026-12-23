@@ -5,9 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import http.client
-import ipaddress
 import json
-import socket
 import time
 import urllib.request
 from dataclasses import dataclass, field
@@ -17,11 +15,11 @@ from urllib.parse import quote, quote_plus, urlencode, urlsplit
 
 import jwt
 
+from pybase.tools import web
 from pybase.tools.filesystem import File
 
 __all__ = ["OAuth2Error", "PROVIDERS", "Provider", "User", "download_public_file", "new_provider", "s256"]
 
-TIMEOUT = 15  # for connecting and for each read
 MAX_RESPONSE = 1 << 20
 MAX_AVATAR = 10 << 20
 RESPONSE_SECONDS = 30  # total, for a provider response or an avatar, from connecting to the last byte
@@ -72,74 +70,6 @@ class User:
         }  # fmt: skip
 
 
-def _is_public(ip: str) -> bool:
-    address = ipaddress.ip_address(ip.partition("%")[0])
-    address = getattr(address, "ipv4_mapped", None) or address
-    return address.is_global and not address.is_multicast
-
-
-def _opener(*handlers: Any, public: bool = False) -> urllib.request.OpenerDirector:
-    """Opens web addresses, only ``public`` ones if set. Everything together may take ``RESPONSE_SECONDS``.
-
-    A time limit per read alone lets a slow server drip forever, so each read gets what's left of the total.
-    shortcut: a name lookup can't be interrupted, so it only has the system's own limit.
-    """
-    deadline = time.monotonic() + RESPONSE_SECONDS
-
-    def left() -> float:
-        seconds = deadline - time.monotonic()
-        if seconds <= 0:
-            raise TimeoutError("the response took too long")
-        return min(seconds, TIMEOUT)
-
-    def connect(address: tuple[str, int], timeout: Any, source: Any = None) -> socket.socket:
-        """``socket.create_connection`` that checks the address first and connects to the checked one, so DNS tricks don't help."""
-        error = OSError("the address isn't public")
-        for *_, found in socket.getaddrinfo(*address, type=socket.SOCK_STREAM):
-            ip = str(found[0])
-            if not public or _is_public(ip):
-                try:
-                    return socket.create_connection((ip, address[1]), left(), source)
-                except OSError as err:
-                    error = err
-        raise error
-
-    class Response(http.client.HTTPResponse):
-        def __init__(self, sock: socket.socket, *args: Any, **kwargs: Any) -> None:
-            super().__init__(sock, *args, **kwargs)
-            raw: Any = self.fp.raw  # the status line, headers and body all come through here
-            read = raw.readinto
-
-            def readinto(buffer: Any) -> int | None:
-                sock.settimeout(left())
-                return read(buffer)
-
-            raw.readinto = readinto
-
-    def limited(base: type[http.client.HTTPConnection]) -> type[http.client.HTTPConnection]:
-        class Limited(base):  # type: ignore[misc, valid-type]
-            response_class = Response
-
-            def connect(self) -> None:
-                self._create_connection = connect
-                super().connect()
-
-        return Limited
-
-    class HTTP(urllib.request.HTTPHandler):
-        def http_open(self, req: Any) -> Any:
-            return self.do_open(limited(http.client.HTTPConnection), req)
-
-    class HTTPS(urllib.request.HTTPSHandler):
-        def https_open(self, req: Any) -> Any:
-            return self.do_open(limited(http.client.HTTPSConnection), req)
-
-    opener = urllib.request.OpenerDirector()  # build_opener would add FTP, which a redirect can lead to
-    for handler in (HTTP, HTTPS, urllib.request.UnknownHandler, *handlers):
-        opener.add_handler(handler())
-    return opener
-
-
 def _request(url: str, data: dict[str, str] | None = None, headers: dict[str, str] | None = None) -> tuple[int, Any]:
     """The status and the parsed JSON body (None when it isn't JSON)."""
     if urlsplit(url).scheme not in ("http", "https"):
@@ -148,7 +78,7 @@ def _request(url: str, data: dict[str, str] | None = None, headers: dict[str, st
     request = urllib.request.Request(url, body, {"Accept": "application/json", "User-Agent": "PyBase", **(headers or {})})
     try:
         # without a redirect handler, because a token or secret must not follow one somewhere else
-        with _opener(urllib.request.ProxyHandler).open(request) as response:
+        with web.opener(RESPONSE_SECONDS, urllib.request.ProxyHandler).open(request) as response:
             status, raw = response.status, response.read(MAX_RESPONSE)
     except OSError as err:
         raise OAuth2Error(f"can't reach {urlsplit(url).netloc}: {err}") from err
@@ -163,11 +93,6 @@ def _request(url: str, data: dict[str, str] | None = None, headers: dict[str, st
 def s256(verifier: str) -> str:
     """The PKCE code challenge."""
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-
-
-def _log_text(text: str) -> str:
-    """What another server says, short and on one line for the log."""
-    return "".join(c if c.isprintable() else " " for c in text[:300])
 
 
 def _text(value: Any) -> str:
@@ -221,7 +146,7 @@ class Provider:
             reason = _text(token.get("error_description") or token.get("error")) if isinstance(token, dict) else ""
             for secret in filter(None, (basic, self.client_secret, quote(self.client_secret, ""), quote_plus(self.client_secret))):
                 reason = reason.replace(secret, "***")  # some providers repeat the request, in any of the ways it was sent
-            raise OAuth2Error(f"no token from {self.name} ({status}) {_log_text(reason)}".rstrip())
+            raise OAuth2Error(f"no token from {self.name} ({status}) {web.log_text(reason)}".rstrip())
         return token
 
     def _get(self, url: str, token: dict[str, Any]) -> tuple[int, Any]:
@@ -239,7 +164,7 @@ class Provider:
         """The profile inside the ID token, which came straight from the token endpoint."""
         if self.extra.get("jwksURL"):
             raise OAuth2Error("checking ID token signatures isn't supported yet: set userInfoURL instead of jwksURL")
-        options = {"verify_signature": False, "verify_exp": True, "verify_aud": True, "verify_iat": True, "require": ["exp", "aud"]}
+        options = {"verify_signature": False, "verify_exp": True, "verify_aud": True, "verify_iat": True, "verify_nbf": True, "require": ["exp", "aud"]}
         try:
             claims = jwt.decode(_text(token.get("id_token")), options=options, audience=self.client_id, leeway=300)  # pyright: ignore[reportArgumentType]
         except jwt.PyJWTError as err:
@@ -289,12 +214,12 @@ def download_public_file(url: str) -> File:
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         raise OAuth2Error("not a web address")
-    opener = _opener(_Redirect, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor, public=True)
+    opener = web.opener(RESPONSE_SECONDS, _Redirect, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor, public=True)
     try:
         with opener.open(urllib.request.Request(url, headers={"User-Agent": "PyBase"})) as response:
             content = response.read(MAX_AVATAR + 1)
     except (OSError, ValueError, http.client.HTTPException) as err:
-        raise OAuth2Error(_log_text(f"can't download the avatar: {err}")) from None  # the log would show the full text of err
+        raise OAuth2Error(web.log_text(f"can't download the avatar: {err}")) from None  # the log would show the full text of err
     if not content or len(content) > MAX_AVATAR:
         raise OAuth2Error("the avatar is empty or too large")
     return File.from_bytes(content, parts.path.rpartition("/")[2] or "avatar")

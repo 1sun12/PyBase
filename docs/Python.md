@@ -4,7 +4,7 @@ PyBase is a Python package, so you extend it in Python: react to changes, check 
 
 ## The app file
 
-`pybase serve` runs `main.py` from the current folder, if there is one, and uses the `app` in it. Pick another file with `--app`.
+`pybase serve` runs `main.py` from the current folder, if there is one, and uses the `app` in it. Pick another file with `--app`. The command stops with an error if the file has no `app`.
 
 ```python
 from pybase import PyBase
@@ -21,7 +21,9 @@ Restart the server after a change.
 
 One thing to know:
 
-- `pybase superuser` doesn't read `main.py`. If your data isn't in `pb_data`, add `--dir`.
+- `pybase superuser` and `pybase migrate` load the app file too, to use the same folders. They take `--app` and `--dir` like `pybase serve`.
+
+`PyBase(webhook_hosts=["tasks.lan:3000"])` lets [webhooks](Webhooks.md#where-requests-may-go) reach a server on your own network.
 
 ## Hooks
 
@@ -69,6 +71,8 @@ def office_hours(e):
 | `ValidationErrors({field: ValidationError(code, message)})` | 400 with the field in `data` |
 | `bad_request(message)`, `unauthorized(...)`, `forbidden(...)`, `not_found(...)` from `pybase.apis.errors` | That status and message |
 | Any other exception | 400 with a general message. The text of the exception isn't sent |
+
+In a route of your own, a hook that raises any other exception gives a 500 instead, and the error is logged.
 
 ### Record hooks
 
@@ -199,14 +203,17 @@ def like(e):
 
 ### When something goes wrong
 
-An unexpected exception in your route becomes a 400 for the client, and a `KeyError` or another `LookupError` becomes a 404. The details are only logged at debug level. While you develop, turn that on at the top of `main.py`:
+Raise an `ApiError` (`bad_request()`, `not_found()` and so on) to answer with an error. A record or collection that isn't found is a 404, and a record that fails validation is a 400 with the field errors.
 
-```python
-import logging
+Any other exception in your route is a bug: the client gets a 500, and the traceback is logged as an error.
 
-logging.basicConfig()
-logging.getLogger("pybase").setLevel(logging.DEBUG)
-```
+## Scheduled jobs
+
+`app.cron.add(id, expression, function)` runs a function on a schedule while the server runs. See [Scheduled jobs](Jobs.md).
+
+## Migrations
+
+A migration file changes the data once on every server, for example to fill a new field. See [Migrations](Migrations.md).
 
 ## Scripts
 

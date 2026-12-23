@@ -8,7 +8,7 @@ The app's settings. **Both endpoints require a superuser token**: guests get 401
 GET /api/settings
 ```
 
-Returns every setting. Passwords and secrets are never included.
+Returns every setting. Passwords and secrets are never included. Only a new [webhook](Webhooks.md#add-a-webhook) shows its secret, once, in the answer that adds it.
 
 ## Update the settings
 
@@ -36,9 +36,14 @@ Returns the updated settings. A value of the wrong type returns 400 `An error oc
 | `batch.maxBodySize` | `0` | The largest batch body in bytes. `0` means 128 MiB. |
 | `meta.appName`, `meta.appURL` | `Acme`, `http://localhost:8090` | The app's name and public address, used in [emails](Email.md) and their links. |
 | `meta.senderName`, `meta.senderAddress` | `Support`, `support@example.com` | The sender of emails. |
+| `logs.maxDays` | `5` | How many days of [logs](#logs) to keep. `0` stores none. |
+| `logs.minLevel` | `0` | The lowest level to store: `-4` debug, `0` info, `4` warning, `8` error. |
+| `logs.logIP`, `logs.logAuthId` | `true`, `false` | Store the visitor's IP address, and the id of the logged-in account. |
+| `logs.maxDataSize` | `0` | The largest `data` of an entry in bytes. `0` means 16 KiB. |
 | `rateLimits.*` | on for new installations | See [rate limits](#rate-limits). |
 | `trustedProxy.*` | empty | See [behind a proxy](#behind-a-proxy). |
 | `smtp.*` | off | The mail server. See [Email](Email.md#set-up-smtp). |
+| `webhooks` | empty | Addresses that are told about record changes. See [Webhooks](Webhooks.md). |
 
 ## Rate limits
 
@@ -79,11 +84,33 @@ The actions are `list`, `view`, `create`, `update`, `delete`, `file`, `auth` (ev
 
 Only the most specific matching rule applies, in the order of the table. Superusers and the addresses in `rateLimits.excludedIPs` (single IPs, or subnets like `10.0.0.0/8`) are never limited. The items of a batch are counted one by one. Counters are kept in memory, so a restart clears them.
 
-Apart from these rules, PyBase works on at most 10 requests per address at the same time. Further ones wait for their turn, they aren't refused. This is always on, for everyone, and open realtime connections don't count.
+Apart from these rules, PyBase works on at most 10 requests per address at the same time, and on fewer while several addresses send slow ones, so that some room is always left for others. Further ones wait for their turn, they aren't refused. This is always on, for everyone, and open realtime connections don't count.
+
+Request bodies over 64 KB share the memory in the same way: 256 MiB for all of them together, and 32 MiB per address, or one larger body. Uploaded files over 1 MB (or smaller ones, when the memory runs short) go to the disk and don't count. A body that doesn't fit yet waits, and gets a 429 after 30 seconds. A body over 32 MiB that isn't a form needs a `Content-Length` header.
+
+## Logs
+
+PyBase stores every request in `pb_data/auxiliary.db`, in the table `_logs`, together with the messages of Python's `pybase` loggers. There is no endpoint for them yet, so read them with SQLite:
+
+```sh
+sqlite3 pb_data/auxiliary.db "SELECT created, level, message, data FROM _logs ORDER BY created DESC LIMIT 20"
+```
+
+```json
+{"type":"request","method":"GET","status":404,"execTime":1.532,"auth":"users","userIP":"203.0.113.9","remoteIP":"127.0.0.1","url":"/api/nope","error":"The requested resource wasn't found.","details":{},"referer":"","userAgent":"curl/8.5.0"}
+```
+
+- `execTime` is in milliseconds. `auth` is the collection of the logged-in account, and empty for guests. Answers from 400 on have the level `8`, others `0`. Browser preflight requests (`OPTIONS`) aren't stored.
+- `userIP` is the visitor's address and `remoteIP` the one of the connection. They differ [behind a proxy](#behind-a-proxy).
+- Login tokens are replaced by `***`: the `token` parameter, everything that looks like a PyBase token, and the code of an OAuth2 login. The `Authorization` header is never stored. Other parameters are, so don't put secrets of your own in a URL.
+- Your own messages are stored too if their logger's name starts with `pybase.`: `logging.getLogger("pybase.shop").info("sold %s", name)`. If you set a level on the `pybase` logger yourself, lower messages aren't stored.
+- Entries are written in groups, up to 3 seconds later, and when the server stops. If the log database can't be written, requests still work, and the reason is printed once.
+- Entries larger than `logs.maxDataSize` are shortened, and get `"__pb_truncated__": true`.
+- Old entries aren't deleted on their own yet, `logs.maxDays` only turns the logs on or off. To clear them, stop the server and delete `auxiliary.db`, `auxiliary.db-wal` and `auxiliary.db-shm`.
 
 ## Behind a proxy
 
-If PyBase runs behind a reverse proxy, every request seems to come from the proxy, and **all your visitors share one rate limit** and the 10 parallel requests. Name the header in which your proxy sends the visitor's address:
+If PyBase runs behind a reverse proxy, every request seems to come from the proxy, and **all your visitors share one rate limit**, the 10 parallel requests and the memory for large bodies. Name the header in which your proxy sends the visitor's address:
 
 ```json
 { "trustedProxy": { "headers": ["X-Forwarded-For"] } }

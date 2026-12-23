@@ -8,6 +8,8 @@ Everything you need to use PyBase 0.2.7. New here? Start with [Getting started](
 |---|---|
 | [Getting started](GettingStarted.md) | From nothing to a small app |
 | [Python](Python.md) | Hooks, your own routes, and using the data from Python |
+| [Scheduled jobs](Jobs.md) | Run Python functions on a schedule |
+| [Migrations](Migrations.md) | Repeat a change to the data on every server |
 | [Running PyBase](Running.md) | Commands, servers and proxies, backups, upgrades, and a checklist |
 
 ## API reference
@@ -27,6 +29,8 @@ Every endpoint a client can call, what it expects, and what it returns.
 | [Realtime](Realtime.md) | Live record changes over Server-Sent Events |
 | [Files](Files.md) | Uploading, downloading, thumbnails and protected files |
 | [Batch](Batch.md) | Several record changes in one transaction |
+| [Backups](Backups.md) | Making, downloading, uploading, deleting and restoring backups (superusers only) |
+| [Webhooks](Webhooks.md) | Tell other services about record changes (superusers only) |
 | [Settings](Settings.md) | The app's settings (superusers only) |
 
 ## Endpoint index
@@ -69,9 +73,18 @@ Every endpoint a client can call, what it expects, and what it returns.
 | GET | `/api/files/{collection}/{recordId}/{filename}` | [Files](Files.md#download) |
 | POST | `/api/files/token` | [Files](Files.md#protected-files) |
 | POST | `/api/batch` | [Batch](Batch.md#send-a-batch) |
+| GET | `/api/crons` | [Scheduled jobs](Jobs.md#list-the-jobs) |
+| POST | `/api/crons/{id}` | [Scheduled jobs](Jobs.md#run-a-job-now) |
+| GET | `/api/backups` | [Backups](Backups.md#list-the-backups) |
+| POST | `/api/backups` | [Backups](Backups.md#make-a-backup) |
+| POST | `/api/backups/upload` | [Backups](Backups.md#upload-a-backup) |
+| GET | `/api/backups/{key}` | [Backups](Backups.md#download-a-backup) |
+| POST | `/api/backups/{key}/restore` | [Backups](Backups.md#restore-a-backup) |
+| DELETE | `/api/backups/{key}` | [Backups](Backups.md#delete-a-backup) |
 | GET | `/api/settings` | [Settings](Settings.md#view-the-settings) |
 | PATCH | `/api/settings` | [Settings](Settings.md#update-the-settings) |
 | POST | `/api/settings/test/email` | [Email](Email.md#set-up-smtp) |
+| POST | `/api/settings/test/webhook` | [Webhooks](Webhooks.md#send-a-test) |
 
 `{collection}` is always a collection name or id.
 
@@ -81,4 +94,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-Logs, backups through the API, scheduled jobs and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and a list of your collections so far. For backups, see [Running PyBase](Running.md#backups).
+Logs through the API ([they are stored](Settings.md#logs)) and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and the form for collections, fields, indexes and login options so far.

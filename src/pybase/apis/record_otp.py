@@ -50,23 +50,24 @@ def bind_record_otp_api(router: Router) -> None:
         event = RecordOTPRequestEvent(e, col, rec, password=new_code(col))
 
         def respond(ev: RecordOTPRequestEvent) -> None:
-            if ev.record is None:
-                bcrypt.hashpw(b"x", bcrypt.gensalt(8))  # as slow as storing a real code
+            if ev.record is None or not may_send(ev.record):
+                # an unknown email and a real one past a limit answer alike, and take as long as storing a code
+                bcrypt.hashpw(b"x", bcrypt.gensalt(8))
                 ev.response = e.json(200, {"otpId": _fake_id(e.app)})
-                return
-            active = recent_otps(e.app, ev.record)
-            # a code whose guesses are used up is never handed out again: anyone can burn one with wrong guesses
-            newest_works = bool(active) and not e.app.limiter.spent(("otp", active[0]), ATTEMPTS, 86400)
-            if (
-                (len(active) >= MAX_ACTIVE and newest_works)
-                or not e.app.limiter.allow(("otp-mail-ip", e.ip, ev.record.id), MAILS_PER_ADDRESS, 3600)
-                or not (known_device(e, ev.record) or e.app.limiter.allow(("otp-mail", ev.record.id), MAILS_PER_HOUR, 3600))
-            ):
-                ev.response = e.json(200, {"otpId": active[0] if active else _fake_id(e.app)})
                 return
             otp, code = create_otp(e.app, ev.record, ev.password), ev.password
             e.app.send_in_background("OTP", ev.record, lambda app, r: mails.send_otp(app, r, otp.id, code))
             ev.response = e.json(200, {"otpId": otp.id})
+
+        def may_send(rec: Any) -> bool:
+            active = recent_otps(e.app, rec)
+            # a code whose guesses are used up no longer counts: anyone can burn one with wrong guesses
+            newest_works = bool(active) and not e.app.limiter.spent(("otp", active[0]), ATTEMPTS, 86400)
+            return not (
+                (len(active) >= MAX_ACTIVE and newest_works)
+                or not e.app.limiter.allow(("otp-mail-ip", e.ip, rec.id), MAILS_PER_ADDRESS, 3600)
+                or not (known_device(e, rec) or e.app.limiter.allow(("otp-mail", rec.id), MAILS_PER_HOUR, 3600))
+            )
 
         return run_request_hook(e.app.hooks.record_request_otp_request, event, respond)
 

@@ -17,7 +17,7 @@ import pytest
 from PIL import Image
 
 from pybase.core.tokens import find_auth_record_by_token
-from pybase.tools import oauth2
+from pybase.tools import oauth2, web
 from pybase.tools.subscriptions import Client
 
 URL = "/api/collections/users"
@@ -192,7 +192,6 @@ def test_a_bad_id_token_is_refused(client, app, su, provider):
     assert use(encode(good)) == 200
 
 
-@pytest.mark.xfail(strict=True, reason="#126")
 def test_an_id_token_that_is_not_valid_yet_is_refused(client, su, provider):
     enable(client, su, provider.config | {"userInfoURL": ""})
     now = int(time.time())
@@ -327,7 +326,7 @@ def test_a_public_avatar_is_downloaded_from_the_address_that_was_checked(client,
     """A second lookup could give another address than the one that was checked."""
     real, lookups, checked = socket.getaddrinfo, [], []
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, *args, **kw: lookups.append(host) or real("127.0.0.1", *args, **kw))
-    monkeypatch.setattr(oauth2, "_is_public", lambda ip: checked.append(ip) or True)
+    monkeypatch.setattr(web, "is_public", lambda ip: checked.append(ip) or True)
     image = io.BytesIO()
     Image.new("RGB", (2, 2)).save(image, "PNG")
     provider.answers["/me.png"] = image.getvalue()
@@ -342,7 +341,7 @@ def test_a_redirected_avatar_sends_no_request_to_the_inside(client, provider, in
     port, _, requests = inside
     # the first server counts as public, so only the redirect leads inside
     first = iter([True])
-    monkeypatch.setattr(oauth2, "_is_public", lambda ip: next(first, False))
+    monkeypatch.setattr(web, "is_public", lambda ip: next(first, False))
 
     def redirect(handler):
         handler.send_response(302)
@@ -359,7 +358,7 @@ def test_a_redirected_avatar_sends_no_request_to_the_inside(client, provider, in
 
 def test_the_body_of_an_avatar_redirect_is_not_read(client, provider, monkeypatch):
     monkeypatch.setattr(oauth2, "RESPONSE_SECONDS", 2)
-    monkeypatch.setattr(oauth2, "_is_public", lambda ip: True)
+    monkeypatch.setattr(web, "is_public", lambda ip: True)
     image = io.BytesIO()
     Image.new("RGB", (2, 2)).save(image, "PNG")
 
@@ -470,7 +469,7 @@ SLOW = {"body": b"HTTP/1.1 200 OK\r\n\r\n", "headers": b"HTTP/1.1 200 OK\r\nX-A:
 def test_a_slow_answer_ends_in_time_and_holds_up_nobody(client, app, su, provider, monkeypatch, path, part):
     stop, result = threading.Event(), []
     monkeypatch.setattr(oauth2, "RESPONSE_SECONDS", 1)
-    monkeypatch.setattr(oauth2, "_is_public", lambda ip: True)
+    monkeypatch.setattr(web, "is_public", lambda ip: True)
     provider.answers[path] = drip(SLOW[part], stop)
     provider.answers["/user"] = profile(picture=provider.config["userInfoURL"].replace("/user", "/me.png"))
     login = threading.Thread(target=lambda: result.append(sign_in(client).status_code))
@@ -532,7 +531,7 @@ def test_a_request_repeated_by_the_provider_keeps_the_secret_out_of_the_log(clie
 
 
 def test_what_an_avatar_server_says_cannot_rewrite_the_log(client, provider, monkeypatch, caplog):
-    monkeypatch.setattr(oauth2, "_is_public", lambda ip: True)
+    monkeypatch.setattr(web, "is_public", lambda ip: True)
     provider.answers["/me.png"] = lambda h: h.wfile.write(b"HTTP/1.1 500 a\r\x1b[2Jforged" + b"a" * 50_000 + b"\r\n\r\n")
     provider.answers["/user"] = profile(picture=provider.config["userInfoURL"].replace("/user", "/me.png"))
     assert sign_in(client).status_code == 200

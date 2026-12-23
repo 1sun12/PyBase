@@ -269,7 +269,6 @@ def test_a_client_that_never_reads_takes_little_memory(server):
         assert memory(process) - before < 20_000_000  # 47 MB without a limit
 
 
-@pytest.mark.xfail(strict=True, reason="#130")
 def test_costly_subscriptions_do_not_slow_down_saves(server):
     port = server[1]
     with streams(port, 1, ["public/*" + opts(filter=f"id = '{i}' || {COSTLY}") for i in range(1000)]):

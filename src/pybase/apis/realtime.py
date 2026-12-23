@@ -10,19 +10,22 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from contextlib import nullcontext
 from typing import Any
 
 from starlette.responses import Response, StreamingResponse
 
 from pybase.apis.errors import bad_request, forbidden, not_found, unauthorized
 from pybase.apis.record_helpers import auth_export, enrich
+from pybase.apis.rate_limit import _client_key
 from pybase.apis.router import RequestEvent, Router, dumps, bind_body
 from pybase.core import records
 from pybase.core.events import RecordEvent
 from pybase.core.record import Record
 from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, can_access_record
 from pybase.core.tokens import _key
-from pybase.tools.dbx import Expr, SelectQuery
+from pybase.tools.dbx import Expr, SelectQuery, time_limit
 from pybase.tools.hook import Handler
 from pybase.tools.picker import pick
 from pybase.tools.search.filter import build_filter
@@ -35,6 +38,11 @@ log = logging.getLogger("pybase.realtime")
 
 IDLE_TIMEOUT = 5 * 60
 MAX_TIMEOUT = 30 * 60
+# What subscribers may cost a save, in seconds of processor time. The rules are the app's own, so they're free for the first few
+# subscriptions of a client that match. Its options, and all further ones, are its own choice and count. Superusers aren't limited.
+FREE_CHECKS = 10
+CLIENT_SECONDS = 0.1  # one client, for one change
+CHECK_SECONDS = 1  # one filter or expand, in real time
 HOOK_ID = "__pbRealtimeHook__"
 
 
@@ -117,11 +125,16 @@ def bind_realtime_api(router: Router) -> None:
 
 
 def _can_access(app: Any, rec: Record, info: RequestInfo, rule: str | None) -> bool:
-    """``realtimeCanAccessRecord``: the subscription rule, then the optional ``options.query.filter``."""
+    try:
+        return can_access_record(app.db.conn(), rec.collection, rec.id, info, rule)
+    except Exception:  # noqa: BLE001 - a broken rule just means no access
+        return False
+
+
+def _matches_filter(app: Any, rec: Record, info: RequestInfo) -> bool:
+    """The optional ``options.query.filter`` of a subscription."""
     conn = app.db.conn()
     try:
-        if not can_access_record(conn, rec.collection, rec.id, info, rule):
-            return False
         flt = info.query.get("filter", "")
         if not flt:
             return True
@@ -135,7 +148,7 @@ def _can_access(app: Any, rec: Record, info: RequestInfo, rule: str | None) -> b
         resolver.update_query(q)
         q.limit = 1
         return bool(q.all(conn))
-    except Exception:  # noqa: BLE001 - a broken rule or filter just means no access
+    except Exception:  # noqa: BLE001 - a broken filter matches nothing
         return False
 
 
@@ -152,25 +165,59 @@ def messages_for(app: Any, action: str, rec: Record) -> list[tuple[Client, str, 
     }
     out = []
     for client in app.subscriptions.clients():
-        for prefix, rule in rules.items():
-            for sub, options in client.subscriptions_with_prefix(prefix).items():
-                info = RequestInfo("realtime", "GET", options["query"], options["headers"], {}, auth_export(client.auth))
-                if not _can_access(app, rec, info, rule):
-                    continue
-                clean = rec.fresh()
-                try:
-                    enrich(app, [clean], info)
-                except Exception:  # noqa: BLE001 - a failing enrich hook skips this client only
-                    log.debug("realtime enrich failed", exc_info=True)
-                    continue
-                record = clean.public_export()
-                if options["query"].get("fields"):
-                    try:
-                        record = pick(record, options["query"]["fields"])
-                    except Exception:  # noqa: BLE001 - bad fields fall back to the whole record
-                        pass
-                out.append((client, sub, dumps({"action": action, "record": record}).decode()))
+        matching = [(rule, sub, options) for prefix, rule in rules.items() for sub, options in client.subscriptions_with_prefix(prefix).items()]
+        spent = 0.0
+        for i, (rule, sub, options) in enumerate(matching):
+            info = RequestInfo("realtime", "GET", options["query"], options["headers"], {}, auth_export(client.auth))
+            limited = not info.is_superuser() and (i >= FREE_CHECKS or bool(options["query"]))
+            if limited and not app.subscriptions.budget.left(_client_key(client.ip)):
+                _disconnect(app, client)
+                break
+            started = time.thread_time()
+            allowed = _can_access(app, rec, info, rule)
+            if i < FREE_CHECKS:
+                started = time.thread_time()
+            clock = time.monotonic()
+            if allowed:
+                with time_limit(app.db.conn(), CHECK_SECONDS) if limited else nullcontext():
+                    data = _message(app, action, rec, info)
+                if data is not None:
+                    out.append((client, sub, data))
+            if limited:
+                used = time.thread_time() - started
+                spent += used
+                app.subscriptions.budget.spend(_client_key(client.ip), used)
+                if spent > CLIENT_SECONDS or time.monotonic() - clock > CHECK_SECONDS:
+                    _disconnect(app, client)
+                    break
     return out
+
+
+def _message(app: Any, action: str, rec: Record, info: RequestInfo) -> str | None:
+    """What a subscriber who may see ``rec`` is sent, or None if its filter doesn't match."""
+    if not _matches_filter(app, rec, info):
+        return None
+    clean = rec.fresh()
+    try:
+        enrich(app, [clean], info)
+    except Exception:  # noqa: BLE001 - a failing enrich hook skips this subscription only
+        log.debug("realtime enrich failed", exc_info=True)
+        return None
+    record = clean.public_export()
+    if info.query.get("fields"):
+        try:
+            record = pick(record, info.query["fields"])
+        except Exception:  # noqa: BLE001 - bad fields fall back to the whole record
+            pass
+    return dumps({"action": action, "record": record}).decode()
+
+
+def _disconnect(app: Any, client: Client) -> None:
+    """End the stream of a client whose subscriptions cost too much. It reconnects, and knows that it missed events."""
+    app.subscriptions.unregister(client.id)
+    client.close()
+    if app.limiter.allow(("realtime warning", _client_key(client.ip)), 1, 3600):
+        log.warning("disconnected a realtime client of %s: checking its subscriptions takes too long", client.ip)
 
 
 def unset_clients_auth(app: Any, collection_id: str, record_id: str | None = None) -> None:

@@ -117,7 +117,7 @@ def _in_init(tx: sqlite3.Connection) -> None:
 
 
 SYSTEM: list[migrations.Migration] = [
-    ("1640988000_aux_init.go", _in_init),  # auxiliary.db (_logs); PyBase has no aux DB yet
+    ("1640988000_aux_init.go", _in_init),  # auxiliary.db (_logs), which core/logs.py makes
     ("1640988000_init.go", _init),
     ("1717233556_v0.23_migrate.go", _in_init),
     ("1717233557_v0.23_migrate2.go", _in_init),

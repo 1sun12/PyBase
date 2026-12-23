@@ -1,5 +1,6 @@
 """Rate limits: rules, audiences, client IPs, and the ways around them that must not work."""
 
+import asyncio
 import secrets
 
 import pytest
@@ -10,7 +11,7 @@ from pybase.apis.rate_limit import find_rule
 from pybase.core.app import App
 from pybase.core.tokens import new_auth_token
 from pybase.tools import limiter as limiter_module
-from pybase.tools.limiter import RateLimiter
+from pybase.tools.limiter import Budget, RateLimiter, Shares
 
 POSTS = "/api/collections/posts/records"
 
@@ -56,6 +57,121 @@ def test_limiter_windows(clock):
     clock.now += 100
     r.allow("c", 1, 1)
     assert len(r._windows) == 1  # finished windows are dropped, so memory doesn't grow
+
+
+def test_budget(clock):
+    b = Budget(burst=2, rate=0.5)
+    b.spend("a", 3)
+    assert not b.left("a") and b.left("b")
+    clock.now += 2
+    assert not b.left("a")
+    clock.now += 1
+    assert b.left("a")
+    for i in range(1500):
+        b.spend(i, 0.1)
+        clock.now += 1
+    assert len(b._debts) <= 1001  # what has been paid back is forgotten
+
+
+def test_shares_leave_room_for_the_next_visitor():
+    async def run():
+        shares, inside, done = Shares(40, 10), [], asyncio.Event()
+
+        async def visit(address, site=None):
+            async with shares.place((address, site or f"site {address}")):
+                inside.append(address)
+                await done.wait()
+
+        async def arrive(count, *who):
+            tasks = [asyncio.create_task(visit(*who)) for _ in range(count)]
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            return tasks
+
+        tasks = await arrive(20, "a")
+        assert inside.count("a") == 10
+        for name in "bcd":
+            tasks += await arrive(20, name)
+        assert len(inside) < 40
+        tasks += await arrive(1, "e")
+        assert inside.count("e") == 1
+        cancelled = await arrive(1, "a")
+        cancelled[0].cancel()
+        done.set()
+        await asyncio.gather(*tasks)
+        assert [inside.count(n) for n in "abcde"] == [20, 20, 20, 20, 1]  # nobody is forgotten
+
+        inside.clear()
+        done.clear()
+        tasks = []
+        for i in range(40):  # many addresses of one site
+            tasks += await arrive(1, f"s{i}", "site")
+        assert len(inside) == 20
+        done.set()
+        await asyncio.gather(*tasks)
+        assert (shares._used, shares._held, shares._waiting) == (0, {}, {})
+
+    asyncio.run(run())
+
+
+def test_shares_of_different_sizes():
+    async def run():
+        shares = Shares(100, 20)
+        a, b = ("a", "site a"), ("b", "site b")
+        await shares.take(a, 90)  # any amount, when nobody else is there
+        with pytest.raises(TimeoutError):
+            await shares.take(b, 6, seconds=0.01)
+        shares.give_back(a, 90)
+        await shares.take(a, 30)  # more than `each`, but its only one
+        with pytest.raises(TimeoutError):
+            await shares.take(a, 1, seconds=0.01)
+        await shares.take(a, 5, held=30)  # the same one grows
+        shares.give_back(a, 5)
+        await shares.take(b, 15)
+        await shares.take(b, 5)
+        with pytest.raises(TimeoutError):
+            await shares.take(b, 1, seconds=0.01)
+        later = asyncio.create_task(shares.take(b, 10))
+        await asyncio.sleep(0)
+        shares.give_back(b, 15)
+        await later
+        shares.give_back(a, 30)
+        shares.give_back(b, 15)
+        assert (shares._used, shares._held, shares._waiting) == (0, {}, {})
+
+    asyncio.run(run())
+
+
+def test_shares_take_turns():
+    async def run():
+        shares, order = Shares(2, 1), []
+
+        async def visit(address):
+            async with shares.place((address, f"site {address}")):
+                order.append(address)
+                await asyncio.sleep(0)
+
+        await asyncio.gather(*(visit(a) for a in "aaaabb"))
+        assert order == list("aababa") or order == list("ababaa")
+
+    asyncio.run(run())
+
+
+def test_a_place_given_to_a_cancelled_request_is_free_again():
+    async def run():
+        shares = Shares(2, 1)
+        first = shares.place(("a", "site a"))
+        await first.__aenter__()
+        waiting = asyncio.create_task(shares.place(("a", "site a")).__aenter__())
+        await asyncio.sleep(0)
+        await first.__aexit__(None, None, None)  # hands the place over
+        waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)
+        assert (shares._used, shares._waiting) == (0, {})
+
+    asyncio.run(run())
+
+
 
 
 def test_find_rule_prefers_the_most_specific():
