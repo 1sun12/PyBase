@@ -23,6 +23,8 @@ One thing to know:
 
 - `pybase superuser` and `pybase migrate` load the app file too, to use the same folders. They take `--app` and `--dir` like `pybase serve`.
 
+`PyBase(webhook_hosts=["tasks.lan:3000"])` lets [webhooks](Webhooks.md#where-requests-may-go) reach a server on your own network.
+
 ## Hooks
 
 A hook is a function that runs when something happens. It gets an event `e`, and **`e.next()` continues** with the other hooks and then the action itself.

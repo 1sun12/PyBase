@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import base64
 import copy
 import ipaddress
 import json
 import logging
 import re
+import secrets
 import sqlite3
 from typing import Any
 
 from pybase.core.collection import BindError, merge
 from pybase.core.fields import _EMAIL, _URL, MAX_SAFE_INT
+from pybase.tools.security import random_string
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, ValidationErrors, collect, length, max_value, min_value, required
 
@@ -20,8 +23,10 @@ __all__ = ["DEFAULTS", "load", "save", "to_json", "updated"]
 log = logging.getLogger("pybase.settings")
 
 _RULE = {"label": "", "audience": "", "duration": 0, "maxRequests": 0}
+_WEBHOOK = {"id": "", "name": "", "url": "", "collections": [], "events": [], "enabled": True}
 _LABEL = re.compile(r"\w+ /[\w/-]*|/[\w/-]*|\w+:\w+|\*:\w+|\w+", re.ASCII)
 _HOST = re.compile(r"[A-Za-z0-9._:-]{1,255}")
+_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
 _S3 = {"enabled": False, "bucket": "", "region": "", "endpoint": "", "accessKey": "", "secret": "", "forcePathStyle": False}
 
 DEFAULTS: dict[str, Any] = {
@@ -48,6 +53,7 @@ DEFAULTS: dict[str, Any] = {
     "trustedProxy": {"headers": [], "useLeftmostIP": False},
     "batch": {"enabled": False, "maxRequests": 50, "timeout": 3, "maxBodySize": 0},
     "logs": {"maxDataSize": 0, "maxDays": 5, "minLevel": 0, "logIP": True, "logAuthId": False},
+    "webhooks": [],
 }  # fmt: skip
 _SECRETS = (("smtp", "password"), ("s3", "secret"), ("backups", "s3", "secret"))
 # Settings whose feature doesn't exist yet. They can't be turned on, so nobody relies on protection that isn't there.
@@ -71,7 +77,23 @@ def updated(current: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
             raise BindError("invalid rate limit rule")
         rules.append(rule)
     new["rateLimits"]["rules"] = rules
+    known = {w["id"]: w for w in current["webhooks"]}
+    new["webhooks"] = [_webhook(item, known) for item in new["webhooks"]]
     return new
+
+
+def _webhook(item: dict[str, Any], known: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """A sent webhook over the known one with its id. Without one it's new, and gets an id and a secret here."""
+    sent = {k: v for k, v in item.items() if k in _WEBHOOK and v is not None}
+    if any(type(v) is not type(_WEBHOOK[k]) for k, v in sent.items()):
+        raise BindError("invalid webhook")
+    if not all(isinstance(v, str) for v in sent.get("collections", []) + sent.get("events", [])):
+        raise BindError("invalid webhook")
+    old = known.pop(sent.get("id", ""), None)  # popped, so that a repeated id makes a new webhook
+    if old is None:
+        new = {"id": random_string(15, _ID_CHARS), "secret": "whsec_" + base64.b64encode(secrets.token_bytes(32)).decode()}
+        return _WEBHOOK | sent | new
+    return old | sent
 
 
 def load(tx: sqlite3.Connection, new_install: bool = False) -> dict[str, Any]:
@@ -89,7 +111,7 @@ def load(tx: sqlite3.Connection, new_install: bool = False) -> dict[str, Any]:
         stored = json.loads(row[0])
     except ValueError:
         raise RuntimeError("the stored settings can't be read; encrypted settings aren't supported") from None
-    settings = updated(DEFAULTS, stored)
+    settings = updated(DEFAULTS | {"webhooks": stored.get("webhooks") or []}, stored)  # known, so they keep their secrets
     ignored = [".".join(p) for p in _UNSUPPORTED if _at(settings, p)]
     if ignored:
         log.warning("these stored settings aren't supported yet and have no effect: %s", ", ".join(ignored))
@@ -105,11 +127,15 @@ def save(tx: sqlite3.Connection, settings: dict[str, Any]) -> None:
     )
 
 
-def to_json(settings: dict[str, Any]) -> dict[str, Any]:
-    """The API shape, without any secret."""
+def to_json(settings: dict[str, Any], old: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The API shape, without any secret. Only a webhook that isn't in the ``old`` settings shows its own, this one time."""
     out = copy.deepcopy(settings)
     for path in _SECRETS:
         _at(out, path[:-1]).pop(path[-1], None)
+    shown = {w["id"] for w in out["webhooks"]} - {w["id"] for w in old["webhooks"]} if old else set()
+    for webhook in out["webhooks"]:
+        if webhook["id"] not in shown:
+            del webhook["secret"]
     return out
 
 

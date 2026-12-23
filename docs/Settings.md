@@ -8,7 +8,7 @@ The app's settings. **Both endpoints require a superuser token**: guests get 401
 GET /api/settings
 ```
 
-Returns every setting. Passwords and secrets are never included.
+Returns every setting. Passwords and secrets are never included. Only a new [webhook](Webhooks.md#add-a-webhook) shows its secret, once, in the answer that adds it.
 
 ## Update the settings
 
@@ -43,6 +43,7 @@ Returns the updated settings. A value of the wrong type returns 400 `An error oc
 | `rateLimits.*` | on for new installations | See [rate limits](#rate-limits). |
 | `trustedProxy.*` | empty | See [behind a proxy](#behind-a-proxy). |
 | `smtp.*` | off | The mail server. See [Email](Email.md#set-up-smtp). |
+| `webhooks` | empty | Addresses that are told about record changes. See [Webhooks](Webhooks.md). |
 
 ## Rate limits
 
