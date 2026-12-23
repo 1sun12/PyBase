@@ -332,8 +332,10 @@ function openForm(view, state, { collections, records, changeType }) {
   const input = (name) => [...node.elements].find((i) => i.name === name);
 
   let pressed = false;
-  node.addEventListener("pointerdown", () => { pressed = true; });
-  for (const type of ["pointerup", "pointercancel"]) node.addEventListener(type, () => { pressed = false; });
+  node.addEventListener("pointerdown", () => {
+    pressed = true;
+    for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pressed = false; }, { once: true });
+  });
 
   /** Draw a part again after an input has changed. If that was by pressing a button, the button must still get its click. */
   function afterPress(draw) {
