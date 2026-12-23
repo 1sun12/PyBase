@@ -81,13 +81,13 @@ class Shares:
         self.total, self.each = total, each
         self._used = 0
         self._held: Counter[str] = Counter()
-        self._waiting: dict[tuple[str, str], deque[tuple[int, asyncio.Future[None]]]] = {}
+        self._waiting: dict[tuple[str, str], deque[tuple[int, int, asyncio.Future[None]]]] = {}
 
-    def try_take(self, visitor: tuple[str, str], amount: int = 1) -> bool:
-        """Take ``amount`` if there is room, and say whether there was."""
+    def try_take(self, visitor: tuple[str, str], amount: int = 1, held: int = 0) -> bool:
+        """Take ``amount`` if there is room, and say whether there was. ``held`` is what it adds to: both count as one."""
         address, site = visitor
-        mine = self._held[address]
-        if self._used and (self._held[site] + amount > self.total - self._used - amount or mine and mine + amount > self.each):
+        others = self._held[address] - held
+        if self._used > held and (self._held[site] + amount > self.total - self._used - amount or others and others + held + amount > self.each):
             return False
         self._used += amount
         self._held.update({address: amount, site: amount})
@@ -102,21 +102,21 @@ class Shares:
         while served:  # one per visitor and round, and who got something goes to the back
             served = False
             for v, queue in list(self._waiting.items()):
-                while queue and queue[0][1].done():  # cancelled
+                while queue and queue[0][2].done():  # cancelled
                     queue.popleft()
-                if queue and self.try_take(v, queue[0][0]):
-                    queue.popleft()[1].set_result(None)
+                if queue and self.try_take(v, *queue[0][:2]):
+                    queue.popleft()[2].set_result(None)
                     self._waiting[v] = self._waiting.pop(v)
                     served = True
                 if not queue:
                     del self._waiting[v]
 
-    async def take(self, visitor: tuple[str, str], amount: int = 1, seconds: float | None = None) -> None:
+    async def take(self, visitor: tuple[str, str], amount: int = 1, held: int = 0, seconds: float | None = None) -> None:
         """Wait for ``amount``, or raise ``TimeoutError`` after ``seconds``. Whoever takes it must give it back."""
-        if self.try_take(visitor, amount):
+        if self.try_take(visitor, amount, held):
             return
         future = asyncio.get_running_loop().create_future()
-        self._waiting.setdefault(visitor, deque()).append((amount, future))
+        self._waiting.setdefault(visitor, deque()).append((amount, held, future))
         try:
             async with asyncio.timeout(seconds):
                 await future

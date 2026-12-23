@@ -120,15 +120,17 @@ def test_shares_of_different_sizes():
         a, b = ("a", "site a"), ("b", "site b")
         await shares.take(a, 90)  # any amount, when nobody else is there
         with pytest.raises(TimeoutError):
-            await shares.take(b, 6, 0.01)
+            await shares.take(b, 6, seconds=0.01)
         shares.give_back(a, 90)
         await shares.take(a, 30)  # more than `each`, but its only one
         with pytest.raises(TimeoutError):
-            await shares.take(a, 1, 0.01)
+            await shares.take(a, 1, seconds=0.01)
+        await shares.take(a, 5, held=30)  # the same one grows
+        shares.give_back(a, 5)
         await shares.take(b, 15)
         await shares.take(b, 5)
         with pytest.raises(TimeoutError):
-            await shares.take(b, 1, 0.01)
+            await shares.take(b, 1, seconds=0.01)
         later = asyncio.create_task(shares.take(b, 10))
         await asyncio.sleep(0)
         shares.give_back(b, 15)

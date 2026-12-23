@@ -11,6 +11,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from starlette.testclient import TestClient
+
+from pybase.apis import new_asgi
 
 RECORDS = "/api/collections/public/records"
 OWNED = "/api/collections/owned/records"
@@ -267,6 +270,18 @@ def test_many_uploads_at_once_do_not_wait_for_each_other(server):
 
     with ThreadPoolExecutor(40) as pool:
         assert set(pool.map(upload, range(40))) == {200}
+
+
+def test_one_large_form_does_not_wait_for_itself(app, client, su, monkeypatch):
+    """It takes more than the memory for one address."""
+    monkeypatch.setattr("pybase.apis.router.ADDRESS_MEMORY", 1_000_000)
+    monkeypatch.setattr("pybase.apis.router.BODY_WAIT", 1)
+    fields = [{"type": "file", "name": "f", "maxSelect": 99, "maxSize": 1_000_000}]
+    r = client.post("/api/collections", headers=su, json={"name": "albums", "createRule": "", "fields": fields})
+    assert r.status_code == 200, r.text
+    files = [("f", (f"{i}.bin", b"x" * 60_000)) for i in range(50)]
+    with TestClient(new_asgi(app)) as c:
+        assert c.post("/api/collections/albums/records", files=files).status_code == 200
 
 
 def test_large_bodies_wait_for_each_other(ask, targets, monkeypatch):

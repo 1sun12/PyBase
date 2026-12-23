@@ -218,7 +218,7 @@ class _BodyMemory:
     def try_hold(self, amount: int) -> bool:
         """Hold ``amount`` bytes instead of what it held before, if there is room."""
         amount = amount if amount > SMALL_BODY else 0
-        if amount > self.held and not self.shares.try_take(self.visitor, amount - self.held):
+        if amount > self.held and not self.shares.try_take(self.visitor, amount - self.held, self.held):
             return False
         if amount < self.held:
             self.shares.give_back(self.visitor, self.held - amount)
@@ -229,7 +229,7 @@ class _BodyMemory:
         """Like ``try_hold``, but wait for the room. Meanwhile nothing more is read."""
         if not self.try_hold(amount):
             try:
-                await self.shares.take(self.visitor, amount - self.held, BODY_WAIT)
+                await self.shares.take(self.visitor, amount - self.held, self.held, BODY_WAIT)
             except TimeoutError:
                 raise ApiError(429, "Too many large requests at the same time.") from None
             self.held = amount
