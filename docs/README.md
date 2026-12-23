@@ -29,7 +29,7 @@ Every endpoint a client can call, what it expects, and what it returns.
 | [Realtime](Realtime.md) | Live record changes over Server-Sent Events |
 | [Files](Files.md) | Uploading, downloading, thumbnails and protected files |
 | [Batch](Batch.md) | Several record changes in one transaction |
-| [Backups](Backups.md) | Making, downloading, uploading and deleting backups (superusers only) |
+| [Backups](Backups.md) | Making, downloading, uploading, deleting and restoring backups (superusers only) |
 | [Settings](Settings.md) | The app's settings (superusers only) |
 
 ## Endpoint index
@@ -78,6 +78,7 @@ Every endpoint a client can call, what it expects, and what it returns.
 | POST | `/api/backups` | [Backups](Backups.md#make-a-backup) |
 | POST | `/api/backups/upload` | [Backups](Backups.md#upload-a-backup) |
 | GET | `/api/backups/{key}` | [Backups](Backups.md#download-a-backup) |
+| POST | `/api/backups/{key}/restore` | [Backups](Backups.md#restore-a-backup) |
 | DELETE | `/api/backups/{key}` | [Backups](Backups.md#delete-a-backup) |
 | GET | `/api/settings` | [Settings](Settings.md#view-the-settings) |
 | PATCH | `/api/settings` | [Settings](Settings.md#update-the-settings) |
