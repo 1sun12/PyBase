@@ -15,7 +15,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, unquote_plus
+from urllib.parse import quote, unquote, unquote_plus
 
 from pybase.core.db import DB
 from pybase.tools.security import random_string
@@ -48,15 +48,16 @@ _ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
 # the header has a limit, or a long text without any token takes quadratic time
 _JWT = re.compile(r"eyJ[\w-]{1,200}(?:\.|%2[eE])[\w-]+(?:\.|%2[eE])[\w-]*", re.ASCII)
 _HIDDEN = "***"
+_SECRET = {"token", "password", "passwordconfirm", "oldpassword"}  # URL parameters, in lower case
 
 
 def hide_tokens(url: str) -> str:
-    """A URL without the parameters that log somebody in: ``token``, and what an OAuth2 provider sends back.
+    """A URL without the parameters that log somebody in: ``token``, passwords, and what an OAuth2 provider sends back.
 
     Tokens in other places are hidden when the entry is written, because searching for them takes longer.
     """
     path, mark, query = url.partition("?")
-    secret = {"token", "code", "state"} if path.endswith("/oauth2-redirect") else {"token"}
+    secret = _SECRET | {"code", "state"} if path.endswith("/oauth2-redirect") else _SECRET
     parts = []
     for part in query.split("&"):
         name, equals, value = part.partition("=")
@@ -256,5 +257,5 @@ class Logs:
 
 
 def request_message(method: str, url: str) -> str:
-    """The message of a request, with a readable URL."""
-    return f"{method} {unquote(url, errors='replace')}"
+    """The message of a request, with a readable URL. Line breaks and the like stay encoded, or they could fake an entry."""
+    return f"{method} {''.join(c if c.isprintable() else quote(c) for c in unquote(url, errors='replace'))}"

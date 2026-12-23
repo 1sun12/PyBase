@@ -211,7 +211,6 @@ def test_no_request_body_reaches_the_log(client, app, su, user_auth):
     assert [entry for entry in entries if secret in str(entry)] == []
 
 
-@pytest.mark.xfail(strict=True, reason="#194")
 @pytest.mark.parametrize("name", ["password", "passwordConfirm", "oldPassword", "p%61ssword"])
 def test_a_password_in_a_url_is_not_logged(client, app, name):
     """A form without a method sends its fields this way."""
@@ -221,7 +220,6 @@ def test_a_password_in_a_url_is_not_logged(client, app, name):
     assert len(entries) == 2 and "opaque-secret" not in str(entries)
 
 
-@pytest.mark.xfail(strict=True, reason="#194")
 @pytest.mark.parametrize("character", ["\n", "\r", "\x1b", "\x00", "\x85", "\u2028", "\u202e"])
 def test_a_url_cannot_fake_an_entry(client, app, character):
     """Whoever prints the messages line by line, such as the sqlite3 command, would take the rest for another entry."""
