@@ -159,12 +159,29 @@ def test_a_collection_setting_takes_no_junk(client, su, key):
     assert client.get("/api/collections", headers=su, params={"perPage": 200}).status_code == 200
 
 
+# the options that each type of field reads; the others are dropped before anything looks at them
+OPTIONS = {
+    "text": ["min", "max", "pattern", "autogeneratePattern", "primaryKey"],
+    "number": ["min", "max", "onlyInt"],
+    "bool": [],
+    "email": ["onlyDomains", "exceptDomains"],
+    "url": ["onlyDomains", "exceptDomains"],
+    "editor": ["maxSize", "convertURLs"],
+    "date": ["min", "max"],
+    "autodate": ["onCreate", "onUpdate"],
+    "select": ["values", "maxSelect"],
+    "json": ["maxSize"],
+    "relation": ["collectionId", "minSelect", "maxSelect", "cascadeDelete"],
+    "file": ["maxSelect", "maxSize", "mimeTypes", "thumbs", "protected"],
+    "password": ["min", "max", "pattern", "cost"],
+    "geoPoint": [],
+}
+
+
 @pytest.mark.parametrize("kind", TYPES)
 def test_a_field_setting_takes_no_junk(client, su, kind):
     base = a_field(client, kind)
-    keys = ["name", "id", "type", "required", "hidden", "system", "min", "max", "pattern", "autogeneratePattern", "primaryKey", "values", "maxSelect",
-            "minSelect", "maxSize", "mimeTypes", "thumbs", "cost", "onlyInt", "onlyDomains", "exceptDomains", "collectionId", "cascadeDelete",
-            "protected", "convertURLs", "onCreate"]  # fmt: skip
+    keys = ["name", "id", "type", "required", "hidden", "system", *OPTIONS[kind]]
     n = 0
     for key in keys:
         for value in JUNK:
