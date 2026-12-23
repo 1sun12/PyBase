@@ -96,6 +96,7 @@ dialog #dialog-content { display: flex; flex-direction: column; gap: 14px; }
 .token .field { width: 100%; }
 .test { display: flex; align-items: flex-end; gap: 8px; }
 .test .field { flex: 0 1 280px; }
+.email-test > * + * { margin-top: 10px; }
 .test button { height: 36px; white-space: nowrap; }
 .problem-text { color: var(--danger); overflow-wrap: anywhere; }
 input.code { font: 13px var(--mono); }
