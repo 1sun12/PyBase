@@ -23,7 +23,7 @@ A password on the command line can end up in your shell's history. Most shells s
 
 ## Dashboard
 
-`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can create, change, empty and delete collections with their fields, indexes and login options, but not see records or change rules yet.
+`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can create, change, empty and delete collections with their fields, indexes and login options, and look through, filter, sort and delete their records. You can't create or edit records or change rules yet.
 
 - You log in with the email and password of a superuser. If [two-step login](Auth.md#superusers) is on, a code from your email comes next. If the email doesn't arrive, run `pybase superuser otp EMAIL` on the server, and enter the code and its ID under "No email?".
 - The login belongs to the browser tab. It ends when you close the tab, and is renewed while you use the dashboard.
