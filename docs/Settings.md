@@ -41,6 +41,7 @@ Returns the updated settings. A value of the wrong type returns 400 `An error oc
 | `logs.logIP`, `logs.logAuthId` | `true`, `false` | Store the visitor's IP address, and the id of the logged-in account. |
 | `logs.maxDataSize` | `0` | The largest `data` of an entry in bytes. `0` means 16 KiB. |
 | `rateLimits.*` | on for new installations | See [rate limits](#rate-limits). |
+| `superuserIPs` | empty | The addresses superusers may use. See [superuser addresses](#superuser-addresses). |
 | `trustedProxy.*` | empty | See [behind a proxy](#behind-a-proxy). |
 | `smtp.*` | off | The mail server. See [Email](Email.md#set-up-smtp). |
 | `webhooks` | empty | Addresses that are told about record changes. See [Webhooks](Webhooks.md). |
@@ -102,11 +103,32 @@ sqlite3 pb_data/auxiliary.db "SELECT created, level, message, data FROM _logs OR
 
 - `execTime` is in milliseconds. `auth` is the collection of the logged-in account, and empty for guests. Answers from 400 on have the level `8`, others `0`. Browser preflight requests (`OPTIONS`) aren't stored.
 - `userIP` is the visitor's address and `remoteIP` the one of the connection. They differ [behind a proxy](#behind-a-proxy).
-- Login tokens are replaced by `***`: the `token` parameter, everything that looks like a PyBase token, and the code of an OAuth2 login. The `Authorization` header is never stored. Other parameters are, so don't put secrets of your own in a URL.
+- Login tokens and passwords are replaced by `***`: the parameters `token`, `password`, `passwordConfirm` and `oldPassword`, everything that looks like a PyBase token, and the code of an OAuth2 login. The `Authorization` header is never stored. Other parameters are, so don't put secrets of your own in a URL.
 - Your own messages are stored too if their logger's name starts with `pybase.`: `logging.getLogger("pybase.shop").info("sold %s", name)`. If you set a level on the `pybase` logger yourself, lower messages aren't stored.
 - Entries are written in groups, up to 3 seconds later, and when the server stops. If the log database can't be written, requests still work, and the reason is printed once.
+- While the disk has less than 200 MB left, nothing is logged, so that the logs can't stop records from being saved.
 - Entries larger than `logs.maxDataSize` are shortened, and get `"__pb_truncated__": true`.
 - Old entries aren't deleted on their own yet, `logs.maxDays` only turns the logs on or off. To clear them, stop the server and delete `auxiliary.db`, `auxiliary.db-wal` and `auxiliary.db-shm`.
+
+## Superuser addresses
+
+With `superuserIPs` set, a stolen superuser password or token is useless from anywhere else:
+
+```json
+{ "superuserIPs": ["203.0.113.7", "10.0.0.0/8"] }
+```
+
+- The list takes single IP addresses and subnets, IPv4 and IPv6. An empty list allows every address.
+- From any other address, superusers get 403 `Superusers aren't allowed from this IP address.` This covers every way to log in, password resets, existing tokens, and [file tokens](Files.md#protected-files). [Realtime](Realtime.md) clients of superusers get no more events there. Other accounts and guests aren't affected.
+- **Behind a proxy, set [`trustedProxy`](#behind-a-proxy) first.** Until then, everyone has the address of the proxy.
+- You can't lock yourself out by accident: a change of `superuserIPs` or `trustedProxy` that would exclude the address you send it from returns 400 with the code `validation_own_ip_missing`.
+
+If your address changes later, set a new list on the server, or clear it by giving no address. Then restart PyBase, because a running server doesn't notice the change:
+
+```sh
+pybase superuser ips 203.0.113.7 10.0.0.0/8
+pybase superuser ips
+```
 
 ## Behind a proxy
 
@@ -120,4 +142,4 @@ Only do this when PyBase can't be reached except through the proxy, and the prox
 
 ## Not available yet
 
-The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `s3.enabled`, `backups.cron`, `backups.s3.enabled` and `superuserIPs`.
+The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `s3.enabled`, `backups.cron` and `backups.s3.enabled`.

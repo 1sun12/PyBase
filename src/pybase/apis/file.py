@@ -11,7 +11,7 @@ from typing import Any
 from starlette.responses import FileResponse, Response
 
 from pybase.apis.errors import not_found
-from pybase.apis.middlewares import require_auth
+from pybase.apis.middlewares import file_token_auth, require_auth
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, request_info
 from pybase.apis.router import DEFAULT_MAX_BODY_SIZE, RequestEvent, Router
@@ -20,7 +20,7 @@ from pybase.core import records, view
 from pybase.core.events import FileDownloadRequestEvent, FileTokenRequestEvent
 from pybase.core.fields import DEFAULT_FILE_SIZE, to_bool, to_files
 from pybase.core.record_field_resolver import can_access_record
-from pybase.core.tokens import find_auth_record_by_token, new_token
+from pybase.core.tokens import new_token
 
 __all__ = ["bind_file_api", "body_limit"]
 
@@ -53,9 +53,8 @@ def body_limit(app: Any, method: str, path: str) -> int:
 
 
 def _can_view_protected(e: RequestEvent, rec: Any) -> bool:
-    """The view rule, as the owner of the ``?token=`` file token. The Authorization header doesn't count."""
-    auth = find_auth_record_by_token(e.app, e.request.query_params.get("token", ""), "file")
-    info = replace(request_info(e), context="protectedFile", auth=auth_export(auth))
+    """The view rule, as the owner of the file token."""
+    info = replace(request_info(e), context="protectedFile", auth=auth_export(file_token_auth(e)))
     try:
         return can_access_record(e.app.db.conn(), rec.collection, rec.id, info, rec.collection["viewRule"])
     except Exception:  # noqa: BLE001 - a broken rule means no access

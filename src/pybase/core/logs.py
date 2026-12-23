@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shutil
 import threading
 import traceback
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, unquote_plus
+from urllib.parse import quote, unquote, unquote_plus
 
 from pybase.core.db import DB
 from pybase.tools.security import random_string
@@ -28,6 +29,7 @@ DEBUG, INFO, WARNING, ERROR = -4, 0, 4, 8  # the levels in the database
 BATCH = 200  # this many entries are written at once, without waiting for more
 WAIT = 3.0  # seconds that an entry waits for others at most
 MAX_WAITING = 5000  # further entries are dropped, so that a stuck disk can't fill the memory
+MIN_FREE = 200 << 20  # bytes on the disk that are left for data.db: anyone can cause log entries
 MAX_MESSAGE = 8000  # characters
 DEFAULT_DATA_SIZE = 16 << 10  # bytes, for maxDataSize 0
 
@@ -48,15 +50,16 @@ _ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
 # the header has a limit, or a long text without any token takes quadratic time
 _JWT = re.compile(r"eyJ[\w-]{1,200}(?:\.|%2[eE])[\w-]+(?:\.|%2[eE])[\w-]*", re.ASCII)
 _HIDDEN = "***"
+_SECRET = {"token", "password", "passwordconfirm", "oldpassword"}  # URL parameters, in lower case
 
 
 def hide_tokens(url: str) -> str:
-    """A URL without the parameters that log somebody in: ``token``, and what an OAuth2 provider sends back.
+    """A URL without the parameters that log somebody in: ``token``, passwords, and what an OAuth2 provider sends back.
 
     Tokens in other places are hidden when the entry is written, because searching for them takes longer.
     """
     path, mark, query = url.partition("?")
-    secret = {"token", "code", "state"} if path.endswith("/oauth2-redirect") else {"token"}
+    secret = _SECRET | {"code", "state"} if path.endswith("/oauth2-redirect") else _SECRET
     parts = []
     for part in query.split("&"):
         name, equals, value = part.partition("=")
@@ -237,6 +240,8 @@ class Logs:
 
     def _write(self, entries: list[tuple[str, int, str, dict[str, Any]]]) -> None:
         try:
+            if entries and (free := shutil.disk_usage(Path(self.path).parent).free) < MIN_FREE:
+                raise OSError(f"the disk has only {free >> 20} MB left")
             limit = self.config()["maxDataSize"] or DEFAULT_DATA_SIZE
             rows = [_row(*entry, limit) for entry in entries]
             if self.db is None:
@@ -256,5 +261,6 @@ class Logs:
 
 
 def request_message(method: str, url: str) -> str:
-    """The message of a request, with a readable URL."""
-    return f"{method} {unquote(url, errors='replace')}"
+    """The message of a request, with a readable URL. Line breaks and the like stay encoded, or they could fake an entry."""
+    text = unquote(url, errors="replace")
+    return f"{method} {text if text.isprintable() else ''.join(c if c.isprintable() else quote(c) for c in text)}"

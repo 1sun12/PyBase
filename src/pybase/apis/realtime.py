@@ -17,6 +17,7 @@ from typing import Any
 from starlette.responses import Response, StreamingResponse
 
 from pybase.apis.errors import bad_request, forbidden, not_found, unauthorized
+from pybase.apis.middlewares import SUPERUSERS, superuser_ip_allowed
 from pybase.apis.record_helpers import auth_export, enrich
 from pybase.apis.rate_limit import _client_key
 from pybase.apis.router import RequestEvent, Router, dumps, bind_body
@@ -165,6 +166,8 @@ def messages_for(app: Any, action: str, rec: Record) -> list[tuple[Client, str, 
     }
     out = []
     for client in app.subscriptions.clients():
+        if client.auth and client.auth.collection["name"] == SUPERUSERS and not superuser_ip_allowed(app, client.ip):
+            continue  # the list changed since it subscribed, or its stream comes from another address
         matching = [(rule, sub, options) for prefix, rule in rules.items() for sub, options in client.subscriptions_with_prefix(prefix).items()]
         spent = 0.0
         for i, (rule, sub, options) in enumerate(matching):
