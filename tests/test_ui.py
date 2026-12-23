@@ -168,8 +168,11 @@ def test_oauth2_popup_closes_itself(page):
     with page.expect_popup() as popup:
         page.evaluate("(url) => { window.open(url); }", f"/api/oauth2-redirect?state={state}&code=abc")
     expect(page).to_have_title("abc")
-    if not popup.value.is_closed():
-        popup.value.wait_for_event("close")
+    for _ in range(100):  # not `wait_for_event("close")`, which misses a popup that closes just before the call
+        if popup.value.is_closed():
+            break
+        page.wait_for_timeout(100)
+    assert popup.value.is_closed()
 
 
 # --- the records of a collection ---------------------------------------------------------------
