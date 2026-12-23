@@ -1,0 +1,17 @@
+/* The form of the settings. */
+.settings { max-width: 640px; gap: 28px; }
+.settings section { display: flex; flex-direction: column; gap: 12px; }
+.settings .check { flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 8px; }
+.settings .check input { width: 18px; height: 18px; }
+.settings .check small { flex-basis: 100%; }
+.settings .test { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.settings .test > button, .settings section > button { align-self: flex-start; }
+.settings .save { position: sticky; bottom: 0; padding: 10px 0; background: var(--panel); }
+.limit-rules { display: flex; flex-direction: column; gap: 10px; }
+.limit-rules fieldset { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.limit-rules legend { padding: 0 4px; color: var(--muted); font-size: 13px; }
+.limit-rules button { grid-column: 1 / -1; justify-self: start; }
+
+@media (max-width: 760px) {
+  .limit-rules fieldset { grid-template-columns: minmax(0, 1fr); }
+}

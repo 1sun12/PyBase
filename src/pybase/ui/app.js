@@ -5,6 +5,7 @@ import { el } from "./dom.js";
 import { emailPage } from "./email.js";
 import { loginPage } from "./login.js";
 import { recordsPage } from "./records.js";
+import { settingsPage } from "./settings.js";
 
 // An address after the #, and the function that fills the page: (view, ...groups of the address, the query after ?).
 // It may return a promise. What it throws is shown on the page. The first h1 becomes the title of the tab.
@@ -12,9 +13,13 @@ const PAGES = [
   [/^\/new-collection$/, newCollectionPage],
   [/^\/system-collections$/, systemCollectionsPage],
   [/^\/collections\/([^/]+)\/edit$/, editCollectionPage],
+  [/^\/settings$/, settingsPage],
   [/^\/$/, home],
   [/^\/collections\/([^/]+)$/, recordsPage],
 ];
+
+// The pages of the server, below the collections in the menu.
+const SERVER = [["Settings", "#/settings"]];
 
 const root = document.getElementById("root");
 let frame = null; // a promise of {node, name, collections, links, menu, main}
@@ -49,6 +54,8 @@ function collectionList(collections) {
   return [search, none, ...groups.flatMap(({ title, links }) => [title, ...links])];
 }
 
+const serverLinks = () => [el("h2", {}, "Server"), ...SERVER.map(([text, href]) => el("a", { href }, text))];
+
 async function openFrame() {
   const [{ meta }, { items }] = await Promise.all([
     api("GET", "settings?fields=meta"),
@@ -61,6 +68,7 @@ async function openFrame() {
     ...collectionList(items),
     el("a", { href: "#/system-collections" }, "System collections"),
     el("a", { href: "#/new-collection" }, "New collection"),
+    ...serverLinks(),
     el("div", { class: "account" }, el("span", { class: "muted" }, currentLogin().email),
       el("button", { type: "button", class: "link", click: () => endLogin() }, "Log out")));
   const menu = el("button", {
