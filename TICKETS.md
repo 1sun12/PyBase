@@ -24,11 +24,11 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#13](https://github.com/1sun12/PyBase/issues/13) | A filter fails when a deeper relation comes first | 0.2.8 | `fix/0029-join-order` | CodeDemon | done |  | #6, #14 |
 | [#14](https://github.com/1sun12/PyBase/issues/14) | Rules and search are wrong for fields with several values | 0.2.8 | `fix/0029-multi-value-json` | CodeDemon | done |  | #12, #13, #22 |
 | [#15](https://github.com/1sun12/PyBase/issues/15) | One broken view blocks every collections import | 0.2.8 | `fix/0011-import-broken-view` | Mango | done |  | #10 |
-| [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | 0.2.8 | `fix/0014-route-exceptions` | Mango | in review |  | #17, #18, #19, #20 |
+| [#16](https://github.com/1sun12/PyBase/issues/16) | Errors in custom routes are hidden | 0.2.8 | `fix/0014-route-exceptions` | Mango | done |  | #17, #18, #19, #20 |
 | [#17](https://github.com/1sun12/PyBase/issues/17) | A custom route hidden by a built-in one gives no warning | 0.2.8 | `fix/0014-shadowed-routes` | Mango | done |  | #16, #18, #19, #20 |
 | [#18](https://github.com/1sun12/PyBase/issues/18) | main.py can't import the files next to it | 0.2.8 | `fix/0015-app-imports` | Mango | done |  | #16, #17, #19, #20 |
 | [#19](https://github.com/1sun12/PyBase/issues/19) | pybase superuser ignores the data folder set in main.py | 0.2.8 | `fix/0015-superuser-data-dir` | Mango | in review |  | #16, #17, #18, #20 |
-| [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | 0.2.8 | `fix/0015-missing-app` | Mango | in review |  | #16, #17, #18, #19 |
+| [#20](https://github.com/1sun12/PyBase/issues/20) | An app file without `app` starts an empty server | 0.2.8 | `fix/0015-missing-app` | Mango | done |  | #16, #17, #18, #19 |
 | [#21](https://github.com/1sun12/PyBase/issues/21) | Deleting the top of a long cascade chain fails | 0.2.8 | `fix/0016-deep-cascade` | CodeDemon | done |  | #5 |
 | [#22](https://github.com/1sun12/PyBase/issues/22) | The autogenerate pattern \d{5} produces the text d{5} | 0.2.8 | `fix/0017-autogenerate-escapes` | CodeDemon | done |  | #12, #14 |
 | [#23](https://github.com/1sun12/PyBase/issues/23) | An open realtime stream delays shutdown | 0.2.8 | `fix/0018-shutdown-realtime` | CodeDemon | done |  | #5, #27 |
@@ -45,9 +45,9 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#59](https://github.com/1sun12/PyBase/issues/59) | A header that isn't UTF-8 gives a plain 500 error | 0.2.8 | `fix/0048-header-bytes` | CodeDemon | done |  | #16, #17 |
 | [#112](https://github.com/1sun12/PyBase/issues/112) | `:changed` is always true for plain values in json fields | 0.2.8 | `fix/0082-json-changed` | CodeDemon | done |  |  |
 | [#114](https://github.com/1sun12/PyBase/issues/114) | Filters through relations reveal hidden records | 0.2.8 | `fix/0083-related-record-leak` | CodeDemon | done |  | #112, #115 |
-| [#115](https://github.com/1sun12/PyBase/issues/115) | Hidden emails can be worked out by sorting and filtering | 0.2.8 | `fix/0084-hidden-email-leak` | CodeDemon | in review |  | #112, #114 |
-| [#116](https://github.com/1sun12/PyBase/issues/116) | `expand` shows whether hidden records point to a record | 0.2.8 | `fix/0085-expand-existence` | CodeDemon | in review |  | #118 |
-| [#117](https://github.com/1sun12/PyBase/issues/117) | A broken PATCH body shows which records exist | 0.2.8 | `fix/0086-patch-existence` | CodeDemon | in review |  |  |
+| [#115](https://github.com/1sun12/PyBase/issues/115) | Hidden emails can be worked out by sorting and filtering | 0.2.8 | `fix/0084-hidden-email-leak` | CodeDemon | done |  | #112, #114 |
+| [#116](https://github.com/1sun12/PyBase/issues/116) | `expand` shows whether hidden records point to a record | 0.2.8 | `fix/0085-expand-existence` | CodeDemon | done |  | #118 |
+| [#117](https://github.com/1sun12/PyBase/issues/117) | A broken PATCH body shows which records exist | 0.2.8 | `fix/0086-patch-existence` | CodeDemon | done |  |  |
 | [#118](https://github.com/1sun12/PyBase/issues/118) | `hide()` in an enrich hook does nothing for superusers | 0.2.8 | `fix/0087-hide-for-superusers` | CodeDemon | in review |  | #116 |
 | [#119](https://github.com/1sun12/PyBase/issues/119) | A FULL JOIN lets views read passwords and settings | 0.2.8 | `fix/0088-view-using-bypass` | CodeDemon | done |  |  |
 | [#120](https://github.com/1sun12/PyBase/issues/120) | An index name can put an index on another table | 0.2.8 | `fix/0089-index-name-escape` | CodeDemon | done |  | #15, #121 |
@@ -59,8 +59,8 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#126](https://github.com/1sun12/PyBase/issues/126) | ID tokens that aren't valid yet are accepted | 0.2.8 | `fix/0095-id-token-nbf` | Jal291006 | done |  | #123, #124, #125 |
 | [#128](https://github.com/1sun12/PyBase/issues/128) | A subscription request can bring back a login that has ended | 0.2.8 | `fix/0096-realtime-login-race` | CodeDemon | done |  | #129, #130 |
 | [#129](https://github.com/1sun12/PyBase/issues/129) | A realtime client that never reads fills the memory | 0.2.8 | `fix/0097-realtime-queue-limit` | CodeDemon | done |  | #128, #130 |
-| [#130](https://github.com/1sun12/PyBase/issues/130) | A guest's realtime subscriptions can make every save slow | 0.2.8 | `fix/0098-realtime-filter-cost` | CodeDemon | in review |  | #128, #129 |
-| [#142](https://github.com/1sun12/PyBase/issues/142) | The queries that check create and manage rules have no time limit | 0.2.8 | `fix/0099-rule-time-limit` | CodeDemon | in review |  | #143 |
+| [#130](https://github.com/1sun12/PyBase/issues/130) | A guest's realtime subscriptions can make every save slow | 0.2.8 | `fix/0098-realtime-filter-cost` | CodeDemon | done |  | #128, #129 |
+| [#142](https://github.com/1sun12/PyBase/issues/142) | The queries that check create and manage rules have no time limit | 0.2.8 | `fix/0099-rule-time-limit` | CodeDemon | done |  | #143 |
 | [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | claimed |  | #142 |
 | [#144](https://github.com/1sun12/PyBase/issues/144) | Four addresses with slow requests keep everyone else waiting | 0.2.8 | `fix/0101-worker-share` | CodeDemon | in review |  | #145 |
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | claimed |  | #144 |
@@ -71,19 +71,19 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#160](https://github.com/1sun12/PyBase/issues/160) | The body of an avatar redirect can fill the memory | 0.2.8 | `fix/0106-redirect-memory` | CodeDemon | done |  | #126 |
 | [#60](https://github.com/1sun12/PyBase/issues/60) | Attack suite: shared setup | 0.3.0 | `test/0034-attack-setup` | CodeDemon | done |  |  |
 | [#61](https://github.com/1sun12/PyBase/issues/61) | Attack suite: reading records you may not see | 0.3.0 | `test/0035-attack-read-rules` | CodeDemon | done | #60 |  |
-| [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | in review | #60 |  |
+| [#62](https://github.com/1sun12/PyBase/issues/62) | Attack suite: changing records you may not change | 0.3.0 | `test/0036-attack-write-rules` | Mango | done | #60 |  |
 | [#63](https://github.com/1sun12/PyBase/issues/63) | Attack suite: forged and misused tokens | 0.3.0 | `test/0037-attack-tokens` | CodeDemon | done | #60 |  |
-| [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | 0.3.0 | `test/0038-attack-logins` | Mango | in review | #60 |  |
+| [#64](https://github.com/1sun12/PyBase/issues/64) | Attack suite: login answers and two-step login | 0.3.0 | `test/0038-attack-logins` | Mango | done | #60 |  |
 | [#65](https://github.com/1sun12/PyBase/issues/65) | Attack suite: a hostile OAuth2 provider | 0.3.0 | `test/0039-attack-oauth2` | CodeDemon | done | #60 |  |
 | [#66](https://github.com/1sun12/PyBase/issues/66) | Attack suite: realtime | 0.3.0 | `test/0040-attack-realtime` | CodeDemon | done | #60 |  |
-| [#67](https://github.com/1sun12/PyBase/issues/67) | Attack suite: uploads and downloads | 0.3.0 | `test/0041-attack-files` | Mango | in review | #60 |  |
+| [#67](https://github.com/1sun12/PyBase/issues/67) | Attack suite: uploads and downloads | 0.3.0 | `test/0041-attack-files` | Mango | done | #60 |  |
 | [#68](https://github.com/1sun12/PyBase/issues/68) | Attack suite: injection through filters, sorting and names | 0.3.0 | `test/0042-attack-injection` | CodeDemon | done | #60 |  |
 | [#69](https://github.com/1sun12/PyBase/issues/69) | Attack suite: malformed requests and values | 0.3.0 | `test/0043-attack-bad-input` | Mango | in review | #60 |  |
 | [#70](https://github.com/1sun12/PyBase/issues/70) | Attack suite: overloading the server | 0.3.0 | `test/0044-attack-overload` | CodeDemon | done | #60 |  |
-| [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | in review | #60 |  |
+| [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | done | #60 |  |
 | [#73](https://github.com/1sun12/PyBase/issues/73) | Store requests and errors in a log database | 0.2.9 | `feat/0050-log-storage` | CodeDemon | claimed | #16, #17 | #76, #77, #80, #81, #83, #101 |
 | [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | claimed | #73 |  |
-| [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | in review | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
+| [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
 | [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | claimed | #73, #76 | #73, #76, #80, #83, #101 |
 | [#78](https://github.com/1sun12/PyBase/issues/78) | Create, download, upload and delete backups | 0.2.9 | `feat/0054-backups` | CodeDemon | claimed | #73 | #79, #80, #81 |
 | [#79](https://github.com/1sun12/PyBase/issues/79) | Restore a backup | 0.2.9 | `feat/0055-restore` | CodeDemon | claimed | #78, #56 | #76, #78, #80, #82, #86 |
