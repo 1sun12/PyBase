@@ -41,7 +41,7 @@ def test_settings(client, su, user_auth, app):
     ({"meta": {"appName": ""}}, ("meta", "appName")), ({"batch": {"enabled": True, "maxRequests": 0}}, ("batch", "maxRequests")),
     ({"meta": {"senderAddress": "nope"}}, ("meta", "senderAddress")), ({"rateLimits": {"rules": [{"label": "x y"}]}}, ("rateLimits", "rules", "0", "label")),
     ({"s3": {"enabled": True}}, ("s3", "enabled")), ({"backups": {"s3": {"enabled": True}}}, ("backups", "s3", "enabled")),
-    ({"superuserIPs": ["127.0.0.1"]}, ("superuserIPs",)),
+    ({"superuserIPs": ["10.0.0.0/8", "10.0.0.0/33"]}, ("superuserIPs", "1")),
 ])  # fmt: skip
 def test_settings_validation(client, su, body, path):
     r = client.patch("/api/settings", headers=su, json=body)

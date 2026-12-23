@@ -14,7 +14,7 @@ from pybase.apis.cron import bind_cron_api
 from pybase.apis.file import bind_file_api, body_limit
 from pybase.apis.health import bind_health_api
 from pybase.apis.errors import unauthorized
-from pybase.apis.middlewares import load_auth_token, token_from_request
+from pybase.apis.middlewares import check_superuser_ip, load_auth_token, token_from_request
 from pybase.apis.rate_limit import check_rate_limit
 from pybase.apis.realtime import bind_realtime_api, bind_realtime_events
 from pybase.apis.record_auth import bind_record_auth_api
@@ -56,6 +56,8 @@ def new_asgi(app: Any, router: Router | None = None, load_auth: Callable[[Reques
 
     def before(e: RequestEvent, route: str) -> None:
         load(e)
+        if e.auth is not None:
+            check_superuser_ip(e, e.auth.collection)
         check_rate_limit(e, route)
         # last, so a custom loader and the rate limits come first; routes outside /api/ may use their own scheme
         if e.auth is None and route.startswith("/api/") and token_from_request(e):

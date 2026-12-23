@@ -51,12 +51,6 @@ def test_secrets_are_not_in_answers_and_survive_saving_them_again(client, app, s
     assert app.find_collection("users")["options"] == before
 
 
-def test_the_api_refuses_a_superuser_address_list(client, su):
-    r = client.patch("/api/settings", headers=su, json={"superuserIPs": ["203.0.113.1"]})
-    assert r.status_code == 400 and r.json()["data"]["superuserIPs"]["code"] == "validation_not_supported"
-
-
-@pytest.mark.xfail(strict=True, reason="#81: a stored superuserIPs list is ignored, so superusers can log in from anywhere")
 def test_a_stored_superuser_address_list_is_not_ignored(client, app):
     password = secrets.token_hex(8)
     app.records("_superusers").create({"email": "root@example.com", "password": password})
@@ -64,7 +58,7 @@ def test_a_stored_superuser_address_list_is_not_ignored(client, app):
         tx.execute("UPDATE `_params` SET `value` = json_set(`value`, '$.superuserIPs', json('[\"203.0.113.1\"]')) WHERE `id` = 'settings'")
     app.bootstrap()
     r = client.post("/api/collections/_superusers/auth-with-password", json={"identity": "root@example.com", "password": password})
-    assert r.status_code != 200
+    assert r.status_code == 403
 
 
 SYSTEM = ["_superusers", "users", "_externalAuths", "_mfas", "_otps", "_authOrigins"]
