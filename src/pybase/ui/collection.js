@@ -178,7 +178,7 @@ function followRename(state, row) {
 /** The changes in words: {title, text, lost}. `lost` means that data is gone after saving. */
 function changesOf(state, records) {
   const { stored, draft, rows, indexes, isNew } = state;
-  if (isNew) return [];
+  if (isNew) return ruleChanges(draft, stored); // a scaffold has only null rules, so this says what is opened
   const all = records === null ? "all records" : plural(records, "record");
   const changes = [];
   const add = (title, text = "") => changes.push({ title, text });

@@ -77,6 +77,7 @@ def test_a_new_collection_with_rules(tab, app):
     tab.goto("#/new-collection")
     tab.get_by_label("Name", exact=True).fill("notes")
     part(tab).get_by_label("Who can list records").select_option("")
+    expect(tab.get_by_role("complementary")).to_contain_text("Anyone on the internet can do this")
     tab.get_by_role("button", name="Create collection").click()
     expect(tab.locator("#message")).to_have_text("notes is created.")
     col = app.find_collection("notes")
