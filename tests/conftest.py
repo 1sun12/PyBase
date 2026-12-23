@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 
+import bcrypt
 import pytest
 from starlette.testclient import TestClient
 
@@ -46,6 +47,10 @@ def stay_on_this_machine(event, args):
 
 
 sys.addaudithook(stay_on_this_machine)
+
+real_gensalt = bcrypt.gensalt
+if __name__ != "__main__":  # the least work bcrypt allows, because most tests log in. A `server` process keeps the real cost
+    bcrypt.gensalt = lambda rounds=12, prefix=b"2b": real_gensalt(4, prefix)
 
 
 @pytest.fixture(autouse=True)
