@@ -144,16 +144,23 @@ def test_text_is_compared_as_it_is(client, app, su, mix):
 
 def test_realtime_options(app, mix):
     sent = []
-    client = Client()
-    client.send = lambda name, payload: sent.append((name, payload))
-    app.subscriptions.register(client)
+
+    def subscribe(*subscriptions):
+        client = Client()
+        client.send = lambda name, payload: sent.append((name, payload))
+        client.subscribe(*subscriptions)
+        app.subscriptions.register(client)
+        return client
+
     filters = [f"title != ''{text}" for text in SQL] + [f"title != 'x{text}'" for text in SQL] + ["title != '') OR (1=1", "secret != 'x'", "@request.auth.id = ''"]
-    client.subscribe(*(f"mix/*?options={quote(json.dumps({'query': {'filter': f, 'expand': f, 'fields': f}, 'headers': {f: f}}))}" for f in filters))
-    client.subscribe("mix/*' OR 1=1 --", "mix'/*", "`mix`/*", "*/*", "%/*")
+    # one client for each, because a client that takes too much processor time is disconnected
+    clients = [subscribe(f"mix/*?options={quote(json.dumps({'query': {'filter': f, 'expand': f, 'fields': f}, 'headers': {f: f}}))}") for f in filters]
+    clients.append(subscribe("mix/*' OR 1=1 --", "mix'/*", "`mix`/*", "*/*", "%/*"))
     app.records("mix").create({"title": "closed", "open": False})
     assert sent == []
     app.records("mix").create({"title": "open", "secret": "hidden-text", "open": True})
     assert sent and not any("hidden-text" in payload for _, payload in sent)
+    assert app.subscriptions.clients() == clients  # none was disconnected, which would also look like "nothing sent"
 
 
 # --- what superusers send --------------------------------------------------------------------
