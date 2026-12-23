@@ -22,7 +22,7 @@ A password on the command line can end up in your shell's history. Most shells s
 
 ## Dashboard
 
-`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can create, change, empty and delete collections with their fields and indexes, but not see records or change rules yet.
+`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can create, change, empty and delete collections with their fields, indexes and login options, but not see records or change rules yet.
 
 - You log in with the email and password of a superuser. If [two-step login](Auth.md#superusers) is on, a code from your email comes next. If the email doesn't arrive, run `pybase superuser otp EMAIL` on the server, and enter the code and its ID under "No email?".
 - The login belongs to the browser tab. It ends when you close the tab, and is renewed while you use the dashboard.
@@ -122,7 +122,7 @@ cp -a pb_data backup-2026-01-31
 
 **Don't copy `data.db` while the server runs.** The copy can be broken, because recent changes are in a second file.
 
-To restore, stop the server and put the folder back in its place. For a zip file, see [Backups](Backups.md#restore).
+To go back to a copied folder, stop the server and put it back in its place. A backup made through the API can be [restored through it](Backups.md#restore-a-backup) too.
 
 ## Upgrades
 

@@ -74,7 +74,31 @@ DELETE /api/backups/{key}
 
 Answers 204, or 400 if there is no such backup or it's in use.
 
-## Restore
+## Restore a backup
+
+```http
+POST /api/backups/{key}/restore
+```
+
+```sh
+curl -X POST http://127.0.0.1:8090/api/backups/before_upgrade.zip/restore -H "Authorization: $TOKEN"
+```
+
+**This replaces all records, settings, accounts and files with those of the backup.** To be able to go back, make a backup first. Everything saved after the restored backup was made is lost.
+
+1. PyBase unpacks and checks the backup while it goes on working. A bad one gets 400, with the reason in `message`, and nothing changes: a broken zip file or database, a missing `data.db`, entries that lead outside the data folder, or too little disk space.
+2. It answers 204, finishes the open requests, exchanges the data and starts again. It keeps its process id, so systemd and Docker don't notice. Requests in the few seconds until then can fail. What they save goes to the old data.
+3. If it can't start with the restored data, it brings the old data back and starts with that. The reason is in the [logs](Settings.md#logs) with the level `8`, starting with `the backup wasn't restored`. This also covers a crash or a power cut in between, at the next start.
+
+So a 204 means that the backup was good, not that the restart is over. Ask `GET /api/health` until it answers, and then check your data.
+
+- **People may have to log in again.** Passwords, accounts and token keys are those of the backup, also yours. Logins made after the backup may stop working.
+- [Migrations](Migrations.md) that the backup doesn't have yet run at the restart.
+- The files in `pb_data/backups` stay. If a backup has no logs, the current ones stay too.
+- It needs free disk space for the unpacked backup, next to the current data.
+- It works for `pybase serve` and `app.start()`, but not on Windows, and not if `storage` is a link or a disk of its own. These get 400, so restore by hand.
+
+## Restore by hand
 
 1. Stop the server.
 2. Move `data.db`, `auxiliary.db`, any files next to them that end in `-wal` or `-shm`, and `storage` out of `pb_data`. Keep them until the restored data works.

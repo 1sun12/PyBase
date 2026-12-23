@@ -5,14 +5,12 @@ import secrets
 import shutil
 import socket
 import subprocess
-import threading
+import sys
 import time
 from pathlib import Path
 
 import pytest
-import uvicorn
 
-from pybase.apis import new_asgi
 from pybase.cli import superuser_upsert
 from pybase.core.app import App
 
@@ -44,22 +42,27 @@ def free_port() -> int:
 
 @pytest.fixture
 def server(tmp_path):
+    """`pybase serve` as its own process, because restoring a backup restarts it."""
     app = App(tmp_path / "pb_data")
     app.bootstrap()
     app.save_settings({"rateLimits": {"enabled": False}})
     creds = {"SU_EMAIL": f"{secrets.token_hex(6)}@example.com", "SU_PASSWORD": secrets.token_hex(8)}
     superuser_upsert(app, creds["SU_EMAIL"], creds["SU_PASSWORD"])
-    app.cron.add("sdk_smoke", "@yearly", lambda: None)
-    port = free_port()
-    srv = uvicorn.Server(uvicorn.Config(new_asgi(app), host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=srv.run, daemon=True)
-    thread.start()
-    while not srv.started:
-        time.sleep(0.02)
-    yield f"http://127.0.0.1:{port}", creds
-    srv.should_exit = True
-    thread.join(5)
     app.close()
+    (tmp_path / "main.py").write_text('from pybase import PyBase\n\napp = PyBase()\napp.cron.add("sdk_smoke", "@yearly", lambda: None)\n')
+    port = free_port()
+    process = subprocess.Popen([sys.executable, "-m", "pybase.cli", "serve", "--http", f"127.0.0.1:{port}"], cwd=tmp_path)
+    try:
+        for _ in range(200):
+            try:
+                socket.create_connection(("127.0.0.1", port), 1).close()
+                break
+            except OSError:
+                time.sleep(0.05)
+        yield f"http://127.0.0.1:{port}", creds
+    finally:
+        process.terminate()
+        process.wait(20)
 
 
 def test_sdk_smoke(server):
