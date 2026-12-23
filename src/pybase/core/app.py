@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from pybase.core import cleanup
 from pybase.core import collection as C
 from pybase.core import records
 from pybase.core import settings as S
@@ -55,6 +56,7 @@ class App:
         self.limiter = RateLimiter()  # in memory (one process only)
         self.backups = Backups(self)
         self.cron = Cron()  # scheduled jobs; they run while the server runs
+        cleanup.register(self)
         self._sent: dict[tuple[str, str, str], float] = {}  # (kind, collection, record) -> when it may be sent again
         self._sent_lock = threading.Lock()
         self._mail_threads: ThreadPoolExecutor | None = None
@@ -128,9 +130,16 @@ class App:
         return old, new
 
     def _use_settings(self, new: dict[str, Any]) -> None:
-        self.settings = new
-        if self.logs is not None:
-            self.logs.refresh()
+        old, self.settings = self.settings, new
+        if self.logs is None:
+            return
+        self.logs.refresh()
+        if old.get("logs", {}).get("maxDays") != new["logs"]["maxDays"] or old.get("logs", {}).get("minLevel") != new["logs"]["minLevel"]:
+            # what the new settings wouldn't store goes at once
+            cleanup.delete_old_logs(self)
+            self.logs.delete_below(new["logs"]["minLevel"])
+            if new["logs"]["maxDays"] == 0:
+                self.logs.vacuum()
 
     # --- email ----------------------------------------------------------------------------
 

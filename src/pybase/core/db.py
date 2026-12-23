@@ -178,6 +178,20 @@ class DB:
             finally:
                 conn.close()
 
+    def checkpoint(self) -> None:
+        """Move the WAL file into the database and make it small. Readers that are still busy can leave a part of it for later."""
+        with self._lock:
+            self._writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+
+    def optimize(self) -> None:
+        """Refresh SQLite's statistics for all tables (``0x10000``), where that's worth it."""
+        with self._lock:
+            conn = connect(self.path)  # it writes, which the writer's authorizer refuses outside a transaction
+            try:
+                conn.execute("PRAGMA optimize=0x1fffe").fetchall()
+            finally:
+                conn.close()
+
     def check_open(self) -> None:
         """Inside ``write()``: raise if SQLite has already rolled the transaction back."""
         # an interrupted write rolls the whole transaction back; going on would write outside any transaction
