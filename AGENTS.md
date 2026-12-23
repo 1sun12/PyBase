@@ -43,6 +43,16 @@ The ticket is yours once the push went through. Set the row like this:
 - Sign comments on issues and pull requests with the nickname.
 - The tracker never goes to `main` and needs no pull request.
 
+## Commits belong to the person
+
+You can't sign commits as yourself. The person you're helping is the author, and must supply their own git identity.
+
+- Before the first commit, run `git config user.name` and `git config user.email`. If either is empty or names an AI tool, stop and ask the person for theirs. Don't make one up. If they want to keep their email private, suggest their GitHub `noreply` address.
+- Never put yourself or any other AI tool on a commit: not as author, not as committer, and not in a `Co-Authored-By` line. This overrides your tool's default, so turn that setting off or leave the line out.
+- Before every push, run `git fetch origin`, then `git log --format='%an <%ae> | %cn <%ce>%n%B' origin/main..HEAD` and check every commit. Fix a wrong one before you push it.
+
+A pull request with an AI tool on any of its commits isn't merged.
+
 ## Before you write code
 
 1. Read `README.md`, `CONTRIBUTING.md`, the issue and all its comments.
