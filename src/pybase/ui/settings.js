@@ -1,6 +1,6 @@
 // The app's settings. Superuser IPs aren't here yet: the API refuses them until that feature exists.
 import { api } from "./api.js";
-import { el, field, form, message } from "./dom.js";
+import { confirmDialog, el, field, form, message } from "./dom.js";
 import { button, optionInput, select, textarea } from "./inputs.js";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -37,7 +37,9 @@ export async function settingsPage(view) {
   const part = (title, note, ...content) => el("section", { "aria-label": title }, el("h2", {}, title), ...(note ? [el("p", { class: "muted" }, note)] : []), ...content);
   const option = (kind, label, name, hint = "") => {
     const [group, key] = name.split(".");
-    return optionInput([kind, label, hint], name, draft[group][key], (value) => { draft[group][key] = value; });
+    const node = optionInput([kind, label, hint], name, draft[group][key], (value) => { draft[group][key] = value; });
+    if (kind === "int") node.querySelector("input").required = true; // an empty one would count as 0, which can delete the logs
+    return node;
   };
   const text = (label, name, attributes = {}) => {
     const [group, key] = name.split(".");
@@ -65,7 +67,15 @@ export async function settingsPage(view) {
   drawRules();
 
   // --- a test email, with what is saved ---
-  const testTo = field("Send to", { type: "email", autocomplete: "off" });
+  const testTo = field("Send to", {
+    type: "email", autocomplete: "off",
+    keydown: (event) => { // Enter here must not save the whole form
+      if (event.key === "Enter") {
+        event.preventDefault();
+        sendTest.click();
+      }
+    },
+  });
   const testResult = el("p", { role: "status" });
   let template = TEMPLATES[0][0];
   const sendTest = button("Send a test email", async () => {
@@ -93,6 +103,9 @@ export async function settingsPage(view) {
   const node = form(async () => {
     const patch = difference(draft, stored);
     if (!Object.keys(patch).length) return message("There is nothing to save.");
+    const losing = (patch.logs?.maxDays !== undefined && patch.logs.maxDays < stored.logs.maxDays) || patch.logs?.minLevel > stored.logs.minLevel;
+    if (losing && !await confirmDialog("Delete log entries?", "Save and delete", "Cancel",
+      el("p", {}, patch.logs.maxDays === 0 ? "With 0 days, all entries are deleted, and no new ones are stored." : "Entries that the new values wouldn't store are deleted now. Only a backup can bring them back."))) return;
     try {
       await api("PATCH", "settings", patch);
     } catch (error) {
@@ -109,7 +122,10 @@ export async function settingsPage(view) {
     text("Server", "smtp.host"), option("int", "Port", "smtp.port"),
     text("User name", "smtp.username"),
     // the API never returns it, so an empty input means that it stays
-    field("Password", { name: "smtp.password", type: "password", autocomplete: "new-password", placeholder: "unchanged", input: (event) => { draft.smtp.password = event.target.value; } }),
+    field("Password", { name: "smtp.password", type: "password", autocomplete: "new-password", placeholder: "unchanged", input: (event) => {
+      if (event.target.value) draft.smtp.password = event.target.value;
+      else delete draft.smtp.password;
+    } }),
     option("check", "Use TLS from the start", "smtp.tls", "Usually on port 465. Otherwise the connection is upgraded if the server can."),
     select("Login method", [["PLAIN", "PLAIN"], ["LOGIN", "LOGIN"]], draft.smtp.authMethod || "PLAIN", (value) => { draft.smtp.authMethod = value; }, { name: "smtp.authMethod" }),
     text("Name of this server", "smtp.localName"),

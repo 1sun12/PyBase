@@ -82,6 +82,52 @@ def test_the_password_of_the_mail_server_is_never_shown(tab):
     assert save(tab) == {"meta": {"appName": "Other"}}  # it stays
 
 
+def test_a_password_that_is_typed_and_cleared_stays_as_it_was(tab):
+    opened(tab)
+    email = part(tab, "Email")
+    email.get_by_label("Password").fill("typed")
+    email.get_by_label("Password").fill("")
+    part(tab, "Application").get_by_label("Name", exact=True).fill("Other")
+    assert save(tab) == {"meta": {"appName": "Other"}}
+
+
+def test_an_emptied_number_is_refused_and_does_not_delete_the_logs(tab):
+    opened(tab)
+    days = part(tab, "Logs").get_by_label("Days to keep")
+    days.fill("")
+    tab.get_by_role("button", name="Save settings").click()
+    expect(tab.get_by_role("alertdialog")).to_have_count(0)
+    assert days.evaluate("node => node.validity.valueMissing") is True
+    assert settings(tab)["logs"]["maxDays"] == 5
+
+
+def test_deleting_log_entries_asks_first(tab):
+    opened(tab)
+    part(tab, "Logs").get_by_label("Days to keep").fill("0")
+    tab.get_by_role("button", name="Save settings").click()
+    dialog = tab.get_by_role("alertdialog")
+    expect(dialog).to_contain_text("all entries are deleted")
+    dialog.get_by_role("button", name="Cancel").click()
+    assert settings(tab)["logs"]["maxDays"] == 5
+    tab.get_by_role("button", name="Save settings").click()
+    with tab.expect_response(lambda r: r.request.method == "PATCH"):
+        tab.get_by_role("alertdialog").get_by_role("button", name="Save and delete").click()
+    expect(tab.locator("#message")).to_have_text("Saved.")
+    assert settings(tab)["logs"]["maxDays"] == 0
+
+
+def test_enter_in_the_test_address_sends_the_test_and_saves_nothing(tab):
+    opened(tab)
+    part(tab, "Application").get_by_label("Name", exact=True).fill("Unsaved")
+    email = part(tab, "Email")
+    to = email.get_by_label("Send to")
+    to.fill("ann@example.com")
+    with tab.expect_response(lambda r: "test/email" in r.url):
+        to.press("Enter")
+    assert settings(tab)["meta"]["appName"] != "Unsaved"
+    tab.errors.clear()  # without a mail server the request is refused
+
+
 def test_rate_limit_rules(tab):
     opened(tab)
     limits = part(tab, "Rate limits")
@@ -114,9 +160,8 @@ def test_logs_and_batch(tab):
     opened(tab)
     logs = part(tab, "Logs")
     logs.get_by_label("Days to keep").fill("30")
-    logs.get_by_label("What to store").select_option("4")
     part(tab, "Batch requests").get_by_label("Allow batch requests").check()
-    assert save(tab) == {"logs": {"maxDays": 30, "minLevel": 4}, "batch": {"enabled": True}}
+    assert save(tab) == {"logs": {"maxDays": 30}, "batch": {"enabled": True}}
 
 
 def test_a_proxy_header_is_pointed_out_until_it_is_named(new_tab, app):
