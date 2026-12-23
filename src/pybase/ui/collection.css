@@ -70,8 +70,40 @@ dialog #dialog-content { display: flex; flex-direction: column; gap: 14px; }
   .collection :is(th, td):first-child, .collection li, .editor { padding-inline: 16px; }
   .collection .editing td { padding: 0; }
   .collection thead :nth-child(1) { width: auto; }
-  .collection thead :nth-child(2) { width: 76px; }
+  .collection thead :nth-child(2) { width: 88px; }
   .collection thead td { width: 72px; }
   .collection :is(th, td):nth-child(3):not(:last-child), .collection thead th:nth-child(3) { display: none; } /* they are in the editor */
   .collection .check input { width: 22px; height: 22px; }
+}
+
+/* The login options. */
+.collection .auth { display: flex; flex-direction: column; gap: 26px; padding-top: 26px; }
+.collection .auth[hidden] { display: none; }
+.collection .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-items: start; gap: 14px 16px; }
+.collection fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.collection fieldset > .check label { flex: none; }
+.collection fieldset .error { flex-basis: 100%; }
+.collection legend { padding: 0 0 6px; color: var(--muted); font-size: 13px; }
+.collection .provider { padding: 14px; border-radius: 10px; background: var(--frame); flex-flow: column; gap: 14px; }
+.provider legend { float: left; padding: 0; color: inherit; font-size: inherit; font-weight: 600; } /* float: inside the box, not on its edge */
+.provider > button { align-self: flex-start; }
+.collection details .field { margin-top: 10px; }
+.collection details .grid .field { margin-top: 0; }
+.collection summary { color: var(--link); cursor: pointer; }
+.rule { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 6px 12px; }
+.rule > small { grid-column: 1 / -1; }
+.token { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.token .field { width: 100%; }
+.test { display: flex; align-items: flex-end; gap: 8px; }
+.test .field { flex: 0 1 280px; }
+.test button { height: 36px; white-space: nowrap; }
+.problem-text { color: var(--danger); overflow-wrap: anywhere; }
+input.code { font: 13px var(--mono); }
+
+@media (max-width: 760px) {
+  .rule { grid-template-columns: minmax(0, 1fr); }
+  .collection summary { padding-block: 11px; }
+  .test button { height: 44px; }
+  .test .field { flex-shrink: 1; min-width: 0; }
+  input.code { font-size: 16px; }
 }

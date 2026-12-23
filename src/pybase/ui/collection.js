@@ -1,5 +1,6 @@
 // The pages for the collections themselves: create, change, rename, empty and delete them, with their fields and indexes.
 import { api } from "./api.js";
+import { authChanges, authOptions } from "./auth-options.js";
 import { confirmDialog, el, field, form, message } from "./dom.js";
 import { button, optionInput, select, textarea } from "./inputs.js";
 
@@ -92,6 +93,8 @@ function splitIndex(sql) {
 }
 
 const indexName = (sql) => sql.match(/\bindex\s+(?:if\s+not\s+exists\s+)?(\S+?)\s+on\s/i)?.[1].replace(/[`"'[\]]/g, "") ?? "";
+/** The columns of an index in lower case, with commas between them and without their order. */
+const columnsOf = (sql) => splitIndex(sql)[1].split(/\)\s*where\s/i)[0].replace(/\s+collate\s+\w+|\s+(asc|desc)\b/gi, "").replace(/[\s`"'[\]()]/g, "").toLowerCase();
 const isUnique = (sql) => /^\s*create\s+unique\s/i.test(sql);
 
 function usesColumn(sql, name) {
@@ -132,7 +135,18 @@ function liveIndexes({ rows, indexes }) {
   return indexes.filter(({ sql }) => !gone.some((name) => usesColumn(sql, name)));
 }
 
-/** What a save sends: everything for a new collection, else the keys that have changed. */
+/** The parts of `value` that differ from `old`. The API merges objects, and replaces lists and everything else. */
+function difference(value, old) {
+  const out = {};
+  for (const [key, now] of Object.entries(value)) {
+    if (same(now, old?.[key])) continue;
+    const isObject = now && old?.[key] && typeof now === "object" && !Array.isArray(now);
+    out[key] = isObject ? difference(now, old[key]) : now;
+  }
+  return out;
+}
+
+/** What a save sends: the changes, and always the name, type, fields and indexes of a new collection. */
 function patchOf(state) {
   const { stored, draft, rows, isNew } = state;
   const all = { ...draft };
@@ -141,11 +155,8 @@ function patchOf(state) {
     // the API fills in the name of the table, but not if it's empty
     all.indexes = liveIndexes(state).map(({ sql }) => sql.replace(/(\son\s+)``/i, `$1\`${draft.name}\``));
   }
-  if (isNew) {
-    for (const key of ["id", "created", "updated", "system"]) delete all[key];
-    return all;
-  }
-  return Object.fromEntries(Object.entries(all).filter(([key, value]) => !same(value, stored[key])));
+  const { name, type, fields, indexes } = all;
+  return { ...(isNew ? { name, type, ...(fields ? { fields, indexes } : {}) } : {}), ...difference(all, stored) };
 }
 
 /** After a field got another name, use it where the collection refers to the field. Rules are texts, so the API checks those. */
@@ -196,6 +207,7 @@ function changesOf(state, records) {
     if (!old) add(`The index ${indexName(index.sql)} is added`);
     else if (!same(old, index.sql) && live.includes(index)) add(`The index ${indexName(index.sql)} is changed`);
   }
+  if (draft.type === "auth") changes.push(...authChanges(draft, stored));
   if (draft.viewQuery !== stored.viewQuery) add("The query is changed", "Its fields follow the new query.");
   return changes;
 }
@@ -224,9 +236,9 @@ function describe(f, nameOf) {
   return words.join(", ");
 }
 
-/** JSON with colours for the keys and texts. */
+/** JSON with colours for the keys and texts, and without the secrets. */
 function jsonView(value) {
-  const parts = JSON.stringify(value, null, 2).split(/("(?:[^"\\]|\\.)*"(?::)?)/);
+  const parts = JSON.stringify(value, (key, inner) => (["secret", "clientSecret"].includes(key) ? "(hidden)" : inner), 2).split(/("(?:[^"\\]|\\.)*"(?::)?)/);
   return el("pre", {}, ...parts.map((part, i) => (i % 2 ? el("span", { class: part.endsWith(":") ? "json-key" : "json-text" }, part) : part)));
 }
 
@@ -276,7 +288,7 @@ export async function systemCollectionsPage(view) {
 }
 
 export async function newCollectionPage(view) {
-  const [scaffolds, collections] = await Promise.all([api("GET", "collections/meta/scaffolds"), allCollections()]);
+  const [scaffolds, collections, providers] = await Promise.all([api("GET", "collections/meta/scaffolds"), allCollections(), allProviders()]);
   const start = (type) => {
     const state = newState(scaffolds[type], true);
     if (type === "view") return state;
@@ -286,7 +298,7 @@ export async function newCollectionPage(view) {
     return state;
   };
   openForm(view, kept.get("") ?? start("base"), {
-    collections, records: 0,
+    collections, providers, records: 0,
     // another type keeps the name and what was added by hand
     changeType: (old, type) => {
       const state = start(type);
@@ -301,19 +313,21 @@ export async function newCollectionPage(view) {
 }
 
 export async function editCollectionPage(view, name) {
-  const [stored, collections] = await Promise.all([api("GET", `collections/${encodeURIComponent(name)}`), allCollections()]);
+  const [stored, collections, providers] = await Promise.all([api("GET", `collections/${encodeURIComponent(name)}`), allCollections(), allProviders()]);
   let records = null;
   try {
     ({ totalItems: records } = await api("GET", `collections/${encodeURIComponent(name)}/records?perPage=1&fields=id`));
   } catch { /* the query of a view may be broken, and this is the page to repair it */ }
   const old = kept.get(stored.id);
   const state = old?.stored.updated === stored.updated ? old : newState(stored, false);
-  openForm(view, state, { collections, records });
+  openForm(view, state, { collections, providers, records });
 }
 
 const allCollections = async () => (await api("GET", "collections?perPage=1000&skipTotal=1&sort=name&fields=id,name,type")).items;
 
-function openForm(view, state, { collections, records, changeType }) {
+const allProviders = () => api("GET", "collections/meta/oauth2-providers");
+
+function openForm(view, state, { collections, providers, records, changeType }) {
   const { stored, isNew } = state;
   const path = isNew ? "collections" : `collections/${encodeURIComponent(stored.name)}`;
   const key = isNew ? "" : stored.id;
@@ -322,13 +336,20 @@ function openForm(view, state, { collections, records, changeType }) {
   const top = el("div", { class: "top" });
   const fieldsNode = el("section", {});
   const indexesNode = el("section", {});
+  const authNode = el("div", { class: "auth" });
   const changesNode = el("aside", { "aria-label": "What changes" });
   const saveNode = el("div", { class: "buttons save" });
   const node = form(save,
-    el("div", { class: "parts" }, top, fieldsNode, indexesNode),
+    el("div", { class: "parts" }, top, fieldsNode, indexesNode, authNode),
     el("div", { class: "side" }, changesNode, saveNode));
   node.classList.add("collection");
 
+  // a closed part would hide what the browser complains about
+  node.addEventListener("invalid", (event) => showInput(event.target), true);
+
+  const showInput = (target) => {
+    for (let part = target?.closest("details"); part; part = part.parentElement.closest("details")) part.open = true;
+  };
   const input = (name) => [...node.elements].find((i) => i.name === name);
 
   let pressed = false;
@@ -514,7 +535,21 @@ function openForm(view, state, { collections, records, changeType }) {
     return [line, el("tr", { class: "editing" }, el("td", { colspan: 4 }, editor))];
   }
 
+  function drawAuth() {
+    const { draft, rows } = state;
+    authNode.hidden = draft.type !== "auth";
+    if (authNode.hidden) return authNode.replaceChildren();
+    const names = rows.filter((r) => !r.removed && r.field.name).map((r) => r.field.name);
+    const unique = liveIndexes(state).filter(({ sql }) => isUnique(sql)).map(({ sql }) => columnsOf(sql));
+    authNode.replaceChildren(...authOptions({
+      state, providers, changed: drawChanges, redraw: (name) => redraw(drawAuth, () => input(name)),
+      names: names.filter((name) => !["password", "tokenKey"].includes(name)),
+      unique: names.filter((name) => unique.includes(name.toLowerCase())),
+    }));
+  }
+
   function drawIndexes() {
+    drawAuth(); // it offers the fields with a unique index
     const { draft, indexes } = state;
     indexesNode.hidden = draft.type === "view";
     if (draft.type === "view") return;
@@ -533,13 +568,12 @@ function openForm(view, state, { collections, records, changeType }) {
     const { draft, indexes, rows } = state;
     if (!live) return el("li", { class: "lost" }, el("code", {}, el("s", {}, index.sql)), el("span", {}, "Removed with its field"));
     const name = indexName(index.sql) || "the new index";
-    const columns = splitIndex(index.sql)[1].replace(/[\s`"'[\]()]/g, "").split(/where/i)[0].toLowerCase();
     // the API needs these to log people in
-    const needed = isUnique(index.sql) && !index.added && (draft.system || (draft.type === "auth" && ["tokenkey", "email"].includes(columns)));
+    const needed = isUnique(index.sql) && !index.added && (draft.system || (draft.type === "auth" && ["tokenkey", "email"].includes(columnsOf(index.sql))));
     const code = el("code", {}, index.sql || "New index");
     const line = el("li", { class: !isNew && !stored.indexes.includes(index.sql) ? "changed" : "" }, code);
     if (index.open) {
-      const write = (sql) => { index.sql = sql; code.textContent = sql || "New index"; drawChanges(); };
+      const write = (sql) => { index.sql = sql; code.textContent = sql || "New index"; drawAuth(); drawChanges(); };
       const statement = textarea("SQL", index.sql, write, { name: `indexes.${position}`, required: true, rows: 2, class: "code" });
       if (index.added) { // a start for those who don't know the SQL
         const choice = { column: "", unique: false };
@@ -630,6 +664,7 @@ function openForm(view, state, { collections, records, changeType }) {
     drawFields();
     drawIndexes();
     error.data = flatErrors(error.data, sent, input);
+    for (const name of Object.keys(error.data)) showInput(input(name));
   }
 
   view.append(el("header", { class: "request" }, el("strong", { class: "write" }, isNew ? "POST" : "PATCH"), ` /api/${path}`), node);
