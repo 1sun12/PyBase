@@ -77,6 +77,7 @@ class Record:
         self.id = ""
         self.last_saved_pk = ""
         self.original: dict[str, Any] = {f["name"]: self._prepare(f, None) for f in collection["fields"] if f["name"] != "id"}
+        self.uncommitted: dict[str, Any] = {}  # columns written in the open transaction; `original` follows after the commit
         self.data: dict[str, Any] = {}
         self.expand: dict[str, Any] | None = None
         self.visibility: dict[str, bool] = {}
