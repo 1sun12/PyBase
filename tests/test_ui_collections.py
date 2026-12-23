@@ -1,4 +1,4 @@
-"""The dashboard's pages for collections, in a real browser. Skipped without Playwright and its Chromium."""
+"""The dashboard's pages for collections and their login options, in a real browser. Skipped without Playwright and its Chromium."""
 
 import json
 import time
@@ -63,7 +63,7 @@ def save(tab, lose_data=False):
     with tab.expect_response(lambda r: r.request.method == "PATCH") as answer:
         tab.get_by_role("button", name="Save anyway" if lose_data else "Save collection").click()
     assert answer.value.status == 200, answer.value.text()
-    expect(tab.get_by_role("status")).to_have_text("Saved.")
+    expect(tab.locator("#message")).to_have_text("Saved.")
     expect(tab.get_by_text("Nothing yet.")).to_be_visible()  # the page is loaded again
 
 
@@ -198,7 +198,7 @@ def test_the_summary_lists_what_is_lost_and_saving_asks(app, targets, tab):
     tab.get_by_role("button", name="Save collection").click()
     expect(dialog).not_to_contain_text("secret")
     dialog.get_by_role("button", name="Save anyway").click()
-    expect(tab.get_by_role("status")).to_have_text("Saved.")
+    expect(tab.locator("#message")).to_have_text("Saved.")
     assert fields_of(app, "public")["title"]["type"] == "number"
     record = app.records("public").get(targets["public"].id)
     assert record.get("title") == 0 and record.get("secret") == targets["public"].get("secret")
@@ -296,14 +296,14 @@ def test_empty_and_delete_need_the_name(app, tab):
     assert len(app.records("public").all()) == 1
     dialog.get_by_label("Type public to confirm").fill("public")
     dialog.get_by_role("button", name="Delete all records").click()
-    expect(tab.get_by_role("status")).to_have_text("public is empty now.")
+    expect(tab.locator("#message")).to_have_text("public is empty now.")
     expect(tab.get_by_role("link", name="0 records")).to_be_visible()
     assert len(app.records("public").all()) == 0
 
     tab.get_by_role("button", name="Delete", exact=True).click()
     dialog.get_by_label("Type public to confirm").fill("public")
     dialog.get_by_role("button", name="Delete collection").click()
-    expect(tab.get_by_role("status")).to_have_text("public is deleted.")
+    expect(tab.locator("#message")).to_have_text("public is deleted.")
     expect(tab.get_by_role("link", name="public", exact=True)).to_have_count(0)
     with pytest.raises(LookupError):
         app.find_collection("public")
@@ -360,3 +360,183 @@ def test_text_from_the_server_is_never_html_and_phones_dont_scroll_sideways(app,
     assert tab.locator("img").count() == 0
     assert tab.evaluate("document.documentElement.scrollWidth") == 360
     expect(tab.get_by_role("button", name="Save collection")).to_be_in_viewport()  # stays at the bottom
+
+
+def part(tab, name):
+    return tab.get_by_role("region", name=name, exact=True)
+
+
+def switch(tab, name):
+    return tab.get_by_role("checkbox", name=f"{name}: On")
+
+
+def options(app, name="users"):
+    return app.find_collection(name)["options"]
+
+
+def test_change_the_ways_to_log_in(app, tab):
+    app.records("users").delete("user00000000002")  # two accounts without a nick would break its unique index
+    tab.goto("#/collections/users/edit")
+    tab.get_by_role("button", name="Add field").click()
+    tab.locator("tr.editing").get_by_label("Name").fill("nick")
+    tab.get_by_role("button", name="Add index").click()
+    indexes = tab.locator("section", has=tab.get_by_role("heading", name="Indexes"))
+    indexes.get_by_label("Field").select_option("nick")
+    indexes.get_by_label("Unique").check()
+    part(tab, "Password login").get_by_label("nick").check()
+    codes = part(tab, "One-time codes")
+    switch(tab, "One-time codes").check()
+    expect(switch(tab, "One-time codes")).to_be_focused()
+    codes.get_by_label("Valid for").fill("300")
+    expect(codes).to_contain_text("5 minutes")
+    codes.get_by_label("Digits").fill("6")
+    switch(tab, "Two-step login").check()
+    part(tab, "Two-step login").get_by_label("Only for accounts").fill("nick = 'boss'")
+    switch(tab, "Login alerts").uncheck()
+    rules = part(tab, "Who can log in")
+    rules.get_by_label("Who can log in").select_option("filter")
+    rules.get_by_label("Filter").fill("verified = true")
+    rules.get_by_label("Who can manage the accounts").select_option("filter")
+    rules.get_by_label("Filter").last.fill("@request.auth.nick = 'boss'")
+    part(tab, "How long logins and links last").get_by_label("Logins, in seconds").fill("86400")
+    expect(tab.get_by_role("complementary")).to_contain_text("Everyone in users will be logged out.")
+    save(tab)
+    opts = options(app)
+    assert opts["passwordAuth"] == {"enabled": True, "identityFields": ["email", "nick"]}
+    assert (opts["otp"]["enabled"], opts["otp"]["duration"], opts["otp"]["length"]) == (True, 300, 6)
+    assert opts["mfa"]["enabled"] and opts["mfa"]["rule"] == "nick = 'boss'"
+    assert not opts["authAlert"]["enabled"] and opts["authAlert"]["emailTemplate"]["body"]
+    assert opts["authRule"] == "verified = true" and opts["manageRule"] == "@request.auth.nick = 'boss'"
+    assert opts["authToken"]["duration"] == 86400
+
+    # a new name of the field is used in all these places
+    edit(tab, "nick").get_by_label("Name").fill("handle")
+    expect(part(tab, "Password login").get_by_label("nick")).to_be_visible()  # until the name is complete
+    tab.keyboard.press("Tab")
+    expect(part(tab, "Password login").get_by_label("handle")).to_be_checked()
+
+
+def test_errors_of_the_login_options_appear_next_to_them(app, tab):
+    before = options(app)
+    tab.goto("#/collections/users/edit")
+    switch(tab, "Password login").uncheck()
+    expect(tab.get_by_role("complementary")).to_contain_text("Nobody can log in")
+    switch(tab, "Two-step login").check()
+    logins = part(tab, "How long logins and links last").get_by_label("Logins, in seconds")
+    logins.fill("5")
+    tab.get_by_role("button", name="Save collection").click()
+    expect(part(tab, "Two-step login").locator(".error")).to_contain_text("at least 2 auth methods")
+    expect(logins).to_have_attribute("aria-invalid", "true")
+    refused(tab)
+    assert options(app) == before
+
+
+def test_an_empty_filter_is_never_saved_as_everyone(app, tab):
+    tab.goto("#/collections/users/edit")
+    rules = part(tab, "Who can log in")
+    rules.get_by_label("Who can log in").select_option("null")
+    save(tab)
+    rules.get_by_label("Who can log in").select_option("filter")
+    rules.get_by_label("Filter").fill("verified = true")
+    rules.get_by_label("Filter").fill("")
+    tab.get_by_role("button", name="Save collection").click()
+    expect(rules.get_by_label("Filter")).to_be_focused()
+    assert options(app)["authRule"] is None
+
+
+def test_oauth2_providers_and_their_secrets(app, tab):
+    tab.goto("#/collections/users/edit")
+    oauth2 = part(tab, "OAuth2 login")
+    oauth2.get_by_label("On", exact=False).check()
+    expect(oauth2.locator("code").first).to_have_text(tab.url.split("/_/")[0] + "/api/oauth2-redirect")
+    oauth2.get_by_label("Add a provider").select_option("google")
+    google = oauth2.get_by_role("group", name="Google (google)")
+    expect(google.get_by_label("Client ID")).to_be_focused()
+    google.get_by_label("Client ID").fill("my-id")
+    google.get_by_label("Client secret").fill("my-secret")
+    expect(tab.get_by_role("complementary")).not_to_contain_text("my-secret")
+    oauth2.get_by_label("Add a provider").select_option("oidc2")
+    oidc = oauth2.get_by_role("group", name="OIDC (oidc2)")
+    oidc.get_by_label("Client ID").fill("other-id")
+    oidc.get_by_label("Client secret").fill("other-secret")
+    oidc.get_by_label("Login address").fill("https://login.example.com/auth")
+    oidc.get_by_text("Addresses and more").click()  # closed again, but the token address is missing
+    tab.get_by_role("button", name="Save collection").click()
+    expect(oidc.get_by_label("Token address")).to_be_focused()
+    oidc.get_by_label("Token address").fill("https://login.example.com/token")
+    oidc.get_by_label("Accepted issuers").fill("https://login.example.com")
+    oidc.get_by_label("Use PKCE").uncheck()
+    save(tab)
+    first, second = options(app)["oauth2"]["providers"]
+    assert (first["name"], first["clientId"], first["clientSecret"], first["pkce"]) == ("google", "my-id", "my-secret", None)
+    assert second["tokenURL"] == "https://login.example.com/token" and second["pkce"] is False
+    assert second["extra"] == {"issuers": ["https://login.example.com"]}
+
+    secret = google.get_by_label("Client secret")
+    expect(secret).to_have_value("")
+    expect(secret).to_have_attribute("placeholder", "Set. Type to replace it")
+    google.get_by_label("Client ID").fill("new-id")
+    secret.fill("typed by mistake")
+    secret.fill("")
+    oauth2.get_by_role("button", name="Remove OIDC (oidc2)").click()
+    expect(tab.get_by_role("complementary")).to_contain_text("oidc2 is removed")
+    save(tab)
+    [provider] = options(app)["oauth2"]["providers"]
+    assert (provider["clientId"], provider["clientSecret"]) == ("new-id", "my-secret")
+
+
+def test_edit_and_test_an_email(app, tab):
+    tab.goto("#/collections/users/edit")
+    emails = part(tab, "Emails")
+    emails.get_by_text("Email to reset a password").click()
+    emails.get_by_label("Subject").and_(tab.locator(":visible")).fill("Forgot it?")
+    save(tab)
+    assert options(app)["resetPasswordTemplate"]["subject"] == "Forgot it?" and "{TOKEN}" in options(app)["resetPasswordTemplate"]["body"]
+
+    emails.get_by_text("Email to reset a password").click()
+    to = emails.get_by_label("Send a test to").and_(tab.locator(":visible"))
+    to.fill("me@example.com")
+    with tab.expect_request("**/api/settings/test/email") as sent:
+        to.press("Enter")  # sends the test, not the form
+    assert sent.value.post_data_json == {"email": "me@example.com", "template": "password-reset", "collection": "users"}
+    expect(emails.get_by_role("status").and_(tab.locator(":visible"))).to_contain_text("Failed to send the test email")  # there is no mail server
+    refused(tab)
+
+
+def test_a_new_secret_logs_everyone_out_after_a_warning(app, client, visitors, tab):
+    def answer():
+        return client.post("/api/collections/users/auth-refresh", headers=visitors["owner"]).status_code
+
+    tab.goto("#/collections/users/edit")
+    button = tab.get_by_role("button", name="New secret: Logins")
+    button.click()
+    dialog = tab.get_by_role("alertdialog")
+    expect(dialog).to_contain_text("Everyone in the collection will be logged out")
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(tab.get_by_text("Nothing yet.")).to_be_visible()
+    button.click()
+    dialog.get_by_role("button", name="New secret").click()
+    expect(tab.get_by_role("complementary")).to_contain_text("Logins get a new secret")
+    expect(tab.get_by_role("complementary")).to_contain_text('"secret": "(hidden)"')
+    assert answer() == 200
+    save(tab)
+    assert answer() == 401
+
+
+def test_the_login_options_of_superusers(app, tab):
+    tab.goto("#/collections/_superusers/edit")
+    expect(switch(tab, "Password login")).to_be_disabled()
+    expect(part(tab, "OAuth2 login")).to_have_count(0)
+    expect(part(tab, "Emails").locator("summary")).to_have_text(["Email to reset a password"])
+    for label in ("Who can log in", "Who can manage the accounts"):
+        expect(part(tab, "Who can log in").get_by_label(label)).to_be_disabled()
+    codes, two_step = part(tab, "One-time codes"), switch(tab, "Two-step login")
+    expect(codes).to_contain_text("This also turns on two-step login")
+    switch(tab, "One-time codes").check()
+    expect(two_step).to_be_checked()
+    expect(two_step).to_be_disabled()
+    save(tab)
+    assert options(app, "_superusers")["otp"]["enabled"] and options(app, "_superusers")["mfa"]["enabled"]
+    switch(tab, "One-time codes").uncheck()
+    save(tab)
+    assert not options(app, "_superusers")["otp"]["enabled"] and not options(app, "_superusers")["mfa"]["enabled"]
