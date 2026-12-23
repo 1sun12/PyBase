@@ -31,6 +31,7 @@ Every endpoint a client can call, what it expects, and what it returns.
 | [Batch](Batch.md) | Several record changes in one transaction |
 | [Backups](Backups.md) | Making, downloading, uploading, deleting and restoring backups (superusers only) |
 | [SQL](SQL.md) | Running one SQL statement (superusers only) |
+| [Webhooks](Webhooks.md) | Tell other services about record changes (superusers only) |
 | [Settings](Settings.md) | The app's settings (superusers only) |
 
 ## Endpoint index
@@ -85,6 +86,7 @@ Every endpoint a client can call, what it expects, and what it returns.
 | GET | `/api/settings` | [Settings](Settings.md#view-the-settings) |
 | PATCH | `/api/settings` | [Settings](Settings.md#update-the-settings) |
 | POST | `/api/settings/test/email` | [Email](Email.md#set-up-smtp) |
+| POST | `/api/settings/test/webhook` | [Webhooks](Webhooks.md#send-a-test) |
 
 `{collection}` is always a collection name or id.
 

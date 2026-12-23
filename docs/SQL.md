@@ -57,7 +57,7 @@ Everything else is refused, for example `CREATE`, `ALTER`, `DROP`, `ATTACH`, `PR
 SQL goes straight to the database. For an `INSERT`, `UPDATE` or `DELETE`:
 
 - **No checks:** API rules, required fields, limits and other validation don't apply. `created` and `updated` aren't set, and a new record without an `id` gets a random one.
-- **No reactions:** [hooks](Python.md#hooks) don't run, and [realtime](Realtime.md) subscribers aren't told.
+- **No reactions:** [hooks](Python.md#hooks) don't run, and [realtime](Realtime.md) subscribers and [webhooks](Webhooks.md) aren't told.
 - **No cleaning up:** the files of deleted records stay on the disk, records that point to a deleted one keep its id, and `cascadeDelete` does nothing.
 - **Accounts stay logged in:** changing an email with SQL doesn't end the logins of the account, as the API would.
 
