@@ -184,7 +184,11 @@ class Webhooks:
             waiting = self._waiting.get(webhook_id)
             if waiting is None:
                 waiting = self._waiting[webhook_id] = deque([item])
-                threading.Thread(target=self._work, args=(webhook_id, waiting), name="pybase-webhook", daemon=True).start()
+                try:
+                    threading.Thread(target=self._work, args=(webhook_id, waiting), name="pybase-webhook", daemon=True).start()
+                except RuntimeError:  # the system has no thread left; the record is saved, and the next event may work
+                    del self._waiting[webhook_id]
+                    log.exception("an event of the webhook %s is lost", webhook_id)
                 return
             full = len(waiting) >= MAX_WAITING or (waiting and sum(len(b) for _, b in waiting) + len(body) > MAX_WAITING_BYTES)
             if not full:

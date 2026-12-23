@@ -223,14 +223,17 @@ def bind_record_crud_api(router: Router) -> None:
 
 
 def _reapply_modifiers(e: RequestEvent, rec: Any, data: dict[str, Any]) -> None:
-    """Resolve "n+"-style keys again against the latest row, under the write lock, so no step is lost."""
+    """Resolve "n+"-style keys again against the latest row, under the write lock, so no step is lost.
+
+    Not for a field that a hook has changed since, or that the body also sets as a whole.
+    """
     body = bind_body(e, "")
     keys = {k: v for k, v in body.items() if isinstance(k, str) and (k[:1] == "+" or k[-1:] in ("+", "-"))} if isinstance(body, dict) else {}
     files = {f["name"] for f in rec.collection["fields"] if f["type"] == "file"}  # uploads are resolved once, in record_data
-    keys = {k: v for k, v in keys.items() if k.strip("+-") not in files}
+    keys = {k: v for k, v in keys.items() if k.strip("+-") not in files and k.strip("+-") not in body}
     if not keys:
         return
     latest = records.find_by_id(e.app, rec.collection, rec.id)
     for name, value in latest.replace_modifiers(keys).items():
-        if name in data:  # hidden fields stay dropped for non-superusers
+        if name in data and rec.get(name) == data[name]:  # hidden fields stay dropped for non-superusers
             rec.set_if_field_exists(name, value)
