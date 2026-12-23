@@ -139,6 +139,7 @@ def test_every_field_takes_every_wrong_value(client, su, kind):
 def test_a_url_field_refuses_dangerous_links_and_other_domains(client, su, url):
     assert make(client, su, "links", [{"type": "url", "name": "v", "onlyDomains": ["good.com"]}]).status_code == 200
     r = client.post("/api/collections/links/records", json={"v": url})
+    assert r.status_code < 500, r.text[:200]
     stored = r.json().get("v", "") if r.status_code == 200 else ""
     host = stored.partition("://")[2].split("/")[0].split("?")[0].split("#")[0].rpartition("@")[2]
     assert not stored or (stored.startswith(("http://", "https://")) and host == "good.com"), stored
