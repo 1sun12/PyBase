@@ -142,15 +142,12 @@ def test_clear_gives_the_disk_space_back(client, app, su):
     for i in range(3000):
         app.logs.add(0, f"{i} {big}", {})
     app.logs.flush()
-    path = app.data_dir / "auxiliary.db"
-    conn = sqlite3.connect(path)
-    before = conn.execute("PRAGMA page_count").fetchone()[0]
-    conn.close()
+    def on_disk():  # the WAL file counts: VACUUM writes a whole copy there first
+        return sum(f.stat().st_size for f in app.data_dir.glob("auxiliary.db*"))
+
+    before = on_disk()
     assert client.delete(URL, headers=su).status_code == 204
-    conn = sqlite3.connect(path)
-    after = conn.execute("PRAGMA page_count").fetchone()[0]
-    conn.close()
-    assert after < before / 10
+    assert on_disk() < before / 10
 
 
 def test_a_failed_vacuum_only_warns(client, app, su, monkeypatch, caplog):
