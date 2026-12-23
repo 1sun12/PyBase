@@ -1,6 +1,7 @@
 """`/api/logs`: who may use it, what it answers, and that it doesn't fill the log itself."""
 
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 from conftest import make_auth
@@ -172,3 +173,18 @@ def test_the_answer_is_a_400_when_the_log_database_is_gone(client, app, su):
 def test_vacuum_is_refused_inside_a_transaction(app):
     with app.db.write(), pytest.raises(RuntimeError):
         app.db.vacuum()
+
+
+def test_vacuum_leaves_a_nearly_full_disk_alone(app, monkeypatch):
+    add(app, message="x" * 5000)
+    monkeypatch.setattr("shutil.disk_usage", lambda path: SimpleNamespace(free=50_000))
+    with pytest.raises(sqlite3.OperationalError, match="too little room"):
+        app.logs.db.vacuum()
+
+
+def test_the_logs_can_be_cleared_on_a_nearly_full_disk(client, app, su, monkeypatch, caplog):
+    for _ in range(300):
+        add(app, message="x" * 5000)
+    monkeypatch.setattr("shutil.disk_usage", lambda path: SimpleNamespace(free=1 << 20))
+    assert client.delete(URL, headers=su).status_code == 204
+    assert (app.data_dir / "auxiliary.db").stat().st_size < 100_000 and "can't make" not in caplog.text
