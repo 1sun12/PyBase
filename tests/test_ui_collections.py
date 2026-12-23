@@ -336,7 +336,7 @@ def test_empty_and_delete_need_the_name(app, tab):
 
 def test_system_collections_and_fields_offer_only_what_the_api_allows(app, tab):
     tab.goto("#/system-collections")
-    tab.get_by_role("link", name="_superusers").click()
+    tab.get_by_role("main").get_by_role("link", name="_superusers").click()
     expect(tab.get_by_role("heading", level=1)).to_have_text("_superusers")
     for name in ("Rename", "Empty", "Delete"):
         expect(tab.get_by_role("button", name=name, exact=True)).to_have_count(0)
