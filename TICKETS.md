@@ -52,7 +52,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#119](https://github.com/1sun12/PyBase/issues/119) | A FULL JOIN lets views read passwords and settings | 0.2.8 | `fix/0088-view-using-bypass` | CodeDemon | done |  |  |
 | [#120](https://github.com/1sun12/PyBase/issues/120) | An index name can put an index on another table | 0.2.8 | `fix/0089-index-name-escape` | CodeDemon | done |  | #15, #121 |
 | [#121](https://github.com/1sun12/PyBase/issues/121) | A collection named `json_each` breaks lists and rules | 0.2.8 | `fix/0090-json-each-name` | CodeDemon | done |  | #15, #120 |
-| [#122](https://github.com/1sun12/PyBase/issues/122) | Tokens without an expiry time are accepted | 0.2.8 | `fix/0091-require-exp` | CodeDemon | in review |  |  |
+| [#122](https://github.com/1sun12/PyBase/issues/122) | Tokens without an expiry time are accepted | 0.2.8 | `fix/0091-require-exp` | CodeDemon | done |  |  |
 | [#123](https://github.com/1sun12/PyBase/issues/123) | Avatar downloads can reach the local network | 0.2.8 | `fix/0092-avatar-network` | CodeDemon | done |  | #124, #125, #126, #101 |
 | [#124](https://github.com/1sun12/PyBase/issues/124) | Slow headers of an OAuth2 or avatar server hold a worker forever | 0.2.8 | `fix/0093-oauth2-slow-headers` | CodeDemon | done |  | #123, #125, #126 |
 | [#125](https://github.com/1sun12/PyBase/issues/125) | A provider's error text goes into the log unchecked | 0.2.8 | `fix/0094-oauth2-log-text` | CodeDemon | done |  | #123, #124, #126 |
