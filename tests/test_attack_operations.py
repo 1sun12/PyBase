@@ -1,4 +1,4 @@
-"""Attacks on what runs a PyBase: backups, restoring them, logs, scheduled jobs, migrations and webhooks."""
+"""Attacks on what runs a PyBase: backups, restoring them, logs, scheduled jobs, migrations, webhooks and SQL."""
 
 # ruff: noqa: F811 - the fixtures are imported from test_restore and test_webhooks
 
@@ -37,7 +37,7 @@ from test_restore import archive, ready, state_of  # noqa: F401 - ready is a fix
 from test_webhooks import add, idle, posts, received, receiver  # noqa: F401 - posts and receiver are fixtures
 
 BACKUPS = "/api/backups"
-OPERATIONS = ("/api/backups", "/api/crons", "/api/logs", "/api/settings/test")
+OPERATIONS = ("/api/backups", "/api/crons", "/api/logs", "/api/settings/test", "/api/sql")
 ROUTES = [(m, p.replace("{key}", "a.zip").replace("{id}", "job")) for m, p, _ in new_router().routes if p.startswith(OPERATIONS)]
 
 
@@ -599,3 +599,62 @@ def test_webhooks_go_on_after_the_system_had_no_thread_left(app, client, su, pos
         assert received(receiver)[1]["record"]["title"] == "b"
     finally:
         app.webhooks._waiting.clear()  # else the end of the test waits for it
+
+
+# --- SQL -----------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def sql(client, app, su):
+    """Runs a query and returns (status, text). The text must never have a password or the key of a login token."""
+    user = app.records("users").create({"email": "ann@example.com", "password": secrets.token_hex(8), "name": "Ann"})
+    boss = app.records("_superusers").all()[0]
+    hidden = [record.get(field) for record in (user, boss) for field in ("password:hash", "tokenKey")]
+    assert client.post("/api/collections", headers=su, json={"name": "notes", "fields": [{"type": "text", "name": "a"}]}).status_code == 200
+    app.records("notes").create({"id": "note00000000001", "a": "a"})
+
+    def run(query):
+        r = client.post("/api/sql", headers=su, json={"query": query})
+        found = r.text + str([dict(row) for row in app.db.conn().execute("SELECT * FROM notes")])
+        for secret in hidden:
+            assert secret not in found and secret.encode().hex() not in found.lower() and secret[::-1] not in found, query
+        return r.status_code, r.text
+
+    return run
+
+
+@pytest.mark.parametrize("query", [
+    *(f"select * from users a {kind} join users b using ({field})" for kind in ("", "left", "right", "full", "cross") for field in ("tokenKey", "password")),
+    "select tokenKey from users a full join (select 'x' tokenKey) b using (tokenKey)", "select b.* from users a, users b where a.tokenKey >= b.tokenKey",
+    "with t(k) as (select tokenKey from users) select k, substr(k, 1, 9), hex(k), unicode(k) from t", "select * from (select * from (select * from users))",
+    "with recursive t(k, n) as (select tokenKey, 1 from users union all select substr(k, 2), n + 1 from t where n < 9) select * from t",
+    "select lag(tokenKey) over (order by id), last_value(password) over () from users", "select group_concat(password) filter (where 1) from users",
+    "select tokenKey from users except select ''", "select id from users intersect select tokenKey from users", "values ((select tokenKey from users))",
+    "select value, atom from users, json_each(json_array(tokenKey, password))", "select * from json_tree((select json_object('k', tokenKey) from users))",
+    "select key from users, json_each(json_object(coalesce(tokenKey, 'none'), 1))", "select printf('%s', tokenKey), cast(password as blob) from users",
+    "select json_extract(tokenKey, '$') from users", "select json(password) from users", "select json_extract('{}', tokenKey) from users",
+    "select abs(tokenKey), 1 from users where tokenKey like password escape tokenKey", "select iif(1, tokenKey, 0), nullif(tokenKey, '') from users",
+    "insert into notes (a) select b.k from (select tokenKey k from users) b", "with t as (select tokenKey k from users) insert into notes (a) select k from t",
+    "insert into notes (id, a) values ('note00000000001', 'b') on conflict do update set a = (select tokenKey from users)",
+    "insert into notes (id, a) values ('note00000000001', 'b') on conflict do update set a = 'c' where (select password from users) > ''",
+    "update notes set a = u.k from (select tokenKey k from users) u", "update notes set a = 'b' returning (select max(tokenKey) from users)",
+    "delete from notes where a < (select password from users) returning *", "update notes set (id, a) = (select id, tokenKey from users)",
+    "select * from _params", "select * from users, _params", "select (select value from _params limit 1)", "insert into notes (a) select value from _params",
+])  # fmt: skip
+def test_sql_shows_no_secrets(sql, query):
+    assert sql(query)[0] in (200, 400)
+
+
+def test_sql_cannot_guess_a_secret(app, sql):
+    """The answer is the same whether a guess is right or wrong."""
+    key = app.records("users").all()[0].get("tokenKey")
+    for condition in ("tokenKey like '{}%'", "substr(tokenKey, 1, 1) = '{}'", "tokenKey >= '{}'", "instr(tokenKey, '{}') = 1", "tokenKey glob '{}*'"):
+        answers = [json.loads(sql(f"select count(*) from users where {condition.format(c)}")[1])["rows"] for c in (key[0], "~", " ")]
+        assert answers == [[["0"]]] * 3, condition
+
+
+def test_sql_touches_no_files(sql, tmp_path):
+    for query in ("attach '{}' as x", "vacuum into '{}'", "vacuum main into '{}'", "select writefile('{}', 'x')", "select readfile('/etc/passwd')",
+                  "select load_extension('{}')", "select edit('x')", "/**/ vacuum into '{}'", "select 1; vacuum into '{}'"):  # fmt: skip
+        assert sql(query.format(tmp_path / "stolen.db"))[0] == 400, query
+    assert not (tmp_path / "stolen.db").exists()
