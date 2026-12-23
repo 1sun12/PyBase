@@ -104,7 +104,11 @@ class Cron:
             else:
                 # daemon: a job that outlives the wait in stop() mustn't keep the process alive
                 thread = self._running[job_id] = threading.Thread(target=self._call, args=(job,), name=f"cron-{job_id}", daemon=True)
-                thread.start()
+                try:
+                    thread.start()
+                except RuntimeError:  # the system has no thread left; the next run may work
+                    del self._running[job_id]
+                    log.exception("can't start the job %s", job_id)
         return True
 
     def _call(self, job: Job) -> None:

@@ -364,7 +364,6 @@ def test_starting_a_job_many_times_runs_it_once(client, app, su):
         app.cron.stop()
 
 
-@pytest.mark.xfail(strict=True, reason="#192")
 def test_jobs_run_again_after_the_system_had_no_thread_left(monkeypatch):
     """A flood of requests, or a limit such as TasksMax of systemd, can use up all threads for a moment."""
     from datetime import UTC, datetime
