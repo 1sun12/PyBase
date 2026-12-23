@@ -2,12 +2,12 @@
 
 [![CI](https://github.com/1sun12/PyBase/actions/workflows/ci.yml/badge.svg)](https://github.com/1sun12/PyBase/actions/workflows/ci.yml)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/1sun12/PyBase/blob/main/LICENSE)
 ![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-orange)
 
 **A backend you extend in Python.**
 
-PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and hooks written in Python, from a single command. It implements an existing, widely used backend API (see [Credits](#credits)), so clients written for that API, including its official JavaScript SDK, work against PyBase unchanged.
+PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and hooks written in Python, from a single command. It implements an existing, widely used backend API (see [Credits](https://github.com/1sun12/PyBase#credits)), so clients written for that API, including its official JavaScript SDK, work against PyBase unchanged.
 
 > PyBase is pre-alpha (0.2.7). Expect breaking changes before 1.0.
 
@@ -88,12 +88,16 @@ Hooks run in priority order. Code before `e.next()` runs before the action, and 
 
 ## Documentation
 
-- [Getting started](docs/GettingStarted.md): from nothing to a small app
-- [Python](docs/Python.md): hooks, your own routes, and using the data from Python
-- [Running PyBase](docs/Running.md): servers, proxies, backups and a checklist
-- [API reference](docs/README.md): every endpoint, with examples
+- [Getting started](https://github.com/1sun12/PyBase/blob/main/docs/GettingStarted.md): from nothing to a small app
+- [Python](https://github.com/1sun12/PyBase/blob/main/docs/Python.md): hooks, your own routes, and using the data from Python
+- [Running PyBase](https://github.com/1sun12/PyBase/blob/main/docs/Running.md): servers, proxies, backups and a checklist
+- [API reference](https://github.com/1sun12/PyBase/blob/main/docs/README.md): every endpoint, with examples
 
 ## How it works
+
+A request first passes the login check, CORS and the size limit. Then the API rules decide what the caller may read or change, and a change runs through your Python hooks before it's saved in SQLite. Once it's committed, the realtime broker sends it to the subscribers.
+
+PyBase runs as a single process. SQLite has one writer and a reader per thread, and the realtime broker lives in memory.
 
 ```mermaid
 flowchart LR
@@ -108,8 +112,6 @@ flowchart LR
     core -->|after commit| realtime
 ```
 
-PyBase runs as a single process. SQLite has one writer and a reader per thread, and the realtime broker lives in memory.
-
 ## Not supported yet
 
 Logs, backups, scheduled jobs, and an admin dashboard. These are planned for later versions.
@@ -121,7 +123,7 @@ uv run pytest                                 # the test suite
 npm ci --ignore-scripts --prefix tests/sdk    # optional: enables the JS SDK test (Node 22.3+)
 ```
 
-See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+See [CHANGELOG.md](https://github.com/1sun12/PyBase/blob/main/CHANGELOG.md) for what changed in each version.
 
 ## Credits
 
@@ -129,4 +131,4 @@ PyBase reimplements the HTTP API and behavior of [PocketBase](https://pocketbase
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Notices for the ported work are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+MIT. See [LICENSE](https://github.com/1sun12/PyBase/blob/main/LICENSE). Notices for the ported work are in [THIRD_PARTY_NOTICES](https://github.com/1sun12/PyBase/blob/main/THIRD_PARTY_NOTICES).

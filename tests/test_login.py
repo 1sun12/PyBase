@@ -152,7 +152,7 @@ def test_otp_requests(client, app, su, outbox, account, monkeypatch):
     unknown = post(client, "request-otp", {"email": "nobody@example.com"})
     assert unknown.status_code == 200 and re.fullmatch("[a-z0-9]{15}", unknown.json()["otpId"]) and outbox() == []  # like a real id
     ids = [post(client, "request-otp", {"email": account[0].get("email")}).json()["otpId"] for _ in range(14)]
-    assert len(outbox()) == 10 and len(set(ids)) == 10  # then the newest one is reused, without more mail
+    assert len(outbox()) == 10 and len(set(ids)) == 14  # then no more mail, and every answer still has its own id
     app.hooks.mailer_send.unbind_all()  # smtp is off, so sending fails
     with app.db.write() as tx:
         tx.execute("DELETE FROM `_otps`")

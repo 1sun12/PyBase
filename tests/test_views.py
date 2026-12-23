@@ -103,7 +103,7 @@ def test_records(client, app, su, demo):
     assert (made["viewQuery"], [f["name"] for f in made["fields"]]) == ("select id, id as demo, text, (number * 2) as double, select_many, bool from demo1", ["id", "demo", "text", "double", "select_many", "bool"])
     rows = items(client, "stats", sort="-text", expand="demo")
     assert [(r["id"], r["double"], r["bool"], r["select_many"], r["collectionName"]) for r in rows] == [(b.id, 4, True, ["a", "b"], "stats"), (a.id, 2, True, ["a", "b"], "stats")]
-    assert "expand" not in rows[0]  # demo1 has no view rule
+    assert rows[0]["expand"] == {}  # demo1 has no view rule, and the answer does not say that something is there
     client.patch("/api/collections/demo1", headers=su, json={"viewRule": ""})
     assert items(client, "stats", sort="-text", expand="demo")[0]["expand"]["demo"]["text"] == "y"
     assert [r["id"] for r in items(client, "stats", filter="double > 2 && select_many:each ?= 'a'")] == [b.id]

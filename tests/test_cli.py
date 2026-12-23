@@ -2,6 +2,8 @@
 
 import secrets
 
+import pytest
+
 from pybase.cli import main
 from pybase.core.app import App
 
@@ -93,6 +95,13 @@ def test_serve_loads_hooks_file(tmp_path, monkeypatch, capsys):
     assert "pybase superuser upsert EMAIL PASS" in out  # no superuser yet
 
 
+def test_superuser_uses_the_data_folder_of_the_app_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.py").write_text('from pybase import PyBase\n\napp = PyBase("my_data")\n')
+    assert main(["superuser", "upsert", f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)]) == 0
+    assert (tmp_path / "my_data" / "data.db").exists() and not (tmp_path / "pb_data").exists()
+
+
 def test_serve_without_hooks_file(tmp_path, monkeypatch, capsys):
     import pybase.apis.serve as serve_mod
 
@@ -104,6 +113,34 @@ def test_serve_without_hooks_file(tmp_path, monkeypatch, capsys):
     assert main(["serve"]) == 0
     assert (tmp_path / "pb_data" / "data.db").exists()
     assert "superuser upsert" not in capsys.readouterr().out  # a superuser exists: no hint
+
+
+def test_an_app_file_without_an_app_is_an_error(tmp_path, monkeypatch, capsys):
+    import contextlib
+
+    import pybase.apis.serve as serve_mod
+
+    started = []
+    monkeypatch.setattr(serve_mod.uvicorn, "run", lambda *a, **k: started.append(True))
+    hooks = tmp_path / "hooks.py"
+    hooks.write_text("from pybase import PyBase\n\nmy_app = PyBase()\n")
+    code = None
+    with contextlib.suppress(SystemExit):
+        code = main(["serve", "--dir", str(tmp_path / "data"), "--app", str(hooks)])
+    assert not started and code != 0
+    assert "app" in capsys.readouterr().err
+
+
+def test_an_error_in_the_app_file_keeps_its_traceback(tmp_path, monkeypatch):
+    import pybase.apis.serve as serve_mod
+
+    monkeypatch.setattr(serve_mod.uvicorn, "run", lambda *a, **k: None)
+    hooks = tmp_path / "hooks.py"
+    hooks.write_text('TIMEOUT = int("ten")\n')
+    with pytest.raises(ValueError, match="invalid literal"):
+        main(["serve", "--dir", str(tmp_path / "data"), "--app", str(hooks)])
+    with pytest.raises(ValueError, match="invalid literal"):
+        main(["superuser", "otp", "nobody@example.com", "--dir", str(tmp_path / "data"), "--app", str(hooks)])
 
 
 SLOW_MAIL = """

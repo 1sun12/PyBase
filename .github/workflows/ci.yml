@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:  # release.yml runs all of this before it publishes
 
 jobs:
   test:
@@ -36,6 +37,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the next step reads the pull request's commits
+      - name: No AI tool may be author, committer or co-author of a commit
+        if: github.event_name == 'pull_request'
+        run: |
+          ai='noreply@anthropic\.com|claude\[bot\]|noreply@openai\.com|cursoragent@cursor\.com|copilot@users\.noreply\.github\.com|copilot(-swe-agent)?\[bot\]|devin-ai-integration|google-labs-jules|@aider\.chat'
+          failed=0
+          # HEAD is GitHub's test merge: its first parent is main, its second the pull request.
+          for commit in $(git rev-list HEAD^1..HEAD^2); do
+            if git log -1 --format='Author: %an <%ae>%nCommitter: %cn <%ce>%n%B' "$commit" | grep -iE "^(author|committer|co-authored-by):.*($ai)"; then
+              echo "::error::Commit $commit names an AI tool. Commit under your own git identity, see CONTRIBUTING.md."
+              failed=1
+            fi
+          done
+          exit "$failed"
       - uses: docker://rhysd/actionlint:1.7.12  # checks the workflow files
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv run --frozen ruff check
@@ -46,7 +62,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Leave the diagram out of the PyPI page, which can't draw it
+        run: sed -i '/^...mermaid$/,/^...$/d' README.md
       - run: uv build
       - name: sdist must not ship reference/, docs/ or tests/
         run: "! tar tzf dist/*.tar.gz | grep -E '/(reference|docs|tests)/'"
-      - run: uv run --isolated --no-project --with dist/*.whl pybase --version
+      - name: The installed package must start and serve the API and every file of the dashboard
+        run: |
+          uv venv "$RUNNER_TEMP/env"
+          uv pip install --python "$RUNNER_TEMP/env" dist/*.whl
+          ui="$PWD/src/pybase/ui"
+          cd "$RUNNER_TEMP"
+          env/bin/pybase --version
+          env/bin/pybase serve &
+          curl -sSf --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8090/api/health
+          curl -sSf http://127.0.0.1:8090/_/ | cmp - "$ui/index.html"
+          for file in "$ui"/*; do
+            curl -sSf "http://127.0.0.1:8090/_/$(basename "$file")" | cmp - "$file"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist  # release.yml publishes these files
+          path: dist/
+          if-no-files-found: error

@@ -118,7 +118,6 @@ def test_a_slow_list_ends(app, ask, endless, monkeypatch):
         assert ends_within(app, 5, lambda path=path: ask("10.0.0.1", "GET", path)), path
 
 
-@pytest.mark.xfail(strict=True, reason="#142")
 def test_a_slow_create_rule_ends(app, ask, endless, monkeypatch):
     monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
     assert ends_within(app, 5, lambda: ask("10.0.0.1", "POST", "/api/collections/slow/records", json={"title": "no"}))
@@ -136,7 +135,6 @@ def test_back_relations_in_expand_end(app, client, su, ask, targets, monkeypatch
     assert ends_within(app, 5, lambda: ask("10.0.0.1", "GET", f"{OWNED}?perPage=500&expand={paths}"))
 
 
-@pytest.mark.xfail(strict=True, reason="#144")
 def test_slow_requests_from_a_few_addresses_leave_room_for_others(ask, endless, monkeypatch):
     monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 3)
     with ThreadPoolExecutor(40) as pool:
@@ -144,6 +142,16 @@ def test_slow_requests_from_a_few_addresses_leave_room_for_others(ask, endless, 
             pool.submit(ask, f"10.0.0.{i % 4}", "GET", "/api/collections/endless/records")
         time.sleep(0.5)
         status, seconds = ask("10.0.1.1", "GET", "/api/health")
+    assert status == 200 and seconds < 1
+
+
+def test_one_ipv6_connection_cannot_take_all_workers(ask, endless, monkeypatch):
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 3)
+    with ThreadPoolExecutor(45) as pool:
+        for i in range(45):  # each from another /64 of the same /48
+            pool.submit(ask, f"2001:db8:1:{i}::1", "GET", "/api/collections/endless/records")
+        time.sleep(0.5)
+        status, seconds = ask("2001:db8:2::1", "GET", "/api/health")
     assert status == 200 and seconds < 1
 
 
@@ -212,24 +220,74 @@ def test_a_large_cascade_does_not_block_readers(app, client, su, ask, targets):
 # --- memory ------------------------------------------------------------------------------------
 
 
+FORM = HEAD + b"Content-Type: multipart/form-data; boundary=b\r\nContent-Length: 20000200\r\n\r\n--b\r\nContent-Disposition: form-data; name=\"title\""
+LARGE = {
+    "json": HEAD + b"Content-Type: application/json\r\nContent-Length: 20000001\r\n\r\n",
+    "chunks": HEAD + b"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n" % 20_000_001,
+    "a form field": FORM + b"\r\n\r\n",
+    "a file": FORM + b"; filename=\"a\"\r\n\r\n",
+}
+
+
 @pytest.mark.skipif(not Path("/proc/self/statm").exists(), reason="reads the memory use from /proc")
-@pytest.mark.xfail(strict=True, reason="#145")
-def test_large_bodies_at_the_same_time_take_little_memory(server):
+@pytest.mark.parametrize("kind", LARGE)
+def test_large_bodies_at_the_same_time_take_little_memory(server, kind):
     process, port = server
     used = lambda: int(Path(f"/proc/{process.pid}/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")  # noqa: E731
     visit(port)
     before, connections = used(), []
     try:
-        for _ in range(6):  # one byte is missing, so that they all wait
-            c = socket.create_connection(("127.0.0.1", port), 10)
+        for _ in range(6):  # their end is missing, so that they all wait
+            c = socket.create_connection(("127.0.0.1", port), 1)
             connections.append(c)
-            c.sendall(HEAD + b"Content-Type: application/json\r\nContent-Length: 20000001\r\n\r\n" + b"a" * 20_000_000)
+            try:
+                c.sendall(LARGE[kind] + b"a" * 20_000_000)
+            except TimeoutError:  # the server doesn't read more than it has room for
+                assert kind != "a file"
         time.sleep(0.5)
         assert visit(port) < 2
         assert used() - before < 60_000_000
+        small = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        small.request("POST", RECORDS, json.dumps({"title": "a"}), {"Content-Type": "application/json"})
+        assert small.getresponse().status == 200
+        small.close()
     finally:
         for c in connections:
             c.close()
+
+
+def test_many_uploads_at_once_do_not_wait_for_each_other(server):
+    """Together they're larger than the memory for one address, and each file is small enough to stay in memory."""
+    part = b'--b\r\nContent-Disposition: form-data; name="f"; filename="a"\r\n\r\n' + b"x" * 900_000 + b"\r\n"
+
+    def upload(_):
+        conn = http.client.HTTPConnection("127.0.0.1", server[1], timeout=20)
+        conn.request("POST", RECORDS, part * 3 + b"--b--\r\n", {"Content-Type": "multipart/form-data; boundary=b"})
+        return conn.getresponse().status
+
+    with ThreadPoolExecutor(40) as pool:
+        assert set(pool.map(upload, range(40))) == {200}
+
+
+def test_one_large_form_does_not_wait_for_itself(server, client, su):
+    """It takes more than the memory for one address, and its files are too small to go to the disk."""
+    fields = [{"type": "file", "name": "f", "maxSelect": 999, "maxSize": 1_000_000}]
+    r = client.post("/api/collections", headers=su, json={"name": "albums", "createRule": "", "fields": fields})
+    assert r.status_code == 200, r.text
+    part = b'--b\r\nContent-Disposition: form-data; name="f"; filename="a"\r\n\r\n' + b"x" * 60_000 + b"\r\n"
+    conn = http.client.HTTPConnection("127.0.0.1", server[1], timeout=20)
+    conn.request("POST", "/api/collections/albums/records", part * 600 + b"--b--\r\n", {"Content-Type": "multipart/form-data; boundary=b"})
+    assert conn.getresponse().status == 200
+
+
+def test_large_bodies_wait_for_each_other(ask, targets, monkeypatch):
+    large = {"title": "a", "more": "x" * 20_000_000}
+    with ThreadPoolExecutor(4) as pool:
+        assert {f.result()[0] for f in [pool.submit(ask, "10.0.0.1", "POST", RECORDS, json=large) for _ in range(4)]} == {200}
+    monkeypatch.setattr("pybase.apis.router.BODY_WAIT", 0.1)
+    for _ in range(3):  # what a request took is free again after it, also when it failed
+        assert ask("10.0.0.1", "POST", RECORDS, content=b"{" * 20_000_000)[0] == 400
+        assert ask("10.0.0.1", "POST", RECORDS, json=large)[0] == 200
 
 
 def test_the_limits_forget_old_visitors(app, ask, monkeypatch):

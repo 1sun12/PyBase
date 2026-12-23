@@ -80,5 +80,6 @@ assert "status of 400" in console.pop()
 - Start commit messages with the branch name: `[fix/0026-import-ids]: Check the ids of imported collections`.
 - Update `docs/` when behaviour changes. Leave `CHANGELOG.md` and the version to the maintainer.
 - Never commit passwords, keys, `.env` files or real accounts. Tests create their accounts while they run.
+- Commit under your own git identity. AI tools are welcome as helpers, but never as author, committer or `Co-Authored-By` of a commit.
 - Never commit notes or instruction files for AI assistants. The shared `AGENTS.md` is the only exception.
 - In code, comments and commit messages, call the project that PyBase is compatible with "the reference server". Its name appears only in the README credits, `THIRD_PARTY_NOTICES` and the SDK package name.

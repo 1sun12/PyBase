@@ -210,15 +210,15 @@ def column(page, name):
 def test_collections_can_be_searched(page, dashboard):
     dashboard("#/collections/public")
     links = page.get_by_role("navigation").get_by_role("link")
-    expect(links).to_have_text(["closed", "owned", "public", "staff", "users", "_authOrigins", "_externalAuths", "_mfas", "_otps", "_superusers"])
+    expect(links).to_have_text(["closed", "owned", "public", "staff", "users", "_authOrigins", "_externalAuths", "_mfas", "_otps", "_superusers", "System collections", "New collection"])
     search = page.get_by_label("Search collections")
     search.fill("USERS")
-    expect(links.filter(visible=True)).to_have_text(["users", "_superusers"])
+    expect(links.filter(visible=True)).to_have_text(["users", "_superusers", "System collections", "New collection"])
     search.fill("nothing like this")
-    expect(links.filter(visible=True)).to_have_count(0)
+    expect(links.filter(visible=True)).to_have_text(["System collections", "New collection"])
     expect(page.get_by_text("No collection has this in its name.")).to_be_visible()
     search.fill("super")
-    links.filter(visible=True).click()
+    links.filter(visible=True).first.click()
     expect(page.get_by_role("heading", level=1)).to_have_text("_superusers")
 
 

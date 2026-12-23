@@ -7,6 +7,7 @@ file next to it with its content type, in the layout other compatible servers re
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -152,8 +153,22 @@ def file_name(value: Any) -> str:
 class LocalStorage:
     """Files under one directory, addressed by ``a/b/c`` keys that can't leave it."""
 
-    def __init__(self, root: str | Path) -> None:
+    def __init__(self, root: str | Path, backups: Any = None) -> None:
         self.root = Path(root)
+        self._backups = backups  # its `held` is a folder while a backup is made, else None
+
+    def _remove(self, path: Path) -> None:
+        """Delete a file. While a backup is made, move it away instead: the backup's records may still name it."""
+        held = self._backups.held if self._backups else None
+        if held is not None:
+            target = held / path.relative_to(self.root)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(path, target)
+                return
+            except OSError:  # there is no such file, or the backup has just ended
+                pass
+        path.unlink(missing_ok=True)
 
     def path(self, key: str) -> Path:
         parts = key.split("/")
@@ -214,7 +229,7 @@ class LocalStorage:
             return  # a name this server would never store
         for p in (path, path.with_name(path.name + ".attrs")):
             try:
-                p.unlink(missing_ok=True)
+                self._remove(p)
             except OSError:
                 log.warning("failed to delete %s", p, exc_info=True)
         shutil.rmtree(path.parent / f"thumbs_{path.name}", ignore_errors=True)
@@ -224,7 +239,13 @@ class LocalStorage:
             pass
 
     def delete_dir(self, key: str) -> None:
-        shutil.rmtree(self.path(key), ignore_errors=True)
+        path = self.path(key)
+        if self._backups and self._backups.held is not None:
+            for folder, _, files in path.walk():
+                for name in files:
+                    with contextlib.suppress(OSError):
+                        self._remove(folder / name)
+        shutil.rmtree(path, ignore_errors=True)
 
     def create_thumb(self, key: str, thumb_key: str, size: str) -> None:
         """Write a resized copy of an image. ``WxH`` crops from the center, ``t``/``b`` from the top or

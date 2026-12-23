@@ -1,5 +1,6 @@
 // The addresses of the pages, and the frame around them.
 import { api, currentLogin, endLogin } from "./api.js";
+import { editCollectionPage, newCollectionPage, systemCollectionsPage } from "./collection.js";
 import { el } from "./dom.js";
 import { emailPage } from "./email.js";
 import { loginPage } from "./login.js";
@@ -8,6 +9,9 @@ import { recordsPage } from "./records.js";
 // An address after the #, and the function that fills the page: (view, ...groups of the address, the query after ?).
 // It may return a promise. What it throws is shown on the page. The first h1 becomes the title of the tab.
 const PAGES = [
+  [/^\/new-collection$/, newCollectionPage],
+  [/^\/system-collections$/, systemCollectionsPage],
+  [/^\/collections\/([^/]+)\/edit$/, editCollectionPage],
   [/^\/$/, home],
   [/^\/collections\/([^/]+)$/, recordsPage],
 ];
@@ -19,7 +23,7 @@ let turn = 0;
 async function home(view) {
   const first = (await frame).collections.find((c) => !c.system);
   if (first) location.replace(hrefOf(first.name));
-  else view.append(el("h1", {}, "No collections yet"), el("p", {}, "Create one with the API."));
+  else view.append(el("h1", {}, "No collections yet"), el("a", { href: "#/new-collection" }, "Create the first one"));
 }
 
 const hrefOf = (name) => `#/collections/${encodeURIComponent(name)}`;
@@ -55,6 +59,8 @@ async function openFrame() {
   const nav = el("nav", { id: "nav", "aria-label": "Places" },
     el("strong", { class: "app-name" }, name),
     ...collectionList(items),
+    el("a", { href: "#/system-collections" }, "System collections"),
+    el("a", { href: "#/new-collection" }, "New collection"),
     el("div", { class: "account" }, el("span", { class: "muted" }, currentLogin().email),
       el("button", { type: "button", class: "link", click: () => endLogin() }, "Log out")));
   const menu = el("button", {
@@ -135,4 +141,5 @@ async function show(note) {
 
 window.addEventListener("hashchange", () => show());
 window.addEventListener("login", (event) => show(event.detail));
+window.addEventListener("collections", () => { frame = null; show(); }); // one was created, changed or deleted
 show();

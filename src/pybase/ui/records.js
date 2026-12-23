@@ -179,7 +179,7 @@ export async function recordsPage(view, name, query) {
 
   view.append(
     el("header", { class: "request" }, el("strong", {}, "GET"), " ", request),
-    el("h1", {}, collection.name), filterForm, selection, note, table,
+    el("div", { class: "heading" }, el("h1", {}, collection.name), el("a", { href: `#/collections/${encodeURIComponent(collection.name)}/edit` }, "Fields and indexes")), filterForm, selection, note, table,
     el("div", { class: "pager" }, range, pages));
 
   function sortBy(column) {

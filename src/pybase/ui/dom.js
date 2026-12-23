@@ -22,9 +22,10 @@ export function message(text) {
   timer = setTimeout(() => { node.textContent = ""; }, 8000);
 }
 
-/** Ask before something loses or exposes data. `action` and `cancel` are the buttons, `content` says what will happen. */
+/** Ask before something loses or exposes data. `action` and `cancel` are the buttons, `content` says what will happen, and its inputs must be valid. */
 export function confirmDialog(title, action, cancel, ...content) {
   return new Promise((resolve) => {
+    const valid = () => [...dialog.querySelectorAll("input")].every((input) => input.reportValidity());
     const dialog = el("dialog", {
       role: "alertdialog", "aria-labelledby": "dialog-title", "aria-describedby": "dialog-content",
       close: () => { dialog.remove(); resolve(dialog.returnValue === "yes"); },
@@ -33,7 +34,7 @@ export function confirmDialog(title, action, cancel, ...content) {
     el("div", { id: "dialog-content" }, ...content),
     el("div", { class: "buttons" },
       el("button", { type: "button", click: () => dialog.close() }, cancel), // first, so it has the focus
-      el("button", { type: "button", class: "danger", click: () => dialog.close("yes") }, action)));
+      el("button", { type: "button", class: "danger", click: () => valid() && dialog.close("yes") }, action)));
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -62,7 +63,7 @@ export function showErrors(form, error) {
     }
   }
   const first = form.querySelector("[aria-invalid]");
-  if (!first || rest.length) form.lastElementChild.before(el("p", { class: "error", role: "alert" }, [error.message, ...rest].join(" ")));
+  if (!first || rest.length) (form.querySelector(".save") ?? form.lastElementChild).before(el("p", { class: "error", role: "alert" }, [error.message, ...rest].join(" ")));
   first?.focus();
 }
 
