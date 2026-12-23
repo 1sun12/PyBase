@@ -11,9 +11,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from starlette.testclient import TestClient
-
-from pybase.apis import new_asgi
 
 RECORDS = "/api/collections/public/records"
 OWNED = "/api/collections/owned/records"
@@ -272,18 +269,15 @@ def test_many_uploads_at_once_do_not_wait_for_each_other(server):
         assert set(pool.map(upload, range(40))) == {200}
 
 
-def test_one_large_form_does_not_wait_for_itself(app, client, su, monkeypatch):
-    """It takes more than the memory for one address."""
-    monkeypatch.setattr("pybase.apis.router.ADDRESS_MEMORY", 1_000_000)
-    monkeypatch.setattr("pybase.apis.router.BODY_WAIT", 1)
-    fields = [{"type": "file", "name": "f", "maxSelect": 99, "maxSize": 1_000_000}]
+def test_one_large_form_does_not_wait_for_itself(server, client, su):
+    """It takes more than the memory for one address, and its files are too small to go to the disk."""
+    fields = [{"type": "file", "name": "f", "maxSelect": 999, "maxSize": 1_000_000}]
     r = client.post("/api/collections", headers=su, json={"name": "albums", "createRule": "", "fields": fields})
     assert r.status_code == 200, r.text
     part = b'--b\r\nContent-Disposition: form-data; name="f"; filename="a"\r\n\r\n' + b"x" * 60_000 + b"\r\n"
-    body = (part if i < 50 else b"--b--\r\n" for i in range(51))  # sent in pieces
-    with TestClient(new_asgi(app)) as c:
-        r = c.post("/api/collections/albums/records", content=body, headers={"Content-Type": "multipart/form-data; boundary=b"})
-    assert r.status_code == 200, r.text
+    conn = http.client.HTTPConnection("127.0.0.1", server[1], timeout=20)
+    conn.request("POST", "/api/collections/albums/records", part * 600 + b"--b--\r\n", {"Content-Type": "multipart/form-data; boundary=b"})
+    assert conn.getresponse().status == 200
 
 
 def test_large_bodies_wait_for_each_other(ask, targets, monkeypatch):
