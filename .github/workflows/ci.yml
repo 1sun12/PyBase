@@ -33,6 +33,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the next step reads the pull request's commits
+      - name: No AI tool may be author, committer or co-author of a commit
+        if: github.event_name == 'pull_request'
+        run: |
+          ai='noreply@anthropic\.com|claude\[bot\]|noreply@openai\.com|cursoragent@cursor\.com|copilot@users\.noreply\.github\.com|copilot(-swe-agent)?\[bot\]|devin-ai-integration|google-labs-jules|@aider\.chat'
+          failed=0
+          # HEAD is GitHub's test merge: its first parent is main, its second the pull request.
+          for commit in $(git rev-list HEAD^1..HEAD^2); do
+            if git log -1 --format='Author: %an <%ae>%nCommitter: %cn <%ce>%n%B' "$commit" | grep -iE "^(author|committer|co-authored-by):.*($ai)"; then
+              echo "::error::Commit $commit names an AI tool. Commit under your own git identity, see CONTRIBUTING.md."
+              failed=1
+            fi
+          done
+          exit "$failed"
       - uses: docker://rhysd/actionlint:1.7.12  # checks the workflow files
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv run --frozen ruff check
