@@ -81,7 +81,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#69](https://github.com/1sun12/PyBase/issues/69) | Attack suite: malformed requests and values | 0.3.0 | `test/0043-attack-bad-input` | Mango | in review | #60 |  |
 | [#70](https://github.com/1sun12/PyBase/issues/70) | Attack suite: overloading the server | 0.3.0 | `test/0044-attack-overload` | CodeDemon | done | #60 |  |
 | [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | done | #60 |  |
-| [#73](https://github.com/1sun12/PyBase/issues/73) | Store requests and errors in a log database | 0.2.9 | `feat/0050-log-storage` | CodeDemon | claimed | #16, #17 | #76, #77, #80, #81, #83, #101 |
+| [#73](https://github.com/1sun12/PyBase/issues/73) | Store requests and errors in a log database | 0.2.9 | `feat/0050-log-storage` | CodeDemon | in review | #16, #17 | #76, #77, #80, #81, #83, #101 |
 | [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | claimed | #73 |  |
 | [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
 | [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | claimed | #73, #76 | #73, #76, #80, #83, #101 |
