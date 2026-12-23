@@ -8,13 +8,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pybase.core import collection as C
+from pybase.core.backups import BackupError
 from pybase.core.otps import cutoff
+from pybase.tools.validation import ValidationError
 
-__all__ = ["delete_expired", "delete_old_logs", "optimize_databases", "register"]
+__all__ = ["AUTO_BACKUP", "delete_expired", "delete_old_logs", "load_backup_job", "optimize_databases", "register"]
 
 log = logging.getLogger("pybase.cleanup")
 
 VACUUM_AFTER = 50_000  # deleted log entries
+AUTO_BACKUP = "__pbAutoBackup__"
 
 
 def register(app: Any) -> None:
@@ -34,6 +37,25 @@ def register(app: Any) -> None:
     app.cron.add("__pbOTPCleanup__", "0 * * * *", lambda: delete_expired(app, "_otps", "otp"))
     app.cron.add("__pbMFACleanup__", "0 * * * *", lambda: delete_expired(app, "_mfas", "mfa"))
     app.cron.add("__pbDBOptimize__", "0 */12 * * *", lambda: optimize_databases(app))
+
+
+def load_backup_job(app: Any) -> None:
+    """Make the job follow ``backups.cron``. Call this after the settings are loaded or changed."""
+
+    def job() -> None:
+        try:
+            app.backups.create_auto(app.settings["backups"]["cronMaxKeep"])
+        except (BackupError, ValidationError) as err:  # for example, a backup is being made just now
+            log.error("the scheduled backup failed: %s", err)
+
+    expression = app.settings["backups"]["cron"]
+    try:
+        if expression:
+            app.cron.add(AUTO_BACKUP, expression, job)
+            return
+    except ValueError as err:  # stored by an older version or by hand; the API refuses it
+        log.error("no scheduled backups: %s", err)
+    app.cron.remove(AUTO_BACKUP)
 
 
 def delete_old_logs(app: Any) -> int:

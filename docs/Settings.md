@@ -40,6 +40,8 @@ Returns the updated settings. A value of the wrong type returns 400 `An error oc
 | `logs.minLevel` | `0` | The lowest level to store: `-4` debug, `0` info, `4` warning, `8` error. |
 | `logs.logIP`, `logs.logAuthId` | `true`, `false` | Store the visitor's IP address, and the id of the logged-in account. |
 | `logs.maxDataSize` | `0` | The largest `data` of an entry in bytes. `0` means 16 KiB. |
+| `backups.cron` | empty | When to make [scheduled backups](Backups.md#make-backups-on-a-schedule), as a [cron expression](Jobs.md#schedules). Empty means never. |
+| `backups.cronMaxKeep` | `3` | How many scheduled backups to keep. At least `1`. |
 | `rateLimits.*` | on for new installations | See [rate limits](#rate-limits). |
 | `trustedProxy.*` | empty | See [behind a proxy](#behind-a-proxy). |
 | `smtp.*` | off | The mail server. See [Email](Email.md#set-up-smtp). |
@@ -117,4 +119,4 @@ Only do this when PyBase can't be reached except through the proxy, and the prox
 
 ## Not available yet
 
-The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `s3.enabled`, `backups.cron`, `backups.s3.enabled` and `superuserIPs`.
+The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `s3.enabled`, `backups.s3.enabled` and `superuserIPs`.
