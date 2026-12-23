@@ -320,7 +320,17 @@ def test_forbidden_words(client, visitors, targets):
 # --- hooks -----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("visitor", ["guest", "owner", pytest.param("superuser", marks=pytest.mark.xfail(strict=True, reason="#118"))])
+@pytest.mark.parametrize("visitor", ["guest", "owner", "superuser"])
+def test_what_a_request_hook_hides_stays_hidden(client, app, visitors, targets, visitor):
+    @app.on_record_view_request("public")
+    def hide(e):
+        e.record.hide("title")
+        e.next()
+
+    assert "title" not in client.get(f"{URL}/public/records/{targets['public'].id}", headers=visitors[visitor]).json()
+
+
+@pytest.mark.parametrize("visitor", ["guest", "owner", "superuser"])
 @pytest.mark.parametrize("before", [True, False])
 def test_what_a_hook_hides_stays_hidden(client, app, visitors, targets, visitor, before):
     @app.on_record_enrich("public")
@@ -338,3 +348,4 @@ def test_what_a_hook_hides_stays_hidden(client, app, visitors, targets, visitor,
     viewed = client.get(f"{URL}/public/records/{targets['public'].id}", headers=headers).json()
     expanded = client.get(f"{URL}/doors/records?expand=to", headers=headers).json()["items"][0]["expand"]["to"]
     assert ["title" in r for r in (listed, viewed, expanded)] == [False] * 3
+    assert ["secret" in r for r in (listed, viewed, expanded)] == [visitor == "superuser"] * 3

@@ -238,10 +238,11 @@ def _expand_fetch(app: Any, info: RequestInfo) -> Any:
 
 
 def _resolve_flags(app: Any, records_list: list[Record], info: RequestInfo) -> None:
-    """``autoResolveRecordsFlags``: superusers see everything; owners and managers see emails."""
+    """``autoResolveRecordsFlags``: superusers see everything that no hook has hidden; owners and managers see emails."""
     if info.is_superuser():
         for rec in records_list:
-            rec.unhide(*(f["name"] for f in rec.collection["fields"]))
+            # only a hook can have hidden a field of this record, and that counts for superusers too
+            rec.unhide(*(f["name"] for f in rec.collection["fields"] if rec.visibility.get(f["name"], True)))
             rec.ignore_email_visibility = True
         return
     if not records_list or records_list[0].collection["type"] != "auth":
