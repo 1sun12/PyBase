@@ -7,7 +7,6 @@ thread pool, because the database is synchronous. A handler returns a ``Response
 
 from __future__ import annotations
 
-import asyncio
 import ipaddress
 import json
 import logging
@@ -16,7 +15,6 @@ import time
 from decimal import Decimal
 from collections.abc import Callable
 from typing import Any
-from weakref import WeakValueDictionary
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -32,6 +30,7 @@ from pybase.apis.errors import ApiError, bad_request, to_api_error
 from pybase.core import logs
 from pybase.core.records import RecordError
 from pybase.tools.filesystem import File
+from pybase.tools.limiter import Shares
 from pybase.tools.types import json_loads
 from pybase.tools.validation import ValidationErrors
 
@@ -40,7 +39,8 @@ __all__ = ["RequestEvent", "Router", "build_asgi", "dumps"]
 log = logging.getLogger("pybase")
 
 DEFAULT_MAX_BODY_SIZE = 32 << 20
-MAX_PARALLEL = 10  # handlers one client may run at once; the thread pool has 40 threads for everyone
+WORKERS = 40  # the threads for all handlers, the default of Starlette's pool
+MAX_PARALLEL = 10  # handlers one address may run at once, or fewer when others are busy too (Shares)
 LOG_KEY = "pybase.log"  # in the ASGI scope: what the request log needs to know from the route
 MAX_LOGGED_URL = 3000
 CORS_METHODS = "GET,HEAD,PUT,PATCH,POST,DELETE"
@@ -204,9 +204,9 @@ def build_asgi(
 
     ``before(e, route)`` runs ahead of every handler, and before the body is read.
     """
-    from pybase.apis.rate_limit import _client_key  # local import: rate_limit imports this module
+    from pybase.apis.rate_limit import _visitor  # local import: rate_limit imports this module
 
-    slots: WeakValueDictionary[str, asyncio.Semaphore] = WeakValueDictionary()  # by client, only while it has requests
+    workers = Shares(WORKERS, MAX_PARALLEL)
 
     def endpoint(handler: Handler, route: str, custom: bool) -> Callable[[Request], Any]:
         async def run(request: Request) -> Response:
@@ -229,8 +229,7 @@ def build_asgi(
                         raise
                     except Exception as err:  # noqa: BLE001 - reported by bind_body as a bad request
                         e.form_error = err
-                slot = slots.setdefault(_client_key(e.ip), asyncio.Semaphore(MAX_PARALLEL))
-                async with slot:  # the rest wait here, without holding a thread
+                async with workers.place(_visitor(e.ip)):  # the rest wait here, without holding a thread
                     in_custom = custom
                     response = await run_in_threadpool(handler, e)
                 return response if response is not None else Response(status_code=204)
