@@ -14,6 +14,7 @@ from pybase.core import collection as C
 from pybase.core import records
 from pybase.core import settings as S
 from pybase.core import view
+from pybase.core.backups import Backups
 from pybase.core.db import DB
 from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks, MailerEvent
 from pybase.core.logs import Logs
@@ -49,6 +50,7 @@ class App:
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
         self.limiter = RateLimiter()  # in memory (one process only)
+        self.backups = Backups(self)
         self.cron = Cron()  # scheduled jobs; they run while the server runs
         self._sent: dict[tuple[str, str, str], float] = {}  # (kind, collection, record) -> when it may be sent again
         self._sent_lock = threading.Lock()
@@ -102,7 +104,7 @@ class App:
     @property
     def storage(self) -> LocalStorage:
         """The uploaded files, under ``pb_data/storage``."""
-        return LocalStorage(self.data_dir / "storage")
+        return LocalStorage(self.data_dir / "storage", self.backups)
 
     def save_settings(self, patch: dict[str, Any]) -> None:
         """Merge ``patch`` into the settings and store them. Raises ``ValidationErrors``."""

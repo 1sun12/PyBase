@@ -23,6 +23,7 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
     """
     host, _, port = http.rpartition(":")
     app.bootstrap()
+    app.backups.clean()
     router = router or new_router()
 
     class Protocol(AutoHTTPProtocol):

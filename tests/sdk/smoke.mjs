@@ -218,4 +218,16 @@ if (jobs.length) await admin.crons.run(jobs[0].id);
 await assert.rejects(admin.crons.run("missing"), (e) => e.status === 404);
 await assert.rejects(pb.crons.getFullList(), (e) => e.status === 401);
 
+// --- backups
+await admin.backups.create("smoke.zip");
+await assert.rejects(admin.backups.create("smoke.zip"), (e) => e.status === 400 && e.response.data.name.code === "validation_backup_name_exists");
+const backupUrl = admin.backups.getDownloadURL(await admin.files.getToken(), "smoke.zip");
+const zip = await (await fetch(backupUrl)).blob();
+assert.equal((await admin.backups.getFullList())[0].size, zip.size);
+await admin.backups.upload({ file: new File([zip], "copy.zip") });
+assert.deepEqual((await admin.backups.getFullList()).map((b) => b.key), ["copy.zip", "smoke.zip"]);
+for (const key of ["copy.zip", "smoke.zip"]) await admin.backups.delete(key);
+assert.deepEqual(await admin.backups.getFullList(), []);
+await assert.rejects(pb.backups.create("x.zip"), (e) => e.status === 401);
+
 console.log("sdk smoke: ok");
