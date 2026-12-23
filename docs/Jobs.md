@@ -34,7 +34,7 @@ app.cron.add("cleanup", "0 3 * * *", cleanup)  # every day at 03:00 UTC
 | `__pbDBOptimize__` | Every 12 hours | Shortens SQLite's WAL files, and refreshes its statistics so that queries stay fast. |
 | `__pbAutoBackup__` | `backups.cron` | Makes a [scheduled backup](Backups.md#make-backups-on-a-schedule). Only there while `backups.cron` is set. |
 
-To change one, add a job with the same id in your app file. To switch one off, use `app.cron.remove("__pbLogsCleanup__")`.
+To change one, add a job with the same id in your app file. To switch one off, use `app.cron.remove("__pbLogsCleanup__")`. `__pbAutoBackup__` is different: it always follows `backups.cron`, so change that setting instead.
 
 ## Schedules
 
