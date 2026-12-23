@@ -40,8 +40,9 @@ class App:
             e.next()
     """
 
-    def __init__(self, data_dir: str | Path = "pb_data") -> None:
+    def __init__(self, data_dir: str | Path = "pb_data", migrations_dir: str | Path = "migrations") -> None:
         self.data_dir = Path(data_dir)
+        self.migrations_dir = Path(migrations_dir)  # serve() and `pybase migrate` run the files in it
         self.db: DB | None = None  # type: ignore[assignment]
         self.settings: dict[str, Any] = {}  # loaded by bootstrap; change it with save_settings
         self.hooks = Hooks()
@@ -96,8 +97,9 @@ class App:
     def save_settings(self, patch: dict[str, Any]) -> None:
         """Merge ``patch`` into the settings and store them. Raises ``ValidationErrors``."""
         with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
-            new = S.updated(self.settings, patch)
-            errors = S.validate(new, self.settings)
+            old = S.load(tx)  # self.settings is behind if this transaction has already saved some
+            new = S.updated(old, patch)
+            errors = S.validate(new, old)
             if errors:
                 raise errors
             S.save(tx, new)

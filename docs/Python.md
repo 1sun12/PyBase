@@ -21,7 +21,7 @@ Restart the server after a change.
 
 One thing to know:
 
-- `pybase superuser` loads the app file too, to use the same data folder. It takes `--app` and `--dir` like `pybase serve`.
+- `pybase superuser` and `pybase migrate` load the app file too, to use the same folders. They take `--app` and `--dir` like `pybase serve`.
 
 ## Hooks
 
@@ -208,6 +208,10 @@ Any other exception in your route is a bug: the client gets a 500, and the trace
 ## Scheduled jobs
 
 `app.cron.add(id, expression, function)` runs a function on a schedule while the server runs. See [Scheduled jobs](Jobs.md).
+
+## Migrations
+
+A migration file changes the data once on every server, for example to fill a new field. See [Migrations](Migrations.md).
 
 ## Scripts
 
