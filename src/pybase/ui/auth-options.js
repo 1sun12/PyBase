@@ -2,6 +2,7 @@
 import { api, currentLogin } from "./api.js";
 import { confirmDialog, el, field, message } from "./dom.js";
 import { button, optionInput, select, textarea } from "./inputs.js";
+import { ruleInput } from "./rules.js";
 
 const LABELS = {
   authRule: "Who can log in", manageRule: "Who can manage the accounts", passwordAuth: "Password login", otp: "One-time codes",
@@ -93,24 +94,7 @@ export function authOptions({ state, providers, unique, names, changed, redraw }
 
   /** A rule: nobody but superusers (null), everyone (""), or a filter. */
   function rule(key, note, choices) {
-    const writing = draft[key] || opened.has(key);
-    const node = el("div", { class: "rule" },
-      select(LABELS[key], [...choices, ["filter", "Whoever matches a filter"]], writing ? "filter" : String(draft[key]), (choice) => {
-        if (choice === "filter") opened.add(key); // the draft stays as it is until a filter is written
-        else {
-          opened.delete(key);
-          draft[key] = choice === "null" ? null : "";
-        }
-        redraw(choice === "filter" ? key : `${key}-choice`);
-      }, { name: `${key}-choice`, disabled: superusers }));
-    if (writing) {
-      node.append(field("Filter", {
-        name: key, value: draft[key] ?? "", required: true, disabled: superusers, class: "code", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
-        input: (event) => { opened.add(key); draft[key] = event.target.value; changed(); },
-      }));
-    }
-    node.append(el("small", { class: "muted" }, note));
-    return node;
+    return ruleInput({ draft, opened, key, label: LABELS[key], note, choices, locked: superusers, changed, redraw });
   }
 
   /** The test of a saved email text. It's made once, so that the address and the result stay when the form is drawn again. */
