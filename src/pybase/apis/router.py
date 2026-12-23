@@ -95,7 +95,10 @@ class RequestEvent:
     @property
     def ip(self) -> str:
         """The client's IP: from a ``trustedProxy`` header if one is set up, else the connection's."""
-        config = self.app.settings["trustedProxy"]
+        return self.ip_with(self.app.settings["trustedProxy"])
+
+    def ip_with(self, config: dict[str, Any]) -> str:
+        """``ip``, if ``config`` were the ``trustedProxy`` setting."""
         for name in config["headers"]:
             values = self.request.headers.getlist(name)
             parts = values[-1].split(",") if values else []  # the last header is the one the proxy wrote

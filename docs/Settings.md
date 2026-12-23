@@ -41,6 +41,7 @@ Returns the updated settings. A value of the wrong type returns 400 `An error oc
 | `logs.logIP`, `logs.logAuthId` | `true`, `false` | Store the visitor's IP address, and the id of the logged-in account. |
 | `logs.maxDataSize` | `0` | The largest `data` of an entry in bytes. `0` means 16 KiB. |
 | `rateLimits.*` | on for new installations | See [rate limits](#rate-limits). |
+| `superuserIPs` | empty | The addresses superusers may use. See [superuser addresses](#superuser-addresses). |
 | `trustedProxy.*` | empty | See [behind a proxy](#behind-a-proxy). |
 | `smtp.*` | off | The mail server. See [Email](Email.md#set-up-smtp). |
 | `webhooks` | empty | Addresses that are told about record changes. See [Webhooks](Webhooks.md). |
@@ -106,6 +107,26 @@ PyBase stores every request in `pb_data/auxiliary.db`, in the table `_logs`, tog
 - A [scheduled job](Jobs.md#pybases-own-jobs) deletes entries older than `logs.maxDays` every 6 hours, while the server runs. To clear all of them, use [`DELETE /api/logs`](Logs.md#clear-the-logs).
 - Changing `logs.maxDays` or `logs.minLevel` deletes at once what the new values wouldn't store. `logs.maxDays` `0` deletes everything.
 
+## Superuser addresses
+
+With `superuserIPs` set, a stolen superuser password or token is useless from anywhere else:
+
+```json
+{ "superuserIPs": ["203.0.113.7", "10.0.0.0/8"] }
+```
+
+- The list takes single IP addresses and subnets, IPv4 and IPv6. An empty list allows every address.
+- From any other address, superusers get 403 `Superusers aren't allowed from this IP address.` This covers every way to log in, password resets, existing tokens, and [file tokens](Files.md#protected-files). [Realtime](Realtime.md) clients of superusers get no more events there. Other accounts and guests aren't affected.
+- **Behind a proxy, set [`trustedProxy`](#behind-a-proxy) first.** Until then, everyone has the address of the proxy.
+- You can't lock yourself out by accident: a change of `superuserIPs` or `trustedProxy` that would exclude the address you send it from returns 400 with the code `validation_own_ip_missing`.
+
+If your address changes later, set a new list on the server, or clear it by giving no address. Then restart PyBase, because a running server doesn't notice the change:
+
+```sh
+pybase superuser ips 203.0.113.7 10.0.0.0/8
+pybase superuser ips
+```
+
 ## Behind a proxy
 
 If PyBase runs behind a reverse proxy, every request seems to come from the proxy, and **all your visitors share one rate limit**, the 10 parallel requests and the memory for large bodies. Name the header in which your proxy sends the visitor's address:
@@ -118,4 +139,4 @@ Only do this when PyBase can't be reached except through the proxy, and the prox
 
 ## Not available yet
 
-The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `s3.enabled`, `backups.cron`, `backups.s3.enabled` and `superuserIPs`.
+The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `s3.enabled`, `backups.cron` and `backups.s3.enabled`.
