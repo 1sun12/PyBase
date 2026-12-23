@@ -15,7 +15,7 @@ PyBase is **pre-alpha**. It hasn't had a security review yet, so don't use it fo
 |---|---|---|
 | `--dir` | `pb_data` | The data folder. For every command |
 | `--http` | `127.0.0.1:8090` | The address to listen on. For `serve`. Use `0.0.0.0:8090` to accept other machines |
-| `--app` | `main.py`, if it exists | Your [app file](Python.md#the-app-file). For `serve` |
+| `--app` | `main.py`, if it exists | Your [app file](Python.md#the-app-file). For `serve` and `superuser` |
 
 A password on the command line can end up in your shell's history. Most shells skip a command that starts with a space.
 

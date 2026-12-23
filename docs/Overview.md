@@ -79,7 +79,7 @@ Rules use the [filter syntax](Filters.md), including `@request.auth.*` for the l
 
 Every record has `id` (15 lowercase letters and digits), `collectionId` and `collectionName`, plus its fields. Timestamps are not automatic: add `autodate` fields named `created` and `updated` to a collection to get them ([example](Collections.md#create-a-collection)). The built-in `users` and `_superusers` collections have both. Dates are UTC strings in the format `2026-01-31 13:45:00.000Z`.
 
-Fields marked `hidden` are only returned to superusers. In auth collections, `password` and `tokenKey` are never returned, and `email` is only returned to the record's owner, to superusers, or when the record's `emailVisibility` is `true`.
+Fields marked `hidden` are only returned to superusers. In auth collections, `password` and `tokenKey` are never returned, and `email` is only returned to the record's owner, to superusers, or when the record's `emailVisibility` is `true`. In a client's `filter` and `sort`, an email whose `emailVisibility` is `false` counts as empty, except for superusers.
 
 ## Health check
 
