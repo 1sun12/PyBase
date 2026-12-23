@@ -103,7 +103,7 @@ sqlite3 pb_data/auxiliary.db "SELECT created, level, message, data FROM _logs OR
 
 - `execTime` is in milliseconds. `auth` is the collection of the logged-in account, and empty for guests. Answers from 400 on have the level `8`, others `0`. Browser preflight requests (`OPTIONS`) aren't stored.
 - `userIP` is the visitor's address and `remoteIP` the one of the connection. They differ [behind a proxy](#behind-a-proxy).
-- Login tokens are replaced by `***`: the `token` parameter, everything that looks like a PyBase token, and the code of an OAuth2 login. The `Authorization` header is never stored. Other parameters are, so don't put secrets of your own in a URL.
+- Login tokens and passwords are replaced by `***`: the parameters `token`, `password`, `passwordConfirm` and `oldPassword`, everything that looks like a PyBase token, and the code of an OAuth2 login. The `Authorization` header is never stored. Other parameters are, so don't put secrets of your own in a URL.
 - Your own messages are stored too if their logger's name starts with `pybase.`: `logging.getLogger("pybase.shop").info("sold %s", name)`. If you set a level on the `pybase` logger yourself, lower messages aren't stored.
 - Entries are written in groups, up to 3 seconds later, and when the server stops. If the log database can't be written, requests still work, and the reason is printed once.
 - Entries larger than `logs.maxDataSize` are shortened, and get `"__pb_truncated__": true`.

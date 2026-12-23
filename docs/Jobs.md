@@ -21,7 +21,7 @@ app.cron.add("cleanup", "0 3 * * *", cleanup)  # every day at 03:00 UTC
 - Jobs run only while the server runs, each in its own thread. A time that passes while the server is down isn't made up.
 - An error in a job is logged, and the other jobs keep running.
 - A job that is still running isn't started a second time. The skipped start is logged.
-- Stopping the server starts no new jobs, and waits up to 10 seconds for the running ones.
+- Stopping the server starts no new jobs, and waits up to 10 seconds for the running ones. After that, their database queries are interrupted, and the server stops.
 - Ids that start with `__pb` are for PyBase's own jobs, and are listed last.
 
 ## Schedules

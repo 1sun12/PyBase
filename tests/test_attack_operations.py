@@ -119,19 +119,15 @@ def patched(app, local, central, value):
         pytest.param(lambda app: patched(app, 6, 8, 1), id="encrypted"),
         pytest.param(lambda app: patched(app, 8, 10, 99), id="unknown compression"),
         pytest.param(lambda app: archive([("data.db", data_db(app)), ("storage/" + "a/" * 3000 + "x", b"")]), id="deep folders"),
-        pytest.param(
-            lambda app: archive([("data.db", data_db(app)), ("storage", b"x")]), id="storage as a file",
-            marks=pytest.mark.xfail(strict=True, reason="#193"),
-        ),
+        pytest.param(lambda app: archive([("data.db", data_db(app)), ("storage", b"x")]), id="storage as a file"),
     ],
-)  # fmt: skip
+)
 def test_a_hostile_archive_changes_nothing(ready, client, su, build):
     r = restore(client, su, ready, build(ready))
     assert r.status_code == 400, r.text
     assert ready.stopped == [] and ready.backups.busy is None and not list((ready.data_dir / TEMP_DIR).iterdir())
 
 
-@pytest.mark.xfail(strict=True, reason="#193")
 def test_a_backup_cannot_replace_only_a_part_of_the_logs(ready, client, su, tmp_path):
     other = App(tmp_path / "other")
     other.bootstrap()
@@ -211,7 +207,6 @@ def test_no_request_body_reaches_the_log(client, app, su, user_auth):
     assert [entry for entry in entries if secret in str(entry)] == []
 
 
-@pytest.mark.xfail(strict=True, reason="#194")
 @pytest.mark.parametrize("name", ["password", "passwordConfirm", "oldPassword", "p%61ssword"])
 def test_a_password_in_a_url_is_not_logged(client, app, name):
     """A form without a method sends its fields this way."""
@@ -221,7 +216,6 @@ def test_a_password_in_a_url_is_not_logged(client, app, name):
     assert len(entries) == 2 and "opaque-secret" not in str(entries)
 
 
-@pytest.mark.xfail(strict=True, reason="#194")
 @pytest.mark.parametrize("character", ["\n", "\r", "\x1b", "\x00", "\x85", "\u2028", "\u202e"])
 def test_a_url_cannot_fake_an_entry(client, app, character):
     """Whoever prints the messages line by line, such as the sqlite3 command, would take the rest for another entry."""
@@ -288,7 +282,7 @@ from pybase import PyBase
 from pybase.tools.cron import Cron
 
 app = PyBase()
-app.cron.stop = lambda: Cron.stop(app.cron, 0.2)  # don't wait 10 seconds for the job
+app.cron.stop = lambda **options: Cron.stop(app.cron, 0.2, **options)  # don't wait 10 seconds for the job
 
 ENDLESS = "WITH RECURSIVE t(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM t) SELECT COUNT(*) FROM t"
 
@@ -324,10 +318,7 @@ def stuck(tmp_path, targets, visitors, app, request):
     return start
 
 
-stop_bug = pytest.mark.xfail(strict=True, reason="#191")
-
-
-@pytest.mark.parametrize("job", ["sleep", pytest.param("read", marks=stop_bug), pytest.param("write", marks=stop_bug)])
+@pytest.mark.parametrize("job", ["sleep", "read", "write"])
 def test_an_endless_job_does_not_keep_the_server_from_stopping(stuck, job):
     process, _ = stuck(job)
     process.send_signal(signal.SIGTERM)
@@ -338,7 +329,6 @@ def test_an_endless_job_does_not_keep_the_server_from_stopping(stuck, job):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="there is no restore on Windows")
-@stop_bug
 def test_an_endless_job_does_not_keep_a_restore_from_ending(stuck, visitors):
     _, port = stuck("read")
     assert ask(port, "POST", f"{BACKUPS}/a.zip/restore", visitors["superuser"]) == 204
@@ -365,7 +355,6 @@ def test_starting_a_job_many_times_runs_it_once(client, app, su):
         app.cron.stop()
 
 
-@pytest.mark.xfail(strict=True, reason="#192")
 def test_jobs_run_again_after_the_system_had_no_thread_left(monkeypatch):
     """A flood of requests, or a limit such as TasksMax of systemd, can use up all threads for a moment."""
     from datetime import UTC, datetime
