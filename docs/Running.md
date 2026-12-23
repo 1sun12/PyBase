@@ -131,7 +131,7 @@ To restore, stop the server and put the folder back in its place.
 
 1. Read the [changelog](https://github.com/1sun12/PyBase/blob/main/CHANGELOG.md).
 2. Make a backup.
-3. `pip install --upgrade --force-reinstall git+https://github.com/1sun12/PyBase`
+3. `pip install --upgrade pybase-io`
 4. Restart the server.
 
 ## When something doesn't work

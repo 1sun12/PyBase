@@ -5,7 +5,7 @@ This page takes you from nothing to a small app: posts that anyone can read, and
 ## 1. Install and start
 
 ```sh
-pip install git+https://github.com/1sun12/PyBase
+pip install pybase-io
 mkdir myapp && cd myapp
 pybase superuser upsert admin@example.com a-long-password
 pybase serve
