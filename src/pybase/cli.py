@@ -17,6 +17,10 @@ from pybase.core.record import Record
 SUPERUSERS = "_superusers"
 
 
+class AppFileError(Exception):
+    """The app file can't be used. Errors raised by the file itself keep their traceback."""
+
+
 def superuser_upsert(app: App, email: str, password: str) -> Record:
     """Create the superuser with ``email``, or update its password if it exists (``cmd/superuser.go``)."""
     if not email or not _EMAIL.match(email):
@@ -51,13 +55,15 @@ def load_app(path: str | None, data_dir: str | None) -> App:
     if path or file.exists():
         spec = importlib.util.spec_from_file_location("main", file)
         if spec is None or spec.loader is None:
-            raise ValueError(f"can't load {file}")
+            raise AppFileError(f"can't load {file}")
         module = importlib.util.module_from_spec(spec)
         sys.modules["main"] = module
         sys.path.insert(0, str(file.resolve().parent))  # as with `python main.py`
         spec.loader.exec_module(module)
         app = getattr(module, "app", None)
-    if not isinstance(app, App):
+        if not isinstance(app, App):
+            raise AppFileError(f"{file} has no `app`: add app = PyBase()")
+    if app is None:
         from pybase import PyBase
 
         app = PyBase(data_dir or "pb_data")
@@ -88,7 +94,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve":
         from pybase.apis.serve import serve as run_server
 
-        app = load_app(args.app, args.dir)
+        try:
+            app = load_app(args.app, args.dir)
+        except AppFileError as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
         run_server(app, getattr(app, "router", None), args.http)
         return 0
     if args.command == "superuser" and args.action:
