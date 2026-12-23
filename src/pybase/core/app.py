@@ -189,6 +189,27 @@ class App:
     def delete(self, record: Record) -> None:
         records.delete(self, record)
 
+    def import_collections(self, collections: list[dict[str, Any]], delete_missing: bool = False) -> None:
+        """Create and update many collections in one step, as ``PUT /api/collections/import`` does. Raises an error if it can't.
+
+        With ``delete_missing``, other collections and their records are deleted, and so are the fields that aren't listed.
+        """
+        with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
+            before = C.find_all(tx)
+            for col in C.import_all(tx, collections, delete_missing):
+                self.db.after_commit(lambda col=col: self.storage.delete_dir(col["id"]))  # pyright: ignore[reportOptionalMemberAccess]
+            after = {c["id"]: c["name"] for c in C.find_all(tx)}
+            for old in before:
+                if old["id"] in after:
+                    self.rename_in_rate_limits(old["name"], after[old["id"]])
+
+    def rename_in_rate_limits(self, old: str, new: str) -> None:
+        """Rate limit rules for a collection keep working when it's renamed."""
+        rules = self.settings["rateLimits"]["rules"]
+        moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
+        if old != new and moved != rules:
+            self.save_settings({"rateLimits": {"rules": moved}})
+
     def records(self, collection: str) -> RecordService:
         return RecordService(self, self.find_collection(collection))
 

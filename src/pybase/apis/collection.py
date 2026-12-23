@@ -45,14 +45,6 @@ def _save(e: RequestEvent, col: dict[str, Any], action: str, *, auto_id: bool = 
     return e.json(200, C.to_json(col))
 
 
-def _follow_rename(e: RequestEvent, old: str, new: str) -> None:
-    """Rate limit rules for a collection keep working when it's renamed."""
-    rules = e.app.settings["rateLimits"]["rules"]
-    moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
-    if old != new and moved != rules:
-        e.app.save_settings({"rateLimits": {"rules": moved}})
-
-
 def _secret(col: dict) -> str | None:
     return col["options"]["authToken"]["secret"] if col["type"] == "auth" else None
 
@@ -127,7 +119,7 @@ def bind_collection_api(router: Router) -> None:
         for old in before:
             new = after.get(old["id"])
             if new is not None:
-                _follow_rename(e, old["name"], new["name"])
+                e.app.rename_in_rate_limits(old["name"], new["name"])
             if old["type"] == "auth" and (new is None or _secret(new) != _secret(old)):
                 unset_clients_auth(e.app, old["id"])
         return e.no_content()
@@ -163,7 +155,7 @@ def bind_collection_api(router: Router) -> None:
         except ValidationErrors as err:
             raise bad_request("Failed to update collection.", err) from None
         response = _save(e, col, "update")
-        _follow_rename(e, old_name, col["name"])
+        e.app.rename_in_rate_limits(old_name, col["name"])
         if old_secret is not None and _secret(col) != old_secret:
             unset_clients_auth(e.app, col["id"])  # rotated secret: realtime clients must re-authenticate
         return response
