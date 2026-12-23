@@ -60,11 +60,21 @@ def test_the_file_recreates_the_collections_on_another_server(source, target):
     assert [r["title"] for r in target.db.reader().execute("SELECT title FROM stats")] == ["works"]
 
 
-def test_running_it_again_changes_nothing(source):
-    before = compared(source, "posts")
-    migrations.snapshot(source)
-    migrations.up(source)
-    assert compared(source, "posts") == before
+def test_it_counts_as_run_where_it_was_made(source):
+    file = migrations.snapshot(source)
+    source.import_collections([{"id": C.find(source.db.reader(), "posts")["id"], "listRule": None}])
+    assert migrations.up(source) == []
+    assert C.find(source.db.reader(), "posts")["listRule"] is None
+    assert (file.name,) in [tuple(r) for r in source.db.reader().execute("SELECT file FROM _migrations")]
+
+
+def test_system_collections_stay_as_they_are(source, target):
+    target.import_collections([{"name": "_superusers", "otp": {"enabled": True}, "mfa": {"enabled": True}}])
+    text = migrations.snapshot(source).read_text()
+    assert "'_superusers'" not in text and "'_otps'" not in text
+    migrations.up(target)
+    options = C.find(target.db.reader(), "_superusers")["options"]
+    assert options["otp"]["enabled"] and options["mfa"]["enabled"]
 
 
 def test_what_the_target_has_more_stays(source, target):
@@ -133,6 +143,15 @@ def test_a_renamed_collection_keeps_its_rate_limit(source):
     source.save_settings({"rateLimits": {"rules": [{"label": "members:create", "audience": "", "duration": 5, "maxRequests": 20}]}})
     source.import_collections([{"id": C.find(source.db.reader(), "members")["id"], "name": "people"}])
     assert source.settings["rateLimits"]["rules"][0]["label"] == "people:create"
+
+
+def test_two_renames_in_one_import_keep_both_rate_limits(source):
+    source.import_collections([{"name": "aa"}, {"name": "bb"}])
+    rule = {"audience": "", "duration": 5, "maxRequests": 20}
+    source.save_settings({"rateLimits": {"rules": [{"label": "aa:create", **rule}, {"label": "bb:create", **rule}]}})
+    ids = {n: C.find(source.db.reader(), n)["id"] for n in ("aa", "bb")}
+    source.import_collections([{"id": ids["aa"], "name": "aa2"}, {"id": ids["bb"], "name": "bb2"}])
+    assert [r["label"] for r in source.settings["rateLimits"]["rules"]] == ["aa2:create", "bb2:create"]
 
 
 def test_deleting_through_the_app_removes_the_files(source):

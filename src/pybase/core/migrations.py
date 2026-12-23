@@ -65,7 +65,7 @@ def down(app):
 
 
 SNAPSHOT = '''# The collections as they were when this file was made. Collections and fields that are missing here stay as they are.
-# There is no down(app), because an import can't be undone. Secrets and OAuth2 providers aren't in this file.
+# There is no down(app), because an import can't be undone. Secrets, OAuth2 providers and system collections aren't in this file.
 COLLECTIONS = {}
 
 
@@ -93,16 +93,23 @@ def create(folder: Path, name: str, text: str = TEMPLATE) -> Path:
 
 
 def snapshot(app: App) -> Path:
-    """Write a migration file that imports all collections as they are now."""
+    """Write a migration file that imports the collections as they are now. This data folder has them, so here it counts as run."""
     db: DB = app.db  # pyright: ignore[reportAssignmentType]
     items = []
     for col in C.find_all(db.reader()):
+        if col["system"]:  # each server has its own: the two-step login of its superusers must not change with a file
+            continue
         item = C.to_json(col)  # without the secrets
         del item["created"], item["updated"]
         item.get("oauth2", {}).pop("providers", None)  # each server has its own client ids and redirect URLs
         items.append(item)
     # Python's own notation: a query or a text with quotes or backslashes can't break the file
-    return create(app.migrations_dir, "collections_snapshot", SNAPSHOT.format(pprint.pformat(items, width=120, sort_dicts=False)))
+    file = create(app.migrations_dir, "collections_snapshot", SNAPSHOT.format(pprint.pformat(items, width=120, sort_dicts=False)))
+    # else the next start here would undo what changed after this moment
+    with db.write() as tx:
+        applied(tx)
+        tx.execute("INSERT INTO `_migrations` (file, applied) VALUES (?, ?)", (file.name, time.time_ns() // 1000))
+    return file
 
 
 def up(app: App) -> list[str]:

@@ -205,10 +205,13 @@ class App:
 
     def rename_in_rate_limits(self, old: str, new: str) -> None:
         """Rate limit rules for a collection keep working when it's renamed."""
-        rules = self.settings["rateLimits"]["rules"]
-        moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
-        if old != new and moved != rules:
-            self.save_settings({"rateLimits": {"rules": moved}})
+        if old == new:
+            return
+        with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
+            rules = S.load(tx)["rateLimits"]["rules"]  # self.settings is behind if this transaction has already saved some
+            moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
+            if moved != rules:
+                self.save_settings({"rateLimits": {"rules": moved}})
 
     def records(self, collection: str) -> RecordService:
         return RecordService(self, self.find_collection(collection))
