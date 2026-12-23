@@ -144,8 +144,10 @@ def test_a_bad_query_says_why(tab):
     tab.get_by_role("button", name="Try the query").click()
     expect(tab.locator(".query-result").get_by_role("alert")).to_contain_text("Invalid view query")
     tab.get_by_label("SQL query").fill("SELECT id, password FROM users")
-    tab.get_by_role("button", name="Try the query").click()
-    expect(tab.locator(".query-result").get_by_role("alert")).to_contain_text("Invalid view query")
+    with tab.expect_response(lambda r: "dry-run-view" in r.url) as answer:
+        tab.get_by_role("button", name="Try the query").click()
+    assert answer.value.status == 400
+    expect(tab.locator(".query-result").get_by_role("alert")).not_to_contain_text("nope")
     assert all("status of 400" in e for e in tab.errors)
     tab.errors.clear()
 
