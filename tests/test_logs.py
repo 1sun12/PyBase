@@ -194,7 +194,7 @@ def test_min_level_and_max_days(client, app):
     app.save_settings({"logs": {"minLevel": 0, "maxDays": 0}})
     client.get("/nope")
     logging.getLogger("pybase").error("nothing")
-    assert len(stored(app)) == 1
+    assert stored(app) == []  # maxDays 0 also deletes what was there
 
 
 @pytest.mark.parametrize("size", [0, 300, 1])
