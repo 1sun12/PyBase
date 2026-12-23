@@ -87,7 +87,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#193](https://github.com/1sun12/PyBase/issues/193) | Restoring a damaged backup can break uploads or replace the logs | 0.2.9 | `fix/0109-backup-parts` | CodeDemon | done |  | #79, #80 |
 | [#194](https://github.com/1sun12/PyBase/issues/194) | Passwords and line breaks from URLs end up in the logs | 0.2.9 | `fix/0110-log-urls` | CodeDemon | done |  | #74, #195 |
 | [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | done |  | #77, #194 |
-| [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | claimed |  | #103 |
+| [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | in review |  | #103 |
 | [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | claimed | #73 |  |
 | [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
 | [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | claimed | #73, #76 | #73, #76, #80, #83, #101 |
