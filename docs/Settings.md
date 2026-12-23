@@ -85,6 +85,8 @@ Only the most specific matching rule applies, in the order of the table. Superus
 
 Apart from these rules, PyBase works on at most 10 requests per address at the same time, and on fewer while several addresses send slow ones, so that some room is always left for others. Further ones wait for their turn, they aren't refused. This is always on, for everyone, and open realtime connections don't count.
 
+Request bodies over 64 KB share the memory in the same way: 256 MiB for all of them together, and 32 MiB per address, or one larger body. Uploaded files over 1 MB (or smaller ones, when the memory runs short) go to the disk and don't count. A body that doesn't fit yet waits, and gets a 429 after 30 seconds. A body over 32 MiB that isn't a form needs a `Content-Length` header.
+
 ## Logs
 
 PyBase stores every request in `pb_data/auxiliary.db`, in the table `_logs`, together with the messages of Python's `pybase` loggers. There is no endpoint for them yet, so read them with SQLite:
@@ -107,7 +109,7 @@ sqlite3 pb_data/auxiliary.db "SELECT created, level, message, data FROM _logs OR
 
 ## Behind a proxy
 
-If PyBase runs behind a reverse proxy, every request seems to come from the proxy, and **all your visitors share one rate limit** and the 10 parallel requests. Name the header in which your proxy sends the visitor's address:
+If PyBase runs behind a reverse proxy, every request seems to come from the proxy, and **all your visitors share one rate limit**, the 10 parallel requests and the memory for large bodies. Name the header in which your proxy sends the visitor's address:
 
 ```json
 { "trustedProxy": { "headers": ["X-Forwarded-For"] } }

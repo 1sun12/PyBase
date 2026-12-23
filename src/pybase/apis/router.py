@@ -40,6 +40,10 @@ log = logging.getLogger("pybase")
 
 DEFAULT_MAX_BODY_SIZE = 32 << 20
 WORKERS = 40  # the threads for all handlers, the default of Starlette's pool
+BODY_MEMORY = 256 << 20  # what all request bodies may take at once
+ADDRESS_MEMORY = 32 << 20  # and those of one address
+SMALL_BODY = 64 << 10  # these don't count: a connection takes about as much anyway
+BODY_WAIT = 30  # seconds a large body waits for the memory
 MAX_PARALLEL = 10  # handlers one address may run at once, or fewer when others are busy too (Shares)
 LOG_KEY = "pybase.log"  # in the ASGI scope: what the request log needs to know from the route
 MAX_LOGGED_URL = 3000
@@ -176,6 +180,27 @@ class _Multipart(MultiPartParser):
 
     ended = False
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.files: list[UploadFile] = []
+        self.spilled: set[UploadFile] = set()
+
+    def on_headers_finished(self) -> None:
+        super().on_headers_finished()
+        if self._current_part.file is not None:
+            self.files.append(self._current_part.file)
+
+    def on_disk(self) -> int:
+        """How many bytes are in temporary files. Files up to ``spool_max_size`` stay in memory, unless it runs short."""
+        return sum(f.size or 0 for f in self.files if (f.size or 0) > self.spool_max_size or f in self.spilled)
+
+    def spill(self) -> None:
+        """Move files from memory to the disk. Only some of them, because each takes one of the process's open files."""
+        for f in self.files:
+            if len(self.spilled) < 32 and SMALL_BODY < (f.size or 0) <= self.spool_max_size and f not in self.spilled:
+                f.file.rollover()  # pyright: ignore[reportAttributeAccessIssue]
+                self.spilled.add(f)
+
     def on_end(self) -> None:  # called only for the closing boundary
         self.ended = True
 
@@ -185,6 +210,68 @@ class _Multipart(MultiPartParser):
             await form.close()
             raise MultiPartException("The multipart body is cut off.")
         return form
+
+
+class _BodyMemory:
+    """The memory that the body of one request holds."""
+
+    def __init__(self, shares: Shares, visitor: tuple[str, str]) -> None:
+        self.shares, self.visitor = shares, visitor
+        self.held = 0
+
+    def try_hold(self, amount: int) -> bool:
+        """Hold ``amount`` bytes instead of what it held before, if there is room."""
+        amount = amount if amount > SMALL_BODY else 0
+        if amount > self.held and not self.shares.try_take(self.visitor, amount - self.held, self.held):
+            return False
+        if amount < self.held:
+            self.shares.give_back(self.visitor, self.held - amount)
+        self.held = amount
+        return True
+
+    async def hold(self, amount: int) -> None:
+        """Like ``try_hold``, but wait for the room. Meanwhile nothing more is read."""
+        if not self.try_hold(amount):
+            try:
+                await self.shares.take(self.visitor, amount - self.held, self.held, BODY_WAIT)
+            except TimeoutError:
+                raise ApiError(429, "Too many large requests at the same time.") from None
+            self.held = amount
+
+
+async def _read_body(e: RequestEvent, memory: _BodyMemory) -> None:
+    """Fill ``e.raw_body`` or ``e.form``. ``memory`` holds what that takes."""
+    request, received, form = e.request, 0, None
+    content_type = request.headers.get("content-type", "").lower()
+    length = request.headers.get("content-length", "")
+    expected = int(length) if length.isdigit() else DEFAULT_MAX_BODY_SIZE
+
+    async def receive() -> Message:
+        nonlocal received
+        if form is not None and not memory.try_hold(received - form.on_disk()):
+            await run_in_threadpool(form.spill)
+            await memory.hold(received - form.on_disk())
+        message = await request.receive()
+        received += len(message.get("body", b""))
+        if form is None and received > SMALL_BODY:
+            if received > max(expected, DEFAULT_MAX_BODY_SIZE):  # only without a content-length
+                raise ApiError(413)
+            # take it all before the rest is read: bodies that each wait for a bit more would wait for each other
+            await memory.hold(max(expected, received))
+        return message
+
+    e.request = Request(request.scope, receive)
+    if content_type.startswith("multipart/form-data"):
+        form = _Multipart(request.headers, e.request.stream(), max_part_size=DEFAULT_MAX_BODY_SIZE)
+    else:
+        e.raw_body = await e.request.body()
+    if content_type.startswith(_FORM_TYPES):
+        try:
+            e.form = await (form.parse() if form is not None else e.request.form())
+        except ApiError:  # a limit
+            raise
+        except Exception as err:  # noqa: BLE001 - reported by bind_body as a bad request
+            e.form_error = err
 
 
 def error_response(exc: BaseException) -> Response:
@@ -207,29 +294,20 @@ def build_asgi(
     from pybase.apis.rate_limit import _visitor  # local import: rate_limit imports this module
 
     workers = Shares(WORKERS, MAX_PARALLEL)
+    bodies = Shares(BODY_MEMORY, ADDRESS_MEMORY)
 
     def endpoint(handler: Handler, route: str, custom: bool) -> Callable[[Request], Any]:
         async def run(request: Request) -> Response:
             e = request.scope[LOG_KEY]["event"] = RequestEvent(app, request, b"")
             in_custom = False
+            memory = None
             try:
                 if before is not None:
                     await run_in_threadpool(before, e, route)
-                content_type = request.headers.get("content-type", "").lower()
-                # a multipart body is streamed: its files go to temporary files, not to memory
-                if not content_type.startswith("multipart/form-data"):
-                    e.raw_body = await request.body()
-                if content_type.startswith(_FORM_TYPES):
-                    try:
-                        if content_type.startswith("multipart/form-data"):
-                            e.form = await _Multipart(request.headers, request.stream(), max_part_size=DEFAULT_MAX_BODY_SIZE).parse()
-                        else:
-                            e.form = await request.form()
-                    except ApiError:  # the body limit
-                        raise
-                    except Exception as err:  # noqa: BLE001 - reported by bind_body as a bad request
-                        e.form_error = err
-                async with workers.place(_visitor(e.ip)):  # the rest wait here, without holding a thread
+                visitor = _visitor(e.ip)
+                memory = _BodyMemory(bodies, visitor)
+                await _read_body(e, memory)
+                async with workers.place(visitor):  # the rest wait here, without holding a thread
                     in_custom = custom
                     response = await run_in_threadpool(handler, e)
                 return response if response is not None else Response(status_code=204)
@@ -244,6 +322,8 @@ def build_asgi(
             finally:
                 if e.form is not None:
                     await e.form.close()
+                if memory is not None:
+                    memory.try_hold(0)
 
         return run
 

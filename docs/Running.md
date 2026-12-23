@@ -145,6 +145,6 @@ To restore, stop the server and put the folder back in its place.
 | 400 `Failed to create record` with empty `data` | The `createRule` doesn't match, or a hook raised an error. |
 | An empty list | The `listRule` filters everything out. Try it as a superuser. |
 | 401 for a token that worked before | It expired, or the password or email changed. |
-| 429 | A rate limit. Behind a proxy, check `trustedProxy`. |
+| 429 | A rate limit, or [too many large requests at the same time](Settings.md#rate-limits). Behind a proxy, check `trustedProxy`. |
 | Realtime events arrive late, in bursts | The proxy buffers them. |
 | `expand` is empty | The `viewRule` of the other collection doesn't match. |
