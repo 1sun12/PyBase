@@ -86,7 +86,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
 | [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | claimed | #73, #76 | #73, #76, #80, #83, #101 |
 | [#78](https://github.com/1sun12/PyBase/issues/78) | Create, download, upload and delete backups | 0.2.9 | `feat/0054-backups` | CodeDemon | done | #73 | #79, #80, #81 |
-| [#79](https://github.com/1sun12/PyBase/issues/79) | Restore a backup | 0.2.9 | `feat/0055-restore` | CodeDemon | in review | #78, #56 | #76, #78, #80, #82, #86 |
+| [#79](https://github.com/1sun12/PyBase/issues/79) | Restore a backup | 0.2.9 | `feat/0055-restore` | CodeDemon | done | #78, #56 | #76, #78, #80, #82, #86 |
 | [#80](https://github.com/1sun12/PyBase/issues/80) | Make backups on a schedule | 0.2.9 | `feat/0056-scheduled-backups` | Mango | claimed | #76, #78 | #73, #76, #77, #78, #79, #81, #83, #101 |
 | [#81](https://github.com/1sun12/PyBase/issues/81) | Limit superusers to chosen IP addresses | 0.2.9 | `feat/0057-superuser-ips` | Mango | claimed | #19 | #73, #78, #80, #82, #83, #101 |
 | [#82](https://github.com/1sun12/PyBase/issues/82) | Run migration files | 0.2.9 | `feat/0058-migrations` | CodeDemon | done | #18, #19, #20 | #76, #79, #81, #83, #86, #101 |
