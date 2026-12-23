@@ -33,8 +33,8 @@ __all__ = ["PyBase", "__version__"]
 class PyBase(App):
     """The app plus its HTTP side: ``app.router`` for custom routes, ``app.start()`` to serve."""
 
-    def __init__(self, data_dir: str = "pb_data") -> None:
-        super().__init__(data_dir)
+    def __init__(self, data_dir: str = "pb_data", migrations_dir: str = "migrations") -> None:
+        super().__init__(data_dir, migrations_dir)
         self.router = new_router()
 
     def start(self, http: str = "127.0.0.1:8090") -> None:

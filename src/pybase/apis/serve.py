@@ -11,6 +11,7 @@ from uvicorn.protocols.http.auto import AutoHTTPProtocol
 
 from pybase.apis import new_asgi, new_router
 from pybase.apis.router import Router
+from pybase.core import migrations
 from pybase.core.events import AppEvent
 
 __all__ = ["serve"]
@@ -53,6 +54,7 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
     if threading.current_thread() is threading.main_thread() and signal.getsignal(signal.SIGTERM) is signal.SIG_DFL:
         signal.signal(signal.SIGTERM, signal.default_int_handler)  # the same as Ctrl+C
     try:
+        migrations.up(app)
         app.hooks.serve.trigger(AppEvent(app, router), run)
     finally:
         app.cron.stop()  # before app.close(), which running jobs may still need
