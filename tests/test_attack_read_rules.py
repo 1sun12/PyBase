@@ -5,7 +5,6 @@ import pytest
 URL = "/api/collections"
 RULES = {"closed": None, "owned": "owner = @request.auth.id", "public": ""}
 READERS = {"closed": {"superuser"}, "owned": {"superuser", "owner"}, "public": {"guest", "owner", "other", "staff", "superuser"}}
-HIDDEN_EMAILS = pytest.mark.xfail(strict=True, reason="#115")
 
 
 def save(client, su, name, **body):
@@ -148,23 +147,43 @@ def differs(client, collection, template):
     ("users", "email:lower = 'GUESS@example.com'"),
     ("users", "email !~ 'GUESS%'"),
     ("users", "id != '' && (email ~ 'GUESS%' || email ~ 'x')"),
+    ("users", "email = 'GUESS@example.com' || email != 'GUESS@example.com' && email ~ 'x'"),
+    ("users", "strftime('%Y', email) = 'GUESS' || email:lower > 'GUESS'"),
     ("teams", "members.email ?~ 'GUESS%'"),
-    pytest.param("teams", "members.email !~ 'GUESS%'", marks=HIDDEN_EMAILS),
-    pytest.param("teams", "members.email != 'GUESS@example.com'", marks=HIDDEN_EMAILS),
+    ("teams", "members.email !~ 'GUESS%'"),
+    ("teams", "members.email != 'GUESS@example.com'"),
 ])  # fmt: skip
 def test_hidden_emails_cannot_be_guessed(client, accounts, collection, template):
     assert not differs(client, collection, template)
 
 
-@HIDDEN_EMAILS
-def test_sorting_does_not_show_where_a_hidden_email_belongs(client, app, accounts):
-    def order():
-        items = client.get(f"{URL}/users/records", params={"sort": "email"}).json()["items"]
-        return [i["id"] for i in items]
+@pytest.mark.parametrize("sort", ["email", "-email:lower", "owner.email"])
+def test_sorting_does_not_show_where_a_hidden_email_belongs(client, app, su, accounts, sort):
+    collection = "users"
+    if "." in sort:
+        collection = "things"
+        owner = {"type": "relation", "name": "owner", "collectionId": app.find_collection("users")["id"]}
+        save(client, su, collection, listRule="", fields=[owner])
+        for id in accounts.values():
+            app.records(collection).create({"owner": id})
 
-    before = order()
+    def order(**headers):
+        items = client.get(f"{URL}/{collection}/records", params={"sort": sort}, **headers).json()["items"]
+        return [i.get("owner", i["id"]) for i in items]
+
+    before, seen_by_superuser = order(), order(headers=su)
     app.records("users").update(accounts["bob"], {"email": "zoe@example.com"})
     assert order() == before
+    assert order(headers=su) != seen_by_superuser
+
+
+def test_a_hidden_email_counts_as_empty(client, su, accounts):
+    def found(headers=None):
+        items = client.get(f"{URL}/users/records", params={"filter": "email = ''"}, headers=headers).json()["items"]
+        return {i["id"] for i in items}
+
+    assert accounts["bob"] in found() and accounts["ann"] not in found()
+    assert not found(su)
 
 
 # --- records behind a rule -------------------------------------------------------------------
