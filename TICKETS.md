@@ -62,7 +62,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#130](https://github.com/1sun12/PyBase/issues/130) | A guest's realtime subscriptions can make every save slow | 0.2.8 | `fix/0098-realtime-filter-cost` | CodeDemon | done |  | #128, #129 |
 | [#142](https://github.com/1sun12/PyBase/issues/142) | The queries that check create and manage rules have no time limit | 0.2.8 | `fix/0099-rule-time-limit` | CodeDemon | done |  | #143 |
 | [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | claimed |  | #142 |
-| [#144](https://github.com/1sun12/PyBase/issues/144) | Four addresses with slow requests keep everyone else waiting | 0.2.8 | `fix/0101-worker-share` | CodeDemon | in review |  | #145 |
+| [#144](https://github.com/1sun12/PyBase/issues/144) | Four addresses with slow requests keep everyone else waiting | 0.2.8 | `fix/0101-worker-share` | CodeDemon | done |  | #145 |
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | in review |  | #144 |
 | [#132](https://github.com/1sun12/PyBase/issues/132) | One-time code requests show whether an email has an account | 0.2.8 | `fix/0103-otp-account-leak` | Mango | done | #64 |  |
 | [#137](https://github.com/1sun12/PyBase/issues/137) | A cut-off upload is answered with 200 and saves the record without its file | 0.2.8 | `fix/0104-cut-off-upload` | Mango | done | #67 | #16, #17, #144, #145 |
@@ -89,7 +89,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#79](https://github.com/1sun12/PyBase/issues/79) | Restore a backup | 0.2.9 | `feat/0055-restore` | CodeDemon | claimed | #78, #56 | #76, #78, #80, #82, #86 |
 | [#80](https://github.com/1sun12/PyBase/issues/80) | Make backups on a schedule | 0.2.9 | `feat/0056-scheduled-backups` | Mango | claimed | #76, #78 | #73, #76, #77, #78, #79, #81, #83, #101 |
 | [#81](https://github.com/1sun12/PyBase/issues/81) | Limit superusers to chosen IP addresses | 0.2.9 | `feat/0057-superuser-ips` | Mango | claimed | #19 | #73, #78, #80, #82, #83, #101 |
-| [#82](https://github.com/1sun12/PyBase/issues/82) | Run migration files | 0.2.9 | `feat/0058-migrations` | CodeDemon | in review | #18, #19, #20 | #76, #79, #81, #83, #86, #101 |
+| [#82](https://github.com/1sun12/PyBase/issues/82) | Run migration files | 0.2.9 | `feat/0058-migrations` | CodeDemon | done | #18, #19, #20 | #76, #79, #81, #83, #86, #101 |
 | [#83](https://github.com/1sun12/PyBase/issues/83) | Write the collections into a migration file | 0.2.9 | `feat/0059-collections-snapshot` | Mango | claimed | #82, #10, #15, #54 | #73, #76, #77, #80, #81, #82, #101 |
 | [#84](https://github.com/1sun12/PyBase/issues/84) | Show proxy and backup details in the health check | 0.2.9 | `feat/0060-health-details` | Mango | claimed | #78 |  |
 | [#99](https://github.com/1sun12/PyBase/issues/99) | Run SQL queries over the API | 0.2.9 | `feat/0075-sql-api` | CodeDemon | claimed | #73, #81 |  |
