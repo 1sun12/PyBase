@@ -8,6 +8,7 @@ Everything you need to use PyBase 0.2.7. New here? Start with [Getting started](
 |---|---|
 | [Getting started](GettingStarted.md) | From nothing to a small app |
 | [Python](Python.md) | Hooks, your own routes, and using the data from Python |
+| [Scheduled jobs](Jobs.md) | Run Python functions on a schedule |
 | [Running PyBase](Running.md) | Commands, servers and proxies, backups, upgrades, and a checklist |
 
 ## API reference
@@ -69,6 +70,8 @@ Every endpoint a client can call, what it expects, and what it returns.
 | GET | `/api/files/{collection}/{recordId}/{filename}` | [Files](Files.md#download) |
 | POST | `/api/files/token` | [Files](Files.md#protected-files) |
 | POST | `/api/batch` | [Batch](Batch.md#send-a-batch) |
+| GET | `/api/crons` | [Scheduled jobs](Jobs.md#list-the-jobs) |
+| POST | `/api/crons/{id}` | [Scheduled jobs](Jobs.md#run-a-job-now) |
 | GET | `/api/settings` | [Settings](Settings.md#view-the-settings) |
 | PATCH | `/api/settings` | [Settings](Settings.md#update-the-settings) |
 | POST | `/api/settings/test/email` | [Email](Email.md#set-up-smtp) |
@@ -81,4 +84,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-Logs, backups through the API, scheduled jobs and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and a list of your collections so far. For backups, see [Running PyBase](Running.md#backups).
+Logs, backups through the API and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and a list of your collections so far. For backups, see [Running PyBase](Running.md#backups).

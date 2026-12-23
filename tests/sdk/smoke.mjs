@@ -211,4 +211,11 @@ await sleep(200);
 assert.equal(lockedEvents.length, 0);
 await pb.realtime.unsubscribe();
 
+// --- scheduled jobs
+const jobs = await admin.crons.getFullList();
+assert.ok(jobs.every((j) => j.id && j.expression));
+if (jobs.length) await admin.crons.run(jobs[0].id);
+await assert.rejects(admin.crons.run("missing"), (e) => e.status === 404);
+await assert.rejects(pb.crons.getFullList(), (e) => e.status === 401);
+
 console.log("sdk smoke: ok");
