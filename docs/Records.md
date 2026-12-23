@@ -60,7 +60,7 @@ curl -X POST http://127.0.0.1:8090/api/collections/posts/records \
 Returns the created record. Errors:
 
 - 403 if `createRule` is `null` and you aren't a superuser;
-- 400 `Failed to create record` if `createRule` doesn't match;
+- 400 `Failed to create record` if `createRule` doesn't match, or takes longer than 30 seconds to check;
 - 400 with field errors in `data` if validation fails.
 
 **Auth collections** also need `password` and `passwordConfirm`. Non-superusers can't set `verified`, and hidden fields are ignored for them.
