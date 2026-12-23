@@ -53,7 +53,6 @@ def test_the_limit_on_failed_logins_looks_the_same(client, account):
     assert answers[0] == answers[1] and answers[0][-1][0] == 429
 
 
-@pytest.mark.xfail(strict=True, reason="#132: past the mail limit a real account keeps getting the same otpId")
 def test_the_limit_on_code_mails_looks_the_same(client, su, outbox, account):
     setup(client, su, otp={"enabled": True})
     for address in (account[0].get("email"), email()):
@@ -76,7 +75,6 @@ def test_both_cost_the_same_number_of_password_hashes(client, su, outbox, accoun
     assert counts[0] == counts[1] > 0
 
 
-@pytest.mark.xfail(strict=True, reason="#132: past the mail limit a real account costs no password hash")
 def test_both_cost_the_same_past_the_mail_limit(client, su, outbox, account, monkeypatch):
     setup(client, su, otp={"enabled": True})
     calls = []

@@ -95,6 +95,13 @@ def test_serve_loads_hooks_file(tmp_path, monkeypatch, capsys):
     assert "pybase superuser upsert EMAIL PASS" in out  # no superuser yet
 
 
+def test_superuser_uses_the_data_folder_of_the_app_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.py").write_text('from pybase import PyBase\n\napp = PyBase("my_data")\n')
+    assert main(["superuser", "upsert", f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)]) == 0
+    assert (tmp_path / "my_data" / "data.db").exists() and not (tmp_path / "pb_data").exists()
+
+
 def test_serve_without_hooks_file(tmp_path, monkeypatch, capsys):
     import pybase.apis.serve as serve_mod
 
@@ -132,6 +139,8 @@ def test_an_error_in_the_app_file_keeps_its_traceback(tmp_path, monkeypatch):
     hooks.write_text('TIMEOUT = int("ten")\n')
     with pytest.raises(ValueError, match="invalid literal"):
         main(["serve", "--dir", str(tmp_path / "data"), "--app", str(hooks)])
+    with pytest.raises(ValueError, match="invalid literal"):
+        main(["superuser", "otp", "nobody@example.com", "--dir", str(tmp_path / "data"), "--app", str(hooks)])
 
 
 SLOW_MAIL = """
