@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -19,12 +19,14 @@ from pybase.core.db import DB
 from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks, MailerEvent
 from pybase.core.logs import Logs
 from pybase.core.record import Record
+from pybase.core.webhooks import Webhooks, prepare
 from pybase.migrations import run_system
 from pybase.tools.cron import Cron
 from pybase.tools.filesystem import LocalStorage
 from pybase.tools.limiter import RateLimiter
 from pybase.tools.mailer import MailError, Message, send_smtp
 from pybase.tools.subscriptions import Broker
+from pybase.tools.validation import ValidationError, ValidationErrors
 
 __all__ = ["App", "RecordService"]
 
@@ -42,7 +44,7 @@ class App:
             e.next()
     """
 
-    def __init__(self, data_dir: str | Path = "pb_data", migrations_dir: str | Path = "migrations") -> None:
+    def __init__(self, data_dir: str | Path = "pb_data", migrations_dir: str | Path = "migrations", *, webhook_hosts: Iterable[str] = ()) -> None:
         self.data_dir = Path(data_dir)
         self.migrations_dir = Path(migrations_dir)  # serve() and `pybase migrate` run the files in it
         self.db: DB | None = None  # type: ignore[assignment]
@@ -57,6 +59,7 @@ class App:
         self._sent_lock = threading.Lock()
         self._mail_threads: ThreadPoolExecutor | None = None
         records.register_system_hooks(self)
+        self.webhooks = Webhooks(self, webhook_hosts)  # hosts on the own network, as "name:port", that webhooks may reach
 
     def bootstrap(self) -> None:
         """Create the data dir, open ``data.db`` and run the system migrations (``BaseApp.Bootstrap``).
@@ -87,6 +90,7 @@ class App:
         if self._mail_threads is not None:
             self._mail_threads.shutdown(wait=True)  # finish what was already accepted
             self._mail_threads = None
+        self.webhooks.close()
         if self.db is not None:
             self.db.close()
             self.db = None
@@ -107,16 +111,21 @@ class App:
         """The uploaded files, under ``pb_data/storage``."""
         return LocalStorage(self.data_dir / "storage", self.backups)
 
-    def save_settings(self, patch: dict[str, Any]) -> None:
-        """Merge ``patch`` into the settings and store them. Raises ``ValidationErrors``."""
+    def save_settings(self, patch: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Merge ``patch`` into the settings and store them. Returns the ones before and after. Raises ``ValidationErrors``."""
         with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
             old = S.load(tx)  # self.settings is behind if this transaction has already saved some
             new = S.updated(old, patch)
             errors = S.validate(new, old)
+            try:
+                prepare(tx, new["webhooks"], old["webhooks"], self.webhooks.hosts)
+            except (ValidationError, ValidationErrors) as err:
+                errors.errors["webhooks"] = err
             if errors:
                 raise errors
             S.save(tx, new)
             self.db.after_commit(lambda: self._use_settings(new))  # pyright: ignore[reportOptionalMemberAccess]
+        return old, new
 
     def _use_settings(self, new: dict[str, Any]) -> None:
         self.settings = new

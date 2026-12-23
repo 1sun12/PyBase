@@ -262,7 +262,7 @@ def merge(target: dict[str, Any], patch: dict[str, Any], defaults: dict[str, Any
         elif isinstance(default, list):
             _check_type(name, v or [], (list,))
             for item in v or []:
-                _check_type(name, item, (dict if k == "rules" else str,))
+                _check_type(name, item, (dict if k in ("rules", "webhooks") else str,))
             target[k] = v or []
         elif v is not None:
             _check_type(name, v, (type(default),))
