@@ -105,6 +105,7 @@ sqlite3 pb_data/auxiliary.db "SELECT created, level, message, data FROM _logs OR
 - Login tokens and passwords are replaced by `***`: the parameters `token`, `password`, `passwordConfirm` and `oldPassword`, everything that looks like a PyBase token, and the code of an OAuth2 login. The `Authorization` header is never stored. Other parameters are, so don't put secrets of your own in a URL.
 - Your own messages are stored too if their logger's name starts with `pybase.`: `logging.getLogger("pybase.shop").info("sold %s", name)`. If you set a level on the `pybase` logger yourself, lower messages aren't stored.
 - Entries are written in groups, up to 3 seconds later, and when the server stops. If the log database can't be written, requests still work, and the reason is printed once.
+- While the disk has less than 200 MB left, nothing is logged, so that the logs can't stop records from being saved.
 - Entries larger than `logs.maxDataSize` are shortened, and get `"__pb_truncated__": true`.
 - Old entries aren't deleted on their own yet, `logs.maxDays` only turns the logs on or off. To clear them, stop the server and delete `auxiliary.db`, `auxiliary.db-wal` and `auxiliary.db-shm`.
 

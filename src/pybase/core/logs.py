@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shutil
 import threading
 import traceback
 from collections import deque
@@ -28,6 +29,7 @@ DEBUG, INFO, WARNING, ERROR = -4, 0, 4, 8  # the levels in the database
 BATCH = 200  # this many entries are written at once, without waiting for more
 WAIT = 3.0  # seconds that an entry waits for others at most
 MAX_WAITING = 5000  # further entries are dropped, so that a stuck disk can't fill the memory
+MIN_FREE = 200 << 20  # bytes on the disk that are left for data.db: anyone can cause log entries
 MAX_MESSAGE = 8000  # characters
 DEFAULT_DATA_SIZE = 16 << 10  # bytes, for maxDataSize 0
 
@@ -238,6 +240,8 @@ class Logs:
 
     def _write(self, entries: list[tuple[str, int, str, dict[str, Any]]]) -> None:
         try:
+            if entries and (free := shutil.disk_usage(Path(self.path).parent).free) < MIN_FREE:
+                raise OSError(f"the disk has only {free >> 20} MB left")
             limit = self.config()["maxDataSize"] or DEFAULT_DATA_SIZE
             rows = [_row(*entry, limit) for entry in entries]
             if self.db is None:

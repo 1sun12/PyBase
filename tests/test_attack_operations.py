@@ -263,14 +263,17 @@ def test_a_flood_of_requests_does_not_hold_up_saves(server, app, visitors):
     assert len(sent) > 200
 
 
-@pytest.mark.xfail(strict=True, reason="#195")
-def test_the_log_leaves_room_on_the_disk(client, app, monkeypatch):
+def test_the_log_leaves_room_on_the_disk(client, app, monkeypatch, caplog):
     """Else a guest can fill the disk with requests, and then nothing can be saved anymore."""
     logged(app)
     monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(total=10 << 30, used=(10 << 30) - 1000, free=1000))
     for _ in range(5):
         assert client.get("/nope").status_code == 404
-    assert logged(app) == []
+        app.logs.flush()
+    assert logged(app) == [] and caplog.text.count("the disk has only 0 MB left") == 1
+    monkeypatch.undo()
+    client.get("/later")
+    assert [message for message, _ in logged(app)] == ["GET /later"]
 
 
 # --- jobs ----------------------------------------------------------------------------------------
