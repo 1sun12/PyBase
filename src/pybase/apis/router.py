@@ -12,6 +12,7 @@ import ipaddress
 import json
 import logging
 import re
+import time
 from decimal import Decimal
 from collections.abc import Callable
 from typing import Any
@@ -27,6 +28,7 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pybase.apis.errors import ApiError, bad_request, to_api_error
+from pybase.core import logs
 from pybase.core.records import RecordError
 from pybase.tools.filesystem import File
 from pybase.tools.types import json_loads
@@ -38,6 +40,8 @@ log = logging.getLogger("pybase")
 
 DEFAULT_MAX_BODY_SIZE = 32 << 20
 MAX_PARALLEL = 10  # handlers one client may run at once; the thread pool has 40 threads for everyone
+LOG_KEY = "pybase.log"  # in the ASGI scope: what the request log needs to know from the route
+MAX_LOGGED_URL = 3000
 CORS_METHODS = "GET,HEAD,PUT,PATCH,POST,DELETE"
 SECURITY_HEADERS = [
     (b"x-xss-protection", b"1; mode=block"),
@@ -189,7 +193,7 @@ def build_asgi(
 
     def endpoint(handler: Handler, route: str, custom: bool) -> Callable[[Request], Any]:
         async def run(request: Request) -> Response:
-            e = RequestEvent(app, request, b"")
+            e = request.scope[LOG_KEY]["event"] = RequestEvent(app, request, b"")
             in_custom = False
             try:
                 if before is not None:
@@ -211,6 +215,7 @@ def build_asgi(
                     response = await run_in_threadpool(handler, e)
                 return response if response is not None else Response(status_code=204)
             except Exception as exc:  # noqa: BLE001 - every error becomes an API-shaped response
+                request.scope[LOG_KEY]["error"] = exc
                 # in an app's own route, only these are answers; anything else is a bug. A missing
                 # record is a plain LookupError, while KeyError and IndexError are subclasses.
                 if in_custom and not isinstance(exc, (ApiError, ValidationErrors, RecordError)) and type(exc) is not LookupError:
@@ -241,17 +246,53 @@ def build_asgi(
         return json_response(status, ApiError(status).to_json())
 
     async def server_error(request: Request, exc: Exception) -> Response:
+        request.scope[LOG_KEY]["error"] = exc
         log.exception("unhandled error", exc_info=exc)
         return json_response(500, ApiError(500).to_json())
 
     starlette = Starlette(routes=routes, exception_handlers={HTTPException: http_error, Exception: server_error})
-    return Middleware(starlette, body_limit)
+    return Middleware(app, starlette, body_limit)
+
+
+def _text(raw: bytes, limit: int = 2000) -> str:
+    return raw[:limit].decode(errors="replace")
+
+
+def log_request(app: Any, scope: Scope, headers: dict[bytes, bytes], status: int, seconds: float) -> None:
+    """Queue the log entry of an answered request. Its keys are the reference server's (``logRequest``)."""
+    if app.logs is None:
+        return
+    config, exc, e = app.settings["logs"], scope[LOG_KEY].get("error"), scope[LOG_KEY].get("event")
+    # cut after the tokens are hidden: a cut token wouldn't be recognised
+    path = scope.get("raw_path") or scope["path"].encode()
+    url = logs.hide_tokens(_text(path + (b"?" + scope["query_string"] if scope["query_string"] else b""), MAX_LOGGED_URL * 4))[:MAX_LOGGED_URL]
+    data: dict[str, Any] = {
+        "type": "request",
+        "method": scope["method"][:50],
+        "status": status,
+        "execTime": round(seconds * 1000, 3),  # milliseconds
+        "auth": e.auth.collection["name"] if e and e.auth else "",
+    }
+    if config["logAuthId"] and e and e.auth:
+        data["authId"] = e.auth.id
+    if config["logIP"]:
+        data["userIP"] = (e or RequestEvent(app, Request(scope), b"")).ip
+        data["remoteIP"] = scope["client"][0] if scope.get("client") else ""
+    data["url"] = url
+    if status >= 400:
+        known = to_api_error(exc) if exc else ApiError(status)
+        data["error"] = known.message if exc is None or isinstance(exc, (ApiError, ValidationErrors)) else f"{type(exc).__name__}: {exc}"
+        data["details"] = known.data
+    data["referer"] = logs.hide_tokens(_text(headers.get(b"referer", b""), 8000))[:2000]
+    data["userAgent"] = _text(headers.get(b"user-agent", b""))
+    app.logs.add(logs.ERROR if status >= 400 else logs.INFO, logs.request_message(data["method"], url), data)
 
 
 class Middleware:
-    """CORS, security headers and the body limit, as plain ASGI (safe for SSE streaming)."""
+    """CORS, security headers, the body limit and the request log, as plain ASGI (safe for SSE streaming)."""
 
-    def __init__(self, app: ASGIApp, body_limit: Callable[[str, str], int] | None = None) -> None:
+    def __init__(self, pb: Any, app: ASGIApp, body_limit: Callable[[str, str], int] | None = None) -> None:
+        self.pb = pb
         self.app = app
         self.body_limit = body_limit  # (method, path) -> bytes, for routes that allow more than the default
 
@@ -282,8 +323,13 @@ class Middleware:
         if scope["path"].startswith("/api/files/"):  # uploaded files may be embedded in other sites
             security = [h for h in SECURITY_HEADERS if h[0] != b"x-frame-options"]
 
+        status, started = 0, time.perf_counter()
+        scope[LOG_KEY] = {}
+
         async def send_with_headers(message: Message) -> None:
+            nonlocal status
             if message["type"] == "http.response.start":
+                status = message["status"]
                 message["headers"] = list(message.get("headers", [])) + extra + security
             await send(message)
 
@@ -297,11 +343,6 @@ class Middleware:
                 limit = await run_in_threadpool(self.body_limit, scope["method"], scope["path"])
             return size > limit
 
-        length = headers.get(b"content-length", b"")
-        if length.isdigit() and await too_large(int(length)):
-            await json_response(413, ApiError(413).to_json())(scope, receive, send_with_headers)
-            return
-
         received = 0
 
         async def limited_receive() -> Message:
@@ -313,7 +354,17 @@ class Middleware:
                     raise ApiError(413)
             return message
 
-        await self.app(scope, limited_receive, send_with_headers)
+        try:
+            length = headers.get(b"content-length", b"")
+            if length.isdigit() and await too_large(int(length)):
+                await json_response(413, ApiError(413).to_json())(scope, receive, send_with_headers)
+            else:
+                await self.app(scope, limited_receive, send_with_headers)
+        finally:
+            try:
+                log_request(self.pb, scope, headers, status, time.perf_counter() - started)
+            except Exception:  # noqa: BLE001 - the request has its answer already
+                log.warning("failed to log a request", exc_info=True)
 
 
 def bind_body(e: RequestEvent, message: str) -> Any:
