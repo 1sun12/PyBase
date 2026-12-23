@@ -14,6 +14,7 @@ from typing import Any
 
 from pybase.core.collection import BindError, merge
 from pybase.core.fields import _EMAIL, _URL, MAX_SAFE_INT
+from pybase.tools.cron import parse as parse_schedule
 from pybase.tools.security import random_string
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, ValidationErrors, collect, length, max_value, min_value, required
@@ -57,7 +58,7 @@ DEFAULTS: dict[str, Any] = {
 }  # fmt: skip
 _SECRETS = (("smtp", "password"), ("s3", "secret"), ("backups", "s3", "secret"))
 # Settings whose feature doesn't exist yet. They can't be turned on, so nobody relies on protection that isn't there.
-_UNSUPPORTED = (("backups", "cron"), ("backups", "s3", "enabled"), ("s3", "enabled"))
+_UNSUPPORTED = (("backups", "s3", "enabled"), ("s3", "enabled"))
 
 
 def _at(settings: dict[str, Any], path: tuple[str, ...]) -> Any:
@@ -191,8 +192,15 @@ def validate(new: dict[str, Any], old: dict[str, Any]) -> ValidationErrors:
         if errs:
             raise ValidationErrors(errs)
 
+    def check_schedule(expression: str) -> None:
+        try:
+            if expression:
+                parse_schedule(expression)
+        except ValueError:
+            raise ValidationError("validation_invalid_cron", "Invalid cron expression.") from None
+
     limits = new["rateLimits"]
-    meta, batch, logs, smtp = new["meta"], new["batch"], new["logs"], new["smtp"]
+    meta, batch, logs, smtp, backups = new["meta"], new["batch"], new["logs"], new["smtp"], new["backups"]
     bad_host = ("validation_is_host", "must be a valid IP address or DNS name")
     errors = collect({
         "superuserIPs": lambda: check_ips(new["superuserIPs"]),
@@ -211,6 +219,10 @@ def validate(new: dict[str, Any], old: dict[str, Any]) -> ValidationErrors:
             "port": lambda: (smtp["enabled"] and required(smtp["port"]), min_value(smtp["port"], 0), max_value(smtp["port"], 65535)),
             "authMethod": lambda: in_list(smtp["authMethod"], "PLAIN", "LOGIN"),
             "localName": lambda: matches(_HOST, smtp["localName"], *bad_host),
+        }),
+        "backups": section({
+            "cron": lambda: check_schedule(backups["cron"]),
+            "cronMaxKeep": lambda: (min_value(backups["cronMaxKeep"], 0), max_value(backups["cronMaxKeep"], MAX_SAFE_INT)),
         }),
         "rateLimits": section({"rules": check_rules, "excludedIPs": lambda: check_ips(limits["excludedIPs"])}),
         "batch": section({
