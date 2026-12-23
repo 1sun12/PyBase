@@ -119,19 +119,15 @@ def patched(app, local, central, value):
         pytest.param(lambda app: patched(app, 6, 8, 1), id="encrypted"),
         pytest.param(lambda app: patched(app, 8, 10, 99), id="unknown compression"),
         pytest.param(lambda app: archive([("data.db", data_db(app)), ("storage/" + "a/" * 3000 + "x", b"")]), id="deep folders"),
-        pytest.param(
-            lambda app: archive([("data.db", data_db(app)), ("storage", b"x")]), id="storage as a file",
-            marks=pytest.mark.xfail(strict=True, reason="#193"),
-        ),
+        pytest.param(lambda app: archive([("data.db", data_db(app)), ("storage", b"x")]), id="storage as a file"),
     ],
-)  # fmt: skip
+)
 def test_a_hostile_archive_changes_nothing(ready, client, su, build):
     r = restore(client, su, ready, build(ready))
     assert r.status_code == 400, r.text
     assert ready.stopped == [] and ready.backups.busy is None and not list((ready.data_dir / TEMP_DIR).iterdir())
 
 
-@pytest.mark.xfail(strict=True, reason="#193")
 def test_a_backup_cannot_replace_only_a_part_of_the_logs(ready, client, su, tmp_path):
     other = App(tmp_path / "other")
     other.bootstrap()
