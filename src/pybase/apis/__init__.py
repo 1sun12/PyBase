@@ -14,6 +14,7 @@ from pybase.apis.cron import bind_cron_api
 from pybase.apis.file import bind_file_api, body_limit
 from pybase.apis.health import bind_health_api
 from pybase.apis.errors import unauthorized
+from pybase.apis.logs import bind_logs_api
 from pybase.apis.middlewares import load_auth_token, token_from_request
 from pybase.apis.rate_limit import check_rate_limit
 from pybase.apis.realtime import bind_realtime_api, bind_realtime_events
@@ -45,6 +46,7 @@ def new_router() -> Router:
     bind_batch_api(router)
     bind_cron_api(router)
     bind_backup_api(router)
+    bind_logs_api(router)
     bind_ui(router)
     router.builtin = len(router.routes)
     return router

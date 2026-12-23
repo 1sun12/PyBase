@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sqlite3
 import threading
 import traceback
 from collections import deque
@@ -224,6 +225,25 @@ class Logs:
                 with self._changed:
                     entries = [self._queue.popleft() for _ in range(min(BATCH, len(self._queue)))]
                 self._write(entries)
+
+    def clear(self) -> None:
+        """Delete every entry, also those still waiting, and give the space back to the disk."""
+        with self._writing:
+            with self._changed:
+                self._queue.clear()
+            if self.db is None:
+                raise sqlite3.OperationalError("the log database isn't open")
+            with self.db.write() as tx:
+                tx.execute("DELETE FROM `_logs`")
+        self.vacuum()
+
+    def vacuum(self) -> None:
+        """Make the file smaller after many entries were deleted. A failure only means that it stays large."""
+        try:
+            if self.db is not None:
+                self.db.vacuum()
+        except sqlite3.Error as err:
+            log.warning("can't make %s smaller: %s", self.path, err)
 
     def _loop(self) -> None:
         while True:

@@ -230,6 +230,20 @@ for (const key of ["copy.zip", "smoke.zip"]) await admin.backups.delete(key);
 assert.deepEqual(await admin.backups.getFullList(), []);
 await assert.rejects(pb.backups.create("x.zip"), (e) => e.status === 401);
 
+// --- logs
+await assert.rejects(admin.send("/api/logs-smoke-missing", {}), (e) => e.status === 404);
+let entries = { items: [] };
+for (let i = 0; i < 250 && !entries.items.length; i++) {
+  await sleep(40); // the logs are written in groups
+  entries = await admin.logs.getList(1, 5, { filter: 'data.url = "/api/logs-smoke-missing"' });
+}
+const entry = entries.items[0];
+assert.equal(entry.level, 8);
+assert.equal(entry.data.status, 404);
+assert.equal((await admin.logs.getOne(entry.id)).message, entry.message);
+assert.ok((await admin.logs.getStats({ filter: "level = 8" })).every((s) => s.total > 0 && s.date.endsWith(":00:00.000Z")));
+await assert.rejects(pb.logs.getList(), (e) => e.status === 401);
+
 // --- restore: the server restarts with the data of the backup
 await admin.settings.update({ meta: { appName: "before" } });
 await admin.backups.create("restore.zip");

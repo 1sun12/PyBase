@@ -167,6 +167,17 @@ class DB:
         if failed is not None:
             raise failed
 
+    def vacuum(self) -> None:
+        """Give free space back to the disk. It blocks other writes, and needs room for a copy of the database."""
+        with self._lock:
+            if self._depth:
+                raise RuntimeError("VACUUM can't run inside a transaction")
+            conn = connect(self.path)  # the writer's authorizer refuses writes outside a transaction
+            try:
+                conn.execute("VACUUM")
+            finally:
+                conn.close()
+
     def check_open(self) -> None:
         """Inside ``write()``: raise if SQLite has already rolled the transaction back."""
         # an interrupted write rolls the whole transaction back; going on would write outside any transaction

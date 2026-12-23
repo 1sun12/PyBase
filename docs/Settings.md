@@ -90,23 +90,19 @@ Request bodies over 64 KB share the memory in the same way: 256 MiB for all of t
 
 ## Logs
 
-PyBase stores every request in `pb_data/auxiliary.db`, in the table `_logs`, together with the messages of Python's `pybase` loggers. There is no endpoint for them yet, so read them with SQLite:
-
-```sh
-sqlite3 pb_data/auxiliary.db "SELECT created, level, message, data FROM _logs ORDER BY created DESC LIMIT 20"
-```
+PyBase stores every request in `pb_data/auxiliary.db`, in the table `_logs`, together with the messages of Python's `pybase` loggers. Superusers read and clear them [through the API](Logs.md). The `data` of a request looks like this:
 
 ```json
 {"type":"request","method":"GET","status":404,"execTime":1.532,"auth":"users","userIP":"203.0.113.9","remoteIP":"127.0.0.1","url":"/api/nope","error":"The requested resource wasn't found.","details":{},"referer":"","userAgent":"curl/8.5.0"}
 ```
 
-- `execTime` is in milliseconds. `auth` is the collection of the logged-in account, and empty for guests. Answers from 400 on have the level `8`, others `0`. Browser preflight requests (`OPTIONS`) aren't stored.
+- `execTime` is in milliseconds. `auth` is the collection of the logged-in account, and empty for guests. Answers from 400 on have the level `8`, others `0`. Browser preflight requests (`OPTIONS`) aren't stored, and neither are successful requests to `/api/logs`.
 - `userIP` is the visitor's address and `remoteIP` the one of the connection. They differ [behind a proxy](#behind-a-proxy).
 - Login tokens are replaced by `***`: the `token` parameter, everything that looks like a PyBase token, and the code of an OAuth2 login. The `Authorization` header is never stored. Other parameters are, so don't put secrets of your own in a URL.
 - Your own messages are stored too if their logger's name starts with `pybase.`: `logging.getLogger("pybase.shop").info("sold %s", name)`. If you set a level on the `pybase` logger yourself, lower messages aren't stored.
 - Entries are written in groups, up to 3 seconds later, and when the server stops. If the log database can't be written, requests still work, and the reason is printed once.
 - Entries larger than `logs.maxDataSize` are shortened, and get `"__pb_truncated__": true`.
-- Old entries aren't deleted on their own yet, `logs.maxDays` only turns the logs on or off. To clear them, stop the server and delete `auxiliary.db`, `auxiliary.db-wal` and `auxiliary.db-shm`.
+- Old entries aren't deleted on their own yet, `logs.maxDays` only turns the logs on or off. To clear them, use [`DELETE /api/logs`](Logs.md#clear-the-logs).
 
 ## Behind a proxy
 

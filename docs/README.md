@@ -31,6 +31,7 @@ Every endpoint a client can call, what it expects, and what it returns.
 | [Batch](Batch.md) | Several record changes in one transaction |
 | [Backups](Backups.md) | Making, downloading, uploading, deleting and restoring backups (superusers only) |
 | [Webhooks](Webhooks.md) | Tell other services about record changes (superusers only) |
+| [Logs](Logs.md) | Reading, counting and clearing the logs (superusers only) |
 | [Settings](Settings.md) | The app's settings (superusers only) |
 
 ## Endpoint index
@@ -81,6 +82,10 @@ Every endpoint a client can call, what it expects, and what it returns.
 | GET | `/api/backups/{key}` | [Backups](Backups.md#download-a-backup) |
 | POST | `/api/backups/{key}/restore` | [Backups](Backups.md#restore-a-backup) |
 | DELETE | `/api/backups/{key}` | [Backups](Backups.md#delete-a-backup) |
+| GET | `/api/logs` | [Logs](Logs.md#list-the-logs) |
+| GET | `/api/logs/stats` | [Logs](Logs.md#count-the-logs) |
+| GET | `/api/logs/{id}` | [Logs](Logs.md#view-an-entry) |
+| DELETE | `/api/logs` | [Logs](Logs.md#clear-the-logs) |
 | GET | `/api/settings` | [Settings](Settings.md#view-the-settings) |
 | PATCH | `/api/settings` | [Settings](Settings.md#update-the-settings) |
 | POST | `/api/settings/test/email` | [Email](Email.md#set-up-smtp) |
@@ -94,4 +99,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-Logs through the API ([they are stored](Settings.md#logs)) and S3 storage. Their routes return 404. The [dashboard](Running.md#dashboard) only has its login and the form for collections, fields, indexes and login options so far.
+S3 storage. The [dashboard](Running.md#dashboard) only has its login and the form for collections, fields, indexes and login options so far.

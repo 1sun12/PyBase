@@ -357,9 +357,14 @@ def _text(raw: bytes, limit: int = 2000) -> str:
     return raw[:limit].decode(errors="replace")
 
 
+def skip_success_log(e: RequestEvent) -> None:
+    """Store this request in the log only if it fails (``SkipSuccessActivityLog``)."""
+    e.request.scope[LOG_KEY]["quiet"] = True
+
+
 def log_request(app: Any, scope: Scope, headers: dict[bytes, bytes], status: int, seconds: float) -> None:
     """Queue the log entry of an answered request. Its keys are the reference server's (``logRequest``)."""
-    if app.logs is None:
+    if app.logs is None or (status < 400 and scope[LOG_KEY].get("quiet")):
         return
     config, exc, e = app.settings["logs"], scope[LOG_KEY].get("error"), scope[LOG_KEY].get("event")
     path = scope.get("raw_path") or scope["path"].encode()
