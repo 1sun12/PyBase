@@ -21,7 +21,7 @@ Restart the server after a change.
 
 One thing to know:
 
-- `pybase superuser` doesn't read `main.py`. If your data isn't in `pb_data`, add `--dir`.
+- `pybase superuser` loads the app file too, to use the same data folder. It takes `--app` and `--dir` like `pybase serve`.
 
 ## Hooks
 
@@ -204,6 +204,10 @@ def like(e):
 Raise an `ApiError` (`bad_request()`, `not_found()` and so on) to answer with an error. A record or collection that isn't found is a 404, and a record that fails validation is a 400 with the field errors.
 
 Any other exception in your route is a bug: the client gets a 500, and the traceback is logged as an error.
+
+## Scheduled jobs
+
+`app.cron.add(id, expression, function)` runs a function on a schedule while the server runs. See [Scheduled jobs](Jobs.md).
 
 ## Scripts
 

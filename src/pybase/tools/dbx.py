@@ -28,11 +28,14 @@ _deadlines: dict[int, float] = {}  # by id(conn), only while a time_limit block 
 
 
 @contextmanager
-def time_limit(conn: sqlite3.Connection, seconds: float) -> Iterator[None]:
-    """Interrupt SQL that runs too long (``OperationalError: interrupted``). A nested limit never outlasts the outer one.
+def time_limit(conn: sqlite3.Connection, seconds: float | None = None) -> Iterator[None]:
+    """Interrupt SQL that runs longer than ``seconds``, or than ``QUERY_SECONDS`` (``OperationalError: interrupted``).
+
+    A nested limit never outlasts the outer one.
 
     Interrupting a write rolls back the whole transaction: use it around writes only when that's wanted.
     """
+    seconds = QUERY_SECONDS if seconds is None else seconds
     outer = _deadlines.get(id(conn))
     deadline = time.monotonic() + seconds if outer is None else min(time.monotonic() + seconds, outer)
     _deadlines[id(conn)] = deadline
@@ -165,11 +168,11 @@ class SelectQuery:
 
     def all(self, conn: sqlite3.Connection) -> list[sqlite3.Row]:
         sql, params = self.build()
-        with time_limit(conn, QUERY_SECONDS):
+        with time_limit(conn):
             return conn.execute(sql, params).fetchall()
 
     def count(self, conn: sqlite3.Connection, column: str = "id") -> int:
         alias = self.table.split()[-1]
         sql, params = self.build([f"COUNT(DISTINCT [[{alias}.{column}]])"], paginate=False, order=False)
-        with time_limit(conn, QUERY_SECONDS):
+        with time_limit(conn):
             return conn.execute(sql, params).fetchone()[0]

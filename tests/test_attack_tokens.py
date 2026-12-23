@@ -145,8 +145,7 @@ def test_a_login_in_the_wrong_place_is_no_login(client, account):
         assert client.post(f"{URL}/auth-refresh", headers={"Cookie": f"{name}={token}"}).status_code == 401
 
 
-@pytest.mark.xfail(strict=True, reason="#122")
-@pytest.mark.parametrize("change", [{}, {"exp": "9999999999"}])
+@pytest.mark.parametrize("change", [{}, {"exp": None}, {"exp": "9999999999"}])
 def test_tokens_need_an_expiry_time(client, account, change):
     rec = account[0]
     token = sign({"id": rec.id, "type": "auth", "collectionId": rec.collection["id"], **change}, _key(rec, "auth"))

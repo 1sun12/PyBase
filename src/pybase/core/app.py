@@ -18,6 +18,7 @@ from pybase.core.db import DB
 from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks, MailerEvent
 from pybase.core.record import Record
 from pybase.migrations import run_system
+from pybase.tools.cron import Cron
 from pybase.tools.filesystem import LocalStorage
 from pybase.tools.limiter import RateLimiter
 from pybase.tools.mailer import MailError, Message, send_smtp
@@ -46,6 +47,7 @@ class App:
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
         self.limiter = RateLimiter()  # in memory (one process only)
+        self.cron = Cron()  # scheduled jobs; they run while the server runs
         self._sent: dict[tuple[str, str, str], float] = {}  # (kind, collection, record) -> when it may be sent again
         self._sent_lock = threading.Lock()
         self._mail_threads: ThreadPoolExecutor | None = None

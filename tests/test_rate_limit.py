@@ -11,7 +11,7 @@ from pybase.apis.rate_limit import find_rule
 from pybase.core.app import App
 from pybase.core.tokens import new_auth_token
 from pybase.tools import limiter as limiter_module
-from pybase.tools.limiter import RateLimiter, Shares
+from pybase.tools.limiter import Budget, RateLimiter, Shares
 
 POSTS = "/api/collections/posts/records"
 
@@ -57,6 +57,20 @@ def test_limiter_windows(clock):
     clock.now += 100
     r.allow("c", 1, 1)
     assert len(r._windows) == 1  # finished windows are dropped, so memory doesn't grow
+
+
+def test_budget(clock):
+    b = Budget(burst=2, rate=0.5)
+    b.spend("a", 3)
+    assert not b.left("a") and b.left("b")
+    clock.now += 2
+    assert not b.left("a")
+    clock.now += 1
+    assert b.left("a")
+    for i in range(1500):
+        b.spend(i, 0.1)
+        clock.now += 1
+    assert len(b._debts) <= 1001  # what has been paid back is forgotten
 
 
 def test_shares_leave_room_for_the_next_visitor():
@@ -154,6 +168,8 @@ def test_a_place_given_to_a_cancelled_request_is_free_again():
         assert (shares._used, shares._waiting) == (0, {})
 
     asyncio.run(run())
+
+
 
 
 def test_find_rule_prefers_the_most_specific():

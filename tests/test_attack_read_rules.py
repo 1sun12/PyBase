@@ -5,7 +5,6 @@ import pytest
 URL = "/api/collections"
 RULES = {"closed": None, "owned": "owner = @request.auth.id", "public": ""}
 READERS = {"closed": {"superuser"}, "owned": {"superuser", "owner"}, "public": {"guest", "owner", "other", "staff", "superuser"}}
-HIDDEN_EMAILS = pytest.mark.xfail(strict=True, reason="#115")
 
 
 def save(client, su, name, **body):
@@ -148,23 +147,43 @@ def differs(client, collection, template):
     ("users", "email:lower = 'GUESS@example.com'"),
     ("users", "email !~ 'GUESS%'"),
     ("users", "id != '' && (email ~ 'GUESS%' || email ~ 'x')"),
+    ("users", "email = 'GUESS@example.com' || email != 'GUESS@example.com' && email ~ 'x'"),
+    ("users", "strftime('%Y', email) = 'GUESS' || email:lower > 'GUESS'"),
     ("teams", "members.email ?~ 'GUESS%'"),
-    pytest.param("teams", "members.email !~ 'GUESS%'", marks=HIDDEN_EMAILS),
-    pytest.param("teams", "members.email != 'GUESS@example.com'", marks=HIDDEN_EMAILS),
+    ("teams", "members.email !~ 'GUESS%'"),
+    ("teams", "members.email != 'GUESS@example.com'"),
 ])  # fmt: skip
 def test_hidden_emails_cannot_be_guessed(client, accounts, collection, template):
     assert not differs(client, collection, template)
 
 
-@HIDDEN_EMAILS
-def test_sorting_does_not_show_where_a_hidden_email_belongs(client, app, accounts):
-    def order():
-        items = client.get(f"{URL}/users/records", params={"sort": "email"}).json()["items"]
-        return [i["id"] for i in items]
+@pytest.mark.parametrize("sort", ["email", "-email:lower", "owner.email"])
+def test_sorting_does_not_show_where_a_hidden_email_belongs(client, app, su, accounts, sort):
+    collection = "users"
+    if "." in sort:
+        collection = "things"
+        owner = {"type": "relation", "name": "owner", "collectionId": app.find_collection("users")["id"]}
+        save(client, su, collection, listRule="", fields=[owner])
+        for id in accounts.values():
+            app.records(collection).create({"owner": id})
 
-    before = order()
+    def order(**headers):
+        items = client.get(f"{URL}/{collection}/records", params={"sort": sort}, **headers).json()["items"]
+        return [i.get("owner", i["id"]) for i in items]
+
+    before, seen_by_superuser = order(), order(headers=su)
     app.records("users").update(accounts["bob"], {"email": "zoe@example.com"})
     assert order() == before
+    assert order(headers=su) != seen_by_superuser
+
+
+def test_a_hidden_email_counts_as_empty(client, su, accounts):
+    def found(headers=None):
+        items = client.get(f"{URL}/users/records", params={"filter": "email = ''"}, headers=headers).json()["items"]
+        return {i["id"] for i in items}
+
+    assert accounts["bob"] in found() and accounts["ann"] not in found()
+    assert not found(su)
 
 
 # --- records behind a rule -------------------------------------------------------------------
@@ -256,15 +275,13 @@ def test_a_closed_record_looks_like_a_missing_one(client, visitors, targets, rig
         assert answers(targets["owned"].id, visitors[visitor]) == answers("missing00000000", visitors[visitor]), visitor
 
 
-@pytest.mark.xfail(strict=True, reason="#117")
-@pytest.mark.parametrize("body", ["{", "[]"])
+@pytest.mark.parametrize("body", ["{", "[]", "{}", '{"title": 1, "next+": "x", "id": "y"}'])
 def test_a_broken_body_does_not_show_which_records_exist(client, targets, body):
     url, headers = f"{URL}/owned/records/", {"Content-Type": "application/json"}
     closed, missing = (client.patch(url + id, content=body, headers=headers) for id in (targets["owned"].id, "missing00000000"))
     assert (closed.status_code, closed.text) == (missing.status_code, missing.text)
 
 
-@pytest.mark.xfail(strict=True, reason="#116")
 @pytest.mark.parametrize("hidden", [False, True])
 def test_expand_does_not_show_that_something_is_there(client, app, su, posts, hidden):
     # a closed collection, or an open one with a hidden relation
@@ -273,7 +290,11 @@ def test_expand_does_not_show_that_something_is_there(client, app, su, posts, hi
     save(client, su, "notes", viewRule=rule, fields=[{"type": "relation", "name": "post", "collectionId": post, "hidden": hidden}])
     app.records("notes").create({"post": posts["mixed"]})
     linked, bare = (client.get(f"{URL}/posts/records/{posts[name]}?expand=notes_via_post").json() for name in ("mixed", "empty"))
-    assert linked.get("expand") == bare.get("expand")
+    assert linked["expand"] == bare["expand"] == {}
+    # one level down: the open comment of `mixed` leads to a post with notes, a new one to a post without
+    app.records("comments").create({"post": posts["empty"], "text": "hello", "open": True})
+    items = client.get(f"{URL}/comments/records?expand=post.notes_via_post").json()["items"]
+    assert [i["expand"]["post"]["expand"] for i in items] == [{}, {}]
 
 
 # --- forbidden words -------------------------------------------------------------------------
@@ -299,7 +320,17 @@ def test_forbidden_words(client, visitors, targets):
 # --- hooks -----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("visitor", ["guest", "owner", pytest.param("superuser", marks=pytest.mark.xfail(strict=True, reason="#118"))])
+@pytest.mark.parametrize("visitor", ["guest", "owner", "superuser"])
+def test_what_a_request_hook_hides_stays_hidden(client, app, visitors, targets, visitor):
+    @app.on_record_view_request("public")
+    def hide(e):
+        e.record.hide("title")
+        e.next()
+
+    assert "title" not in client.get(f"{URL}/public/records/{targets['public'].id}", headers=visitors[visitor]).json()
+
+
+@pytest.mark.parametrize("visitor", ["guest", "owner", "superuser"])
 @pytest.mark.parametrize("before", [True, False])
 def test_what_a_hook_hides_stays_hidden(client, app, visitors, targets, visitor, before):
     @app.on_record_enrich("public")
@@ -317,3 +348,4 @@ def test_what_a_hook_hides_stays_hidden(client, app, visitors, targets, visitor,
     viewed = client.get(f"{URL}/public/records/{targets['public'].id}", headers=headers).json()
     expanded = client.get(f"{URL}/doors/records?expand=to", headers=headers).json()["items"][0]["expand"]["to"]
     assert ["title" in r for r in (listed, viewed, expanded)] == [False] * 3
+    assert ["secret" in r for r in (listed, viewed, expanded)] == [visitor == "superuser"] * 3
