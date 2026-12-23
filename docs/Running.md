@@ -110,7 +110,7 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 
 ## Backups
 
-Everything is in the data folder: `data.db` with all records and settings, and `storage` with the files. It contains the password hashes and the secrets of your settings, so store backups safely.
+Everything is in the data folder: `data.db` with all records and settings, `storage` with the files, and `auxiliary.db` with the [logs](Settings.md#logs). It contains the password hashes and the secrets of your settings, so store backups safely.
 
 The safe way is to stop the server and copy the folder:
 
@@ -123,6 +123,7 @@ cp -a pb_data backup-2026-01-31
 ```sh
 mkdir backup
 sqlite3 pb_data/data.db ".backup backup/data.db"
+sqlite3 pb_data/auxiliary.db ".backup backup/auxiliary.db"  # the logs, if you want them
 [ -d pb_data/storage ] && cp -a pb_data/storage backup/
 ```
 
