@@ -82,11 +82,11 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#70](https://github.com/1sun12/PyBase/issues/70) | Attack suite: overloading the server | 0.3.0 | `test/0044-attack-overload` | CodeDemon | done | #60 |  |
 | [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | done | #60 |  |
 | [#73](https://github.com/1sun12/PyBase/issues/73) | Store requests and errors in a log database | 0.2.9 | `feat/0050-log-storage` | CodeDemon | done | #16, #17 | #76, #77, #80, #81, #83, #101 |
-| [#191](https://github.com/1sun12/PyBase/issues/191) | An endless query in a job keeps the server from stopping or restoring | 0.2.9 | `fix/0107-endless-job` | CodeDemon | in review |  | #76, #79 |
-| [#192](https://github.com/1sun12/PyBase/issues/192) | Scheduled jobs stop for good when one thread can't be started | 0.2.9 | `fix/0108-job-threads` | CodeDemon | in review |  | #76 |
-| [#193](https://github.com/1sun12/PyBase/issues/193) | Restoring a damaged backup can break uploads or replace the logs | 0.2.9 | `fix/0109-backup-parts` | CodeDemon | in review |  | #79, #80 |
-| [#194](https://github.com/1sun12/PyBase/issues/194) | Passwords and line breaks from URLs end up in the logs | 0.2.9 | `fix/0110-log-urls` | CodeDemon | in review |  | #74, #195 |
-| [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | in review |  | #77, #194 |
+| [#191](https://github.com/1sun12/PyBase/issues/191) | An endless query in a job keeps the server from stopping or restoring | 0.2.9 | `fix/0107-endless-job` | CodeDemon | done |  | #76, #79 |
+| [#192](https://github.com/1sun12/PyBase/issues/192) | Scheduled jobs stop for good when one thread can't be started | 0.2.9 | `fix/0108-job-threads` | CodeDemon | done |  | #76 |
+| [#193](https://github.com/1sun12/PyBase/issues/193) | Restoring a damaged backup can break uploads or replace the logs | 0.2.9 | `fix/0109-backup-parts` | CodeDemon | done |  | #79, #80 |
+| [#194](https://github.com/1sun12/PyBase/issues/194) | Passwords and line breaks from URLs end up in the logs | 0.2.9 | `fix/0110-log-urls` | CodeDemon | done |  | #74, #195 |
+| [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | done |  | #77, #194 |
 | [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | claimed |  | #103 |
 | [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | claimed | #73 |  |
 | [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
@@ -103,9 +103,9 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#103](https://github.com/1sun12/PyBase/issues/103) | Webhooks: retries and history | 0.2.9 | `feat/0078-webhook-retries` | Mango | claimed | #73, #77, #101 | #101 |
 | [#85](https://github.com/1sun12/PyBase/issues/85) | Sketch the dashboard | 0.3.0 |  | CodeDemon | done |  |  |
 | [#86](https://github.com/1sun12/PyBase/issues/86) | Dashboard: login and page frame | 0.3.0 | `feat/0062-dashboard-frame` | CodeDemon | done | sketch approved (#85) | #76, #79, #82 |
-| [#87](https://github.com/1sun12/PyBase/issues/87) | Test the dashboard in a real browser | 0.3.0 | `test/0063-dashboard-browser` | Mango | claimed | #86, sketch approved (#85) | #97 |
-| [#88](https://github.com/1sun12/PyBase/issues/88) | Dashboard: browse records | 0.3.0 | `feat/0064-dashboard-records` | Mango | claimed | #86, sketch approved (#85) |  |
-| [#89](https://github.com/1sun12/PyBase/issues/89) | Dashboard: create, edit and delete records | 0.3.0 | `feat/0065-dashboard-record-form` | CodeDemon | claimed | #88, sketch approved (#85) |  |
+| [#87](https://github.com/1sun12/PyBase/issues/87) | Test the dashboard in a real browser | 0.3.0 | `test/0063-dashboard-browser` | cvprochaska-web | done | #86, sketch approved (#85) | #97 |
+| [#88](https://github.com/1sun12/PyBase/issues/88) | Dashboard: browse records | 0.3.0 | `feat/0064-dashboard-records` | cvprochaska-web | done | #86, sketch approved (#85) |  |
+| [#89](https://github.com/1sun12/PyBase/issues/89) | Dashboard: create and edit records (the list can already delete them) | 0.3.0 | `feat/0065-dashboard-record-form` | CodeDemon | claimed | #88, sketch approved (#85) |  |
 | [#90](https://github.com/1sun12/PyBase/issues/90) | Dashboard: collections, fields and indexes | 0.3.0 | `feat/0066-dashboard-collections` | CodeDemon | done | #86, sketch approved (#85) | #91, #92 |
 | [#91](https://github.com/1sun12/PyBase/issues/91) | Dashboard: API rules and view queries | 0.3.0 | `feat/0067-dashboard-rules` | Mango | claimed | #90, sketch approved (#85) | #90, #92 |
 | [#92](https://github.com/1sun12/PyBase/issues/92) | Dashboard: login options of a collection | 0.3.0 | `feat/0068-dashboard-auth-options` | CodeDemon | done | #90, sketch approved (#85) | #90, #91 |
