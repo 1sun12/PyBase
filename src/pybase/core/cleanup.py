@@ -30,8 +30,11 @@ def register(app: Any) -> None:
         if deleted[0] >= VACUUM_AFTER:
             deleted[0] = 0
             app.logs.vacuum()
-        if app.logs.db is not None:  # a large delete or VACUUM leaves a large WAL file behind
-            app.logs.db.checkpoint()
+        try:
+            if app.logs.db is not None:  # a large delete leaves a large WAL file behind
+                app.logs.db.checkpoint()
+        except sqlite3.Error as err:
+            log.warning("can't shorten the WAL file of the logs: %s", err)
 
     app.cron.add("__pbLogsCleanup__", "0 */6 * * *", logs_job)
     app.cron.add("__pbOTPCleanup__", "0 * * * *", lambda: delete_expired(app, "_otps", "otp"))
@@ -62,7 +65,10 @@ def delete_old_logs(app: Any) -> int:
     """Delete the entries older than ``logs.maxDays``. Returns how many."""
     if app.logs is None:
         return 0
-    before = datetime.now(UTC) - timedelta(days=app.settings["logs"]["maxDays"])
+    try:
+        before = datetime.now(UTC) - timedelta(days=app.settings["logs"]["maxDays"])
+    except OverflowError:  # further back than dates go, so nothing is that old
+        return 0
     return app.logs.delete_before(before.strftime("%Y-%m-%d %H:%M:%S.") + f"{before.microsecond // 1000:03d}Z")
 
 

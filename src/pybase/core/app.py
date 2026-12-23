@@ -137,7 +137,8 @@ class App:
             return
         self.logs.refresh()
         if old.get("logs", {}).get("maxDays") != new["logs"]["maxDays"] or old.get("logs", {}).get("minLevel") != new["logs"]["minLevel"]:
-            # what the new settings wouldn't store goes at once
+            # what the new settings wouldn't store goes at once, also what is still waiting to be written
+            self.logs.flush()
             cleanup.delete_old_logs(self)
             self.logs.delete_below(new["logs"]["minLevel"])
             if new["logs"]["maxDays"] == 0:
