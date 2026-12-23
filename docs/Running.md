@@ -122,7 +122,7 @@ cp -a pb_data backup-2026-01-31
 
 **Don't copy `data.db` while the server runs.** The copy can be broken, because recent changes are in a second file.
 
-To restore, stop the server and put the folder back in its place. For a zip file, see [Backups](Backups.md#restore).
+To go back to a copied folder, stop the server and put it back in its place. A backup made through the API can be [restored through it](Backups.md#restore-a-backup) too.
 
 ## Upgrades
 
