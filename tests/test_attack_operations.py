@@ -572,7 +572,6 @@ def test_a_receiver_with_a_wrong_certificate_gets_nothing(app, posts, receiver, 
     assert receiver.requests.empty()
 
 
-@pytest.mark.xfail(strict=True, reason="#204")
 def test_webhooks_go_on_after_the_system_had_no_thread_left(app, client, su, posts, receiver, monkeypatch):
     add(app, receiver.url)
     real = threading.Thread.start
@@ -588,6 +587,6 @@ def test_webhooks_go_on_after_the_system_had_no_thread_left(app, client, su, pos
             r = client.post("/api/collections/posts/records", headers=su, json={"title": "a"})
         assert r.status_code == 200  # the record is saved, so an error would be wrong
         assert client.post("/api/collections/posts/records", headers=su, json={"title": "b"}).status_code == 200
-        assert received(receiver)[1]["record"]["title"] in ("a", "b")  # the first may be lost or late
+        assert received(receiver)[1]["record"]["title"] == "b"
     finally:
         app.webhooks._waiting.clear()  # else the end of the test waits for it
