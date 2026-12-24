@@ -89,7 +89,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | done |  | #77, #194 |
 | [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | done |  | #103 |
 | [#231](https://github.com/1sun12/PyBase/issues/231) | Excerpts lose text, and new thumbnails can be served empty | 0.2.9 | `fix/0119-excerpts-and-thumbs` | 1sun12 | in review |  |  |
-| [#229](https://github.com/1sun12/PyBase/issues/229) | A batch and IPv6 addresses get around rate limits | 0.2.9 | `fix/0118-rate-limits` | 1sun12 | in review |  |  |
+| [#229](https://github.com/1sun12/PyBase/issues/229) | A batch and IPv6 addresses get around rate limits | 0.2.9 | `fix/0118-rate-limits` | 1sun12 | done |  |  |
 | [#220](https://github.com/1sun12/PyBase/issues/220) | Changes of collections and settings at the same time can get lost | 0.2.9 | `fix/0114-lost-settings` | 1sun12 | done |  |  |
 | [#208](https://github.com/1sun12/PyBase/issues/208) | Changes of a record can get lost without an error | 0.2.9 | `fix/0113-record-saves` | CodeDemon | done |  |  |
 | [#223](https://github.com/1sun12/PyBase/issues/223) | A rate limit moves to the wrong collection when several are renamed at once | 0.2.9 | `fix/0114-rate-limit-renames` | 1sun12 | in review |  | #83, #220 |
