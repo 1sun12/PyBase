@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to PyBase (`pybase-io` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
+All notable changes to PyBase (the package `pybase-io`) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
 ## 0.3.0
 
-The first version on PyPI: `pip install pybase-io`. It adds a dashboard, logs, backups, scheduled jobs, webhooks, migrations and an SQL console. It also fixes what PyBase's own attack tests and two reviews of the whole code found. It includes the work planned as 0.2.8 and 0.2.9, which were never released on their own.
+The first version with a release on GitHub. It isn't on PyPI yet: `pip install git+https://github.com/1sun12/PyBase@v0.3.0`. It adds a dashboard, logs, backups, scheduled jobs, webhooks, migrations and an SQL console. It also fixes what PyBase's own attack tests and two reviews of the whole code found. It includes the work planned as 0.2.8 and 0.2.9, which were never released on their own.
 
 ### Before you upgrade
 
@@ -96,7 +96,7 @@ Catches up with the reference server's releases up to 0.43.3, and fixes the find
 - **Security: a view can't read secrets.** Its query may no longer read password fields, `tokenKey`, the settings, the collection definitions (they hold the OAuth2 client secrets), the one-time code, MFA, device and OAuth2 link tables, `sqlite_master`, or pragma functions. Before, a view with a public rule could show them to anyone. This differs from the reference server on purpose.
 - A new or changed value of a text field with a `pattern` may have at most 255 characters.
 - A batch stops a database query that is still running when its `timeout` is up. Before, the timeout was only checked between requests. Once SQLite has rolled a transaction back, every further write in it fails, also raw SQL in a hook that caught the error.
-- The package is now `pybase-io` on PyPI. `import pybase` and the `pybase` command are unchanged.
+- The package is now called `pybase-io`. `import pybase` and the `pybase` command are unchanged.
 - Development: ruff and pyright run in CI.
 
 ## 0.2.6 (M12)
