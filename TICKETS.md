@@ -103,6 +103,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#225](https://github.com/1sun12/PyBase/issues/225) | A very long time in the settings deletes every log or stops the clean-up | 0.2.9 | `fix/0115-cleanup-durations` | 1sun12 | done |  | #77 |
 | [#227](https://github.com/1sun12/PyBase/issues/227) | A backup can fill the disk, so that no record can be saved | 0.2.9 | `fix/0116-backup-disk` | 1sun12 | done |  | #78, #80 |
 | [#253](https://github.com/1sun12/PyBase/issues/253) | An uploaded script can run in the dashboard | 0.3.0 | `fix/0125-uploaded-scripts` | 1sun12 | done | #106 |  |
+| [#256](https://github.com/1sun12/PyBase/issues/256) | A link can make "Delete record" delete the whole collection | 0.3.0 | `fix/0127-dots-in-links` | 1sun12 | done | #89 |  |
 | [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | done | #73 |  |
 | [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
 | [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | done | #73, #76 | #73, #76, #80, #83, #101 |
