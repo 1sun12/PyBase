@@ -115,6 +115,20 @@ def test_deleting_asks_first(tab, entries):
     expect(tab.get_by_text("GET /api/missing")).to_have_count(0)
 
 
+def test_deleting_does_not_leave_a_page_opened_meanwhile(tab, entries):
+    opened(tab)
+    waiting = []
+    tab.route("**/api/logs", lambda route: waiting.append(route))
+    tab.get_by_role("button", name="Delete all logs").click()
+    tab.get_by_role("alertdialog").get_by_role("button", name="Delete all logs").click()
+    tab.get_by_role("link", name="Jobs", exact=True).click()
+    expect(tab.get_by_role("heading", level=1)).to_have_text("Jobs")
+    waiting[0].continue_()
+    expect(tab.locator("#message")).to_have_text("The logs are deleted.")
+    expect(tab.get_by_role("heading", level=1)).to_have_text("Jobs")
+    assert tab.url.endswith("#/jobs")
+
+
 def test_a_failed_delete_says_so(tab, entries):
     opened(tab)
     tab.route("**/api/logs", lambda route: route.fulfill(status=400, json={"message": "Failed to clear the logs."}))

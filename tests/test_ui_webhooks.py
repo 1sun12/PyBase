@@ -219,3 +219,32 @@ def test_editing_keeps_a_system_collection_that_was_chosen_over_the_api(app, tab
     edit.get_by_role("button", name="Save the webhook").click()
     expect(tab.locator(".webhook h2")).to_have_text("Renamed")
     assert sorted(stored(tab)[0]["collections"]) == sorted(app.find_collection(name)["id"] for name in hook["collections"])
+
+
+def test_half_typed_input_stays_when_another_webhook_changes(tab):
+    opened(tab)
+    cards, part = tab.locator(".webhook"), tab.get_by_role("region", name="Add a webhook")
+    for number, name in enumerate(("One", "Two", "Three"), 1):
+        add(tab, name)
+        tab.get_by_role("button", name="I have saved it").click()
+        expect(cards).to_have_count(number)
+    tab.get_by_text("Edit One").click()
+    cards.first.get_by_label("Name").fill("Half typed")
+    part.get_by_label("Name").fill("Also half typed")
+
+    for state in ("off", "on"):  # its own switch, and the one of another
+        for name in ("One", "Two"):
+            tab.get_by_role("button", name=f"Switch {name} {state}").click()
+            expect(tab.get_by_role("button", name=f"Switch {name} {'on' if state == 'off' else 'off'}")).to_be_focused()
+    tab.get_by_text("Edit Two").click()
+    cards.nth(1).get_by_label("Name").fill("Second")
+    cards.nth(1).get_by_role("button", name="Save the webhook").click()
+    expect(cards.nth(1).locator("h2")).to_have_text("Second")
+    expect(cards.nth(1).locator("summary")).to_be_focused()
+    tab.get_by_role("button", name="Delete Three").click()
+    tab.get_by_role("alertdialog").get_by_role("button", name="Delete webhook").click()
+    expect(cards).to_have_count(2)
+
+    expect(cards.first.get_by_label("Name")).to_have_value("Half typed")
+    expect(part.get_by_label("Name")).to_have_value("Also half typed")
+    assert [(w["name"], w["enabled"]) for w in stored(tab)] == [("One", True), ("Second", True)]

@@ -74,7 +74,7 @@ export async function logsPage(view, query) {
         } catch (error) {
           return problem.replaceChildren(el("p", { class: "error", role: "alert" }, error.message));
         }
-        go({ filter: "", errors: "", hour: "" });
+        if (view.isConnected) go({ filter: "", errors: "", hour: "" }); // else another page was opened in the meantime
         message("The logs are deleted.");
       }, { class: "risky" }))),
     filterForm, errorsOnly, problem);
