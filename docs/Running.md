@@ -128,7 +128,7 @@ To go back to a copied folder, stop the server and put it back in its place. A b
 
 1. Read the [changelog](https://github.com/1sun12/PyBase/blob/main/CHANGELOG.md).
 2. Make a backup.
-3. `pip install --upgrade --force-reinstall git+https://github.com/1sun12/PyBase`
+3. `pip install --upgrade pybase-io`
 4. Restart the server.
 
 ## When something doesn't work

@@ -115,10 +115,8 @@ A desktop app for the lists a shared flat needs. What Ben ticks off is ticked of
 
 ### 1. Install
 
-PyBase is not on PyPI yet. Install it from source:
-
 ```sh
-pip install git+https://github.com/1sun12/PyBase
+pip install pybase-io
 ```
 
 It needs Python 3.12 or newer.
