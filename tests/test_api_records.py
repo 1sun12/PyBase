@@ -1,5 +1,6 @@
 """HTTP tests for /api/collections/{c}/records with the API rule semantics."""
 
+import http.client
 import json
 import secrets
 
@@ -225,3 +226,22 @@ def test_generated_join_names_cant_clash_with_collection_names(client, su, app):
     r = client.get("/api/collections/__collection_posts/records")
     assert r.status_code == 200, r.text
     assert [i["title"] for i in r.json()["items"]] == ["z"]
+
+
+@pytest.mark.parametrize("path, location", [
+    # normal ones
+    ("public/records/", "public/records"), ("public/records//", "public/records"), ("public/records/?filter=a%2Fb%26&x=/", "public/records?filter=a%2Fb%26&x=/"),
+    ("public/records/a%20b%3Fc%23/", "public/records/a%20b%3Fc%23"), ("public/records/%C3%A9%25/", "public/records/%C3%A9%25"),
+    # an encoded slash is a part of the name
+    ("public/records/..%2F", None), ("public/records/%2e%2E%2f", None), ("public/records/.%2F", None), ("public/records/%2F", None),
+    ("public/records/..%2F/", None), ("public/records/..%5C/", "public/records/..%5C"), ("public/records/..%5C%2F", None),
+    ("public/records/%252e%252e%2F", None), ("public/records/%252e%252e%252F/", "public/records/%252e%252e%252F"),
+])  # fmt: skip
+def test_the_redirect_without_the_last_slash_leads_to_the_same_name(server, targets, su, path, location):
+    base = "/api/collections/"
+    for method in ("GET", "DELETE"):
+        connection = http.client.HTTPConnection("127.0.0.1", server[1], timeout=5)  # it sends the address as it is
+        connection.request(method, base + path, headers=su)
+        r = connection.getresponse()
+        assert (r.status, r.getheader("location")) == ((307, f"http://127.0.0.1:{server[1]}{base}{location}") if location else (404, None))
+        connection.close()

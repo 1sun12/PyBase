@@ -15,15 +15,16 @@ import time
 from decimal import Decimal
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote, unquote
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 from starlette.datastructures import FormData, UploadFile
-from starlette.routing import Route
+from starlette.routing import Match, Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pybase.apis.errors import ApiError, bad_request, to_api_error
@@ -347,6 +348,8 @@ def build_asgi(
     async def http_error(request: Request, exc: Exception) -> Response:
         # unknown routes and unregistered methods are both 404
         status = exc.status_code if isinstance(exc, HTTPException) and exc.status_code not in (404, 405) else 404
+        if isinstance(exc, HTTPException) and exc.status_code == 404 and (url := _other_slash(request, routes)):
+            return RedirectResponse(url)
         return json_response(status, ApiError(status).to_json())
 
     async def server_error(request: Request, exc: Exception) -> Response:
@@ -355,7 +358,23 @@ def build_asgi(
         return json_response(500, ApiError(500).to_json())
 
     starlette = Starlette(routes=routes, exception_handlers={HTTPException: http_error, Exception: server_error})
+    starlette.router.redirect_slashes = False  # it decodes the address, see _other_slash
     return Middleware(app, starlette, body_limit)
+
+
+def _other_slash(request: Request, routes: list[Route]) -> str:
+    """The address with a slash added to its end, or without the ones there, if a route has that one. Else "".
+
+    It stays encoded, and an encoded slash doesn't count: ``records/..%2F`` would become ``records/..``, which clients
+    shorten, so a request for a record would reach its collection.
+    """
+    raw = request.scope.get("raw_path") or quote(request.scope["path"]).encode()
+    other = raw.rstrip(b"/") if raw.endswith(b"/") else raw + b"/"
+    scope = {**request.scope, "path": unquote(other)}
+    if not other or all(route.matches(scope)[0] is Match.NONE for route in routes):
+        return ""
+    query = request.url.query
+    return f"{request.url.scheme}://{request.url.netloc}{quote(other, safe='/%')}" + (f"?{query}" if query else "")
 
 
 def _text(raw: bytes, limit: int = 2000) -> str:
