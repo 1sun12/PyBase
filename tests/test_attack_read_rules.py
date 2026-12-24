@@ -361,3 +361,55 @@ def test_what_a_hook_hides_stays_hidden(client, app, visitors, targets, visitor,
     expanded = client.get(f"{URL}/doors/records?expand=to", headers=headers).json()["items"][0]["expand"]["to"]
     assert ["title" in r for r in (listed, viewed, expanded)] == [False] * 3
     assert ["secret" in r for r in (listed, viewed, expanded)] == [visitor == "superuser"] * 3
+
+
+HALF = "owner = (title != '')"  # looks as if it checked the owner
+
+
+def test_a_half_comparison_is_refused(client, su, targets):
+    for body in ({"listRule": HALF}, {"viewRule": "title != '' (owner = @request.auth.id)"}):
+        r = client.patch(f"{URL}/owned", headers=su, json=body)
+        assert r.status_code == 400 and "before the bracket" in r.text
+    assert client.get(f"{URL}/public/records", params={"filter": HALF}).status_code == 400
+
+
+def test_a_stored_half_comparison_lets_nobody_in(app, client, su, targets, caplog):
+    """Versions before 0.3.1 accepted these rules, and read them without their first half."""
+    doc = targets["owned"].id
+    file = {"type": "file", "name": "doc", "protected": True}
+    fields = client.get(f"{URL}/owned", headers=su).json()["fields"]
+    assert client.patch(f"{URL}/owned", headers=su, json={"fields": [*fields, file]}).status_code == 200
+    r = client.patch(f"{URL}/owned/records/{doc}", headers=su, files={"doc": ("a.txt", b"hello")})
+    name = r.json()["doc"]
+    app.records("users").create({"email": "half@example.com", "password": "password123", "verified": True})
+    login = {"identity": "half@example.com", "password": "password123"}
+    signed_in = client.post(f"{URL}/users/auth-with-password", json=login)
+    assert signed_in.status_code == 200
+    user = {"Authorization": signed_in.json()["token"]}
+    with app.db.write() as tx:
+        rules = ", ".join(f"`{k}` = ?" for k in ("listRule", "viewRule", "createRule", "updateRule", "deleteRule"))
+        tx.execute(f"UPDATE `_collections` SET {rules} WHERE `name` = 'owned'", [HALF] * 5)
+        half = "id = (id != '')"
+        tx.execute("UPDATE `_collections` SET `options` = json_set(`options`, '$.authRule', ?, '$.manageRule', ?) WHERE `name` = 'users'", (half, half))
+
+    app.close()
+    app.bootstrap()  # the server still starts
+    for rule in ("listRule", "viewRule", "createRule", "updateRule", "deleteRule"):
+        assert f"the {rule} of the collection 'owned' can't be read" in caplog.text
+    assert "the authRule of the collection 'users'" in caplog.text and "the manageRule of the collection 'users'" in caplog.text
+    assert caplog.text.count("can't be read") == 7
+
+    url = f"{URL}/owned/records"
+    token = client.post("/api/files/token", headers=user).json()["token"]
+    for headers in ({}, user):
+        assert client.get(url, headers=headers).status_code == 400
+        assert client.get(f"{url}/{doc}", headers=headers).status_code == 404
+        assert client.post(url, headers=headers, json={"title": "x"}).status_code == 400
+        assert client.patch(f"{url}/{doc}", headers=headers, json={"title": "x"}).status_code == 404
+        assert client.delete(f"{url}/{doc}", headers=headers).status_code == 404
+        shown = client.get(f"{URL}/public/records?expand=next", headers=headers).json()["items"][0]
+        assert shown["expand"] == {}  # the same as for a record with nothing behind it
+        assert client.get(f"{URL}/public/records", headers=headers, params={"filter": "next.title != ''"}).status_code == 400
+    assert client.get(f"/api/files/owned/{doc}/{name}", params={"token": token}).status_code == 404
+    assert client.post(f"{URL}/users/auth-with-password", json=login).status_code >= 400
+    assert client.get(url, headers=su).status_code == 200

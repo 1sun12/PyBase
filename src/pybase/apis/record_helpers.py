@@ -227,7 +227,11 @@ def _expand_fetch(app: Any, info: RequestInfo) -> Any:
         q.and_where(is_one_of(f"{col['name']}.id", ids))
         if not info.is_superuser() and col["viewRule"]:
             resolver = RecordFieldResolver(app.db.conn(), col, info, True)
-            q.and_where(build_filter(col["viewRule"], resolver))
+            try:
+                q.and_where(build_filter(col["viewRule"], resolver))
+            except ValueError as err:
+                log.warning("nothing of %r can be expanded, because its viewRule doesn't work: %s", col["name"], err)
+                return []
             resolver.update_query(q)
         found = records.find_many(app, col, q)
         enrich(app, found, info, expand=False)
