@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import tempfile
 import threading
 import zipfile
@@ -23,7 +24,7 @@ from typing import Any, BinaryIO
 
 from pybase.tools.security import random_string
 
-__all__ = ["DiskFull", "File", "LocalStorage", "detect_type", "file_name", "normalize_name"]
+__all__ = ["DiskFull", "File", "LocalStorage", "close_to_others", "detect_type", "file_name", "normalize_name"]
 
 log = logging.getLogger("pybase.files")
 
@@ -155,6 +156,14 @@ class DiskFull(OSError):
     """The disk has too little room left for more files."""
 
 
+def close_to_others(path: str | Path) -> None:
+    """Take away what other accounts of this machine may do with a file or folder. Its group keeps what it may do."""
+    with contextlib.suppress(OSError):  # it doesn't exist, or another account owns it
+        mode = os.stat(path).st_mode
+        if mode & stat.S_IRWXO:
+            os.chmod(path, stat.S_IMODE(mode) & ~stat.S_IRWXO)
+
+
 class LocalStorage:
     """Files under one directory, addressed by ``a/b/c`` keys that can't leave it."""
 
@@ -186,6 +195,7 @@ class LocalStorage:
 
     def write(self, key: str, stream: BinaryIO, content_type: str, original_name: str = "", *, overwrite: bool = False) -> None:
         path = self.path(key)
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         path.parent.mkdir(parents=True, exist_ok=True)
         if shutil.disk_usage(path.parent).free - stream.seek(0, io.SEEK_END) < MIN_FREE:
             raise DiskFull("the disk is almost full")

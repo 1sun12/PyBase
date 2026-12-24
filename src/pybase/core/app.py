@@ -23,7 +23,7 @@ from pybase.core.record import Record
 from pybase.core.webhooks import Webhooks, prepare
 from pybase.migrations import run_system
 from pybase.tools.cron import Cron
-from pybase.tools.filesystem import LocalStorage
+from pybase.tools.filesystem import LocalStorage, close_to_others
 from pybase.tools.limiter import RateLimiter
 from pybase.tools.mailer import MailError, Message, send_smtp
 from pybase.tools.subscriptions import Broker
@@ -72,7 +72,10 @@ class App:
         """
 
         def run(e: AppEvent) -> None:
-            self.data_dir.mkdir(parents=True, exist_ok=True)
+            self.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # a folder that was there before may be shared, so only what is PyBase's own is closed
+            close_to_others(self.storage.root)
+            close_to_others(self.backups.folder)
             if self.db is not None:
                 self.db.close()
             if self.logs is not None:

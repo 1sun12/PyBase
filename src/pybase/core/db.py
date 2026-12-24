@@ -7,6 +7,7 @@ calls on the same thread join the outer transaction.
 
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 import threading
@@ -14,6 +15,8 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
+
+from pybase.tools.filesystem import close_to_others
 
 __all__ = ["DB", "MIN_SQLITE_VERSION", "connect"]
 
@@ -65,6 +68,10 @@ class DB:
 
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
+        with suppress(OSError):  # it exists already, or connecting says what's wrong
+            os.close(os.open(self.path, os.O_CREAT | os.O_EXCL, 0o600))  # SQLite gives its other files the same mode
+        for end in ("", "-wal", "-shm"):
+            close_to_others(self.path + end)
         # no statement cache: the authorizer runs only when a statement is compiled, never when a cached one is reused
         self._writer = connect(self.path, cached_statements=0)
         self._writer.set_authorizer(writes_in_transaction(self._writer))

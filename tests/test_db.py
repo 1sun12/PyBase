@@ -1,11 +1,15 @@
 """Tests for pybase.core.db."""
 
+import io
+import os
 import sqlite3
+import stat
 import threading
 
 import pytest
 
 from pybase.core import db as dbmod
+from pybase.core.app import App
 from pybase.core.db import DB
 
 
@@ -177,3 +181,31 @@ def test_snapshot_inside_a_write_sees_the_state_before_it(db):
                 assert count() == 1
             assert count() == 0
         assert count() == 1
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such modes")
+def test_other_accounts_cannot_read_the_data(tmp_path):
+    def modes():
+        return {p.name: stat.S_IMODE(p.stat().st_mode) for p in (folder, *folder.iterdir())}
+
+    old_umask = os.umask(0o022)  # what most systems use
+    try:
+        folder = tmp_path / "pb_data"
+        app = App(folder)
+        app.bootstrap()
+        app.storage.write("a/b/c.txt", io.BytesIO(b"x"), "text/plain")
+        app.backups.create("first.zip")
+        new = modes()
+        assert all(mode & 0o077 == 0 for mode in new.values()), new
+        app.close()
+
+        for path in (folder, *folder.iterdir()):  # as older versions left it
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        app.bootstrap()
+        old = modes()
+        assert old.pop("pb_data") == 0o755  # it may be a folder that others use too
+        assert {"data.db", "auxiliary.db", "storage", "backups"} <= set(old)
+        assert all(mode & 0o007 == 0 for name, mode in old.items() if name != ".pb_temp_to_delete"), old
+        app.close()
+    finally:
+        os.umask(old_umask)

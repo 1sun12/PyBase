@@ -124,6 +124,8 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 
 Everything is in the data folder: `data.db` with all records and settings, `storage` with the files, and `auxiliary.db` with the [logs](Settings.md#logs). It contains the password hashes and the secrets of your settings, so store backups safely.
 
+Other accounts on the machine can't read any of this. PyBase makes the folder for its own account only, and when it starts, it takes away the rights of others to the databases, `storage` and `backups` in an older one. A script that copies backups must run as the same account, or as one in the group of these files.
+
 The easiest way is a backup in the [dashboard](Dashboard.md) or [through the API](Backups.md). It works while the server runs, and makes one zip file in `pb_data/backups`. **Copy it to another machine:** a backup on the same disk doesn't survive the disk.
 
 You can also stop the server and copy the folder:
