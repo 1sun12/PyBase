@@ -31,6 +31,7 @@ Every event's `id:` line is the client id. In a browser, `EventSource` exposes i
 - The connection closes after 5 minutes without an event, or 30 minutes in total. Reconnect and subscribe again; each connection is a new client.
 - A client that doesn't read its events is disconnected once about 4 MB of them are waiting. It has missed events then, so load the records again after you reconnect.
 - Every change is checked against the subscriptions of all clients, and the save waits for that. So a client is disconnected when checking its subscriptions takes more than 0.1 seconds of processor time for one change. All clients of one IP address share 1 second, which refills by 0.25 seconds each second. Only options and the 11th and further matching topics of a client count, and superusers have no limit. If the log says that this happens to normal clients, use simpler filters. Behind a proxy, set [`trustedProxy`](Settings.md#behind-a-proxy), or all visitors count as one address.
+- One IP address can have 1000 streams open, and all together 10,000. There are fewer places if the system allows PyBase [few open files](Running.md#known-limits), because streams may use only half of them. A client that finds no place gets 429. Behind a proxy, set [`trustedProxy`](Settings.md#behind-a-proxy), or all visitors count as one address.
 - The stream itself carries no auth (browsers can't send headers on an `EventSource`). Auth is set by the subscription request.
 
 ## Set subscriptions

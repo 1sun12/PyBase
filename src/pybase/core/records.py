@@ -12,6 +12,7 @@ interceptors. The hook order:
 from __future__ import annotations
 
 import copy
+import logging
 import sqlite3
 from collections.abc import Iterator
 from typing import Any
@@ -22,12 +23,14 @@ from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, prepare_value, t
 from pybase.core.record import PasswordValue, Record, random_from_pattern
 from pybase.tools.dbutils import find_single_column_unique_index
 from pybase.tools.dbx import Expr, SelectQuery
-from pybase.tools.filesystem import File, file_name
+from pybase.tools.filesystem import MIN_FREE, DiskFull, File, file_name
 from pybase.tools.hook import Handler
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, ValidationErrors, required
 
 __all__ = ["delete", "find_by_id", "find_many", "register_system_hooks", "save", "validate"]
+
+log = logging.getLogger("pybase.records")
 
 SYSTEM_HOOK_ID = "__pbRecordSystemHook__"
 _AUTH_REF_TABLES = ("_mfas", "_otps", "_authOrigins", "_externalAuths")
@@ -252,6 +255,13 @@ def _with_files(app: Any, rec: Record, write: Any) -> Any:
         for f in new:
             storage.write(f"{base}/{f.name}", f.stream, f.content_type, f.original_name)
         result = write()
+    except DiskFull:
+        discard()
+        from pybase.apis.errors import ApiError
+
+        if app.limiter.allow("disk full", 1, 3600):
+            log.error("uploads are refused, because the disk has less than %d MB left", MIN_FREE >> 20)
+        raise ApiError(507, "The server has no room left for files.") from None
     except BaseException:
         discard()
         raise

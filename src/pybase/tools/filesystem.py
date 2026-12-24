@@ -23,12 +23,13 @@ from typing import Any, BinaryIO
 
 from pybase.tools.security import random_string
 
-__all__ = ["File", "LocalStorage", "detect_type", "file_name", "normalize_name"]
+__all__ = ["DiskFull", "File", "LocalStorage", "detect_type", "file_name", "normalize_name"]
 
 log = logging.getLogger("pybase.files")
 
 _ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 THUMB_SIZE = re.compile(r"(\d+)x(\d+)([tbf]?)")
+MIN_FREE = 200 << 20  # bytes on the disk that are left for data.db: anyone can cause logs, and often uploads
 MAX_THUMB_PIXELS = 100_000_000  # source and result; decoding needs about 4 bytes each
 _thumb_slots = threading.Semaphore(2)
 
@@ -150,6 +151,10 @@ def file_name(value: Any) -> str:
 # --- storage ---------------------------------------------------------------------------------
 
 
+class DiskFull(OSError):
+    """The disk has too little room left for more files."""
+
+
 class LocalStorage:
     """Files under one directory, addressed by ``a/b/c`` keys that can't leave it."""
 
@@ -182,6 +187,8 @@ class LocalStorage:
     def write(self, key: str, stream: BinaryIO, content_type: str, original_name: str = "", *, overwrite: bool = False) -> None:
         path = self.path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(path.parent).free - stream.seek(0, io.SEEK_END) < MIN_FREE:
+            raise DiskFull("the disk is almost full")
         if not overwrite:  # reserve the name, which could be another record's file
             os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
         md5 = hashlib.md5(usedforsecurity=False)

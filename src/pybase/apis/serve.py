@@ -19,6 +19,8 @@ from pybase.core.events import AppEvent
 
 __all__ = ["serve"]
 
+MAX_FILES = 65536  # open files and connections, if the system allows that many
+
 
 def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") -> None:
     """Bootstrap ``app`` and serve it on ``http`` (host:port) until interrupted.
@@ -28,6 +30,7 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
     """
     if not http.rpartition(":")[2].isdecimal():
         raise ValueError(f"the address to listen on must be host:port, not {http!r}")
+    _allow_more_files()
     app.backups.resume()
     try:
         again = _serve(app, router, http)
@@ -44,6 +47,19 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
         again = True
     if again:
         _restart()
+
+
+def _allow_more_files() -> None:
+    """Every connection is an open file. Most systems start a process with only 1024, but let it raise that itself."""
+    try:
+        import resource
+    except ImportError:  # Windows
+        return
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = MAX_FILES if hard == resource.RLIM_INFINITY else min(MAX_FILES, hard)
+    if soft != resource.RLIM_INFINITY and soft < wanted:
+        with contextlib.suppress(ValueError, OSError):
+            resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
 
 
 def _restart() -> None:

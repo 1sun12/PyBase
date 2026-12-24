@@ -56,6 +56,13 @@ location / {
 }
 ```
 
+With nginx, also stop one address from taking all connections:
+
+```nginx
+limit_conn_zone $binary_remote_addr zone=per_address:10m;  # in the http block
+limit_conn per_address 100;  # in the server block
+```
+
 Then change the [settings](Settings.md):
 
 ```json
@@ -105,8 +112,9 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 
 - **The last save wins, per field.** A save only writes the fields it changed. If two people change the same field of one record at nearly the same moment, the later save keeps its value.
 - **Files** are kept on the server's disk only.
+- **Open connections.** Each one counts as an open file. PyBase raises its own limit to 65,536 when it starts, or to what the system allows. If that is less, raise it with `LimitNOFILE` in systemd or `ulimit -n`.
 - **One process.** PyBase can't be spread over several servers.
-- **Slow connections.** PyBase doesn't close connections that send a request very slowly or never finish it, and doesn't limit how many one address opens. That's the proxy's job. nginx gives up on silent clients after 60 seconds, and [`limit_conn`](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html) limits the connections of an address. For Caddy, set [`timeouts`](https://caddyserver.com/docs/caddyfile/options#timeouts).
+- **Slow connections.** PyBase doesn't close connections that send a request very slowly or never finish it, and doesn't limit how many one address opens, except for [realtime connections](Realtime.md#connect). That's the proxy's job. nginx gives up on silent clients after 60 seconds, and [`limit_conn`](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html) limits the connections of an address. For Caddy, set [`timeouts`](https://caddyserver.com/docs/caddyfile/options#timeouts).
 
 ## Backups
 

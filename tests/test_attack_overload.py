@@ -1,5 +1,7 @@
 """Attacks that try to keep PyBase from answering others."""
 
+# ruff: noqa: F811 - a fixture is imported from test_files
+
 import http.client
 import json
 import os
@@ -11,6 +13,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+from pybase.apis import serve
+from pybase.tools.limiter import Shares
+from pybase.tools.subscriptions import Broker
+
+from test_files import docs  # noqa: F401 - fixture
 
 RECORDS = "/api/collections/public/records"
 OWNED = "/api/collections/owned/records"
@@ -304,3 +312,40 @@ def test_the_limits_forget_old_visitors(app, ask, monkeypatch):
     now[0] += 3700
     ask("10.0.1.1", "GET", "/api/health")
     assert size() < 1000
+
+
+def test_one_address_cannot_take_all_realtime_connections(client, app):
+    app.save_settings({"trustedProxy": {"headers": ["X-Real-IP"]}})
+    places = app.subscriptions.places = Shares(10, 3)
+    for _ in range(3):
+        assert places.try_take(("10.0.0.1", "site 10.0.0.1"))
+    r = client.get("/api/realtime", headers={"X-Real-IP": "10.0.0.1"})
+    assert (r.status_code, r.json()["message"]) == (429, "Too many open realtime connections.")
+    for _ in range(12):  # a closed one gives its place back
+        with client.stream("GET", "/api/realtime", headers={"X-Real-IP": "10.0.0.2"}) as r:
+            assert r.status_code == 200
+    assert places._used == 3 and not app.subscriptions.clients()
+
+
+def test_the_server_raises_its_limit_of_open_files(app, tmp_path, monkeypatch):
+    resource = pytest.importorskip("resource")
+    hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+    limits = {"now": (1024, hard)}
+    monkeypatch.setattr(resource, "getrlimit", lambda _: limits["now"])
+    monkeypatch.setattr(resource, "setrlimit", lambda _, new: limits.update(now=new))
+    assert Broker().places.total == 512
+    serve._allow_more_files()
+    assert limits["now"] == (serve.MAX_FILES if hard == resource.RLIM_INFINITY else min(hard, serve.MAX_FILES), hard)
+
+
+def test_uploads_stop_before_the_disk_is_full(client, app, docs, monkeypatch):
+    free = {"free": (200 << 20) + 100}
+    monkeypatch.setattr("shutil.disk_usage", lambda path: SimpleNamespace(**free))
+    url = "/api/collections/docs/records"
+    assert client.post(url, files={"one": ("a.txt", b"x" * 50)}).status_code == 200
+    before = sorted(app.storage.root.rglob("*"))
+    r = client.post(url, files={"one": ("a.txt", b"x" * 200)})
+    assert (r.status_code, r.json()["message"]) == (507, "The server has no room left for files.")
+    assert sorted(app.storage.root.rglob("*")) == before
+    free["free"] = 1000
+    assert client.post(url, json={}).status_code == 200  # everything else still works
