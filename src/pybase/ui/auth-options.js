@@ -1,7 +1,7 @@
 // The login options of an auth collection, as a part of the form in collection.js.
 import { api, currentLogin } from "./api.js";
 import { addHint, confirmDialog, el, field, message } from "./dom.js";
-import { button, optionInput, select, textarea } from "./inputs.js";
+import { button, optionInput, same, select, textarea } from "./inputs.js";
 import { ruleInput } from "./rules.js";
 
 const LABELS = {
@@ -20,7 +20,6 @@ const TOKENS = {
 const PROFILE = { id: "Account id", name: "Name", username: "Username", avatarURL: "Picture" };
 const ONLY_USERS = ["verificationTemplate", "confirmEmailChangeTemplate", "verificationToken", "emailChangeToken"]; // superusers don't have these
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const newSecret = () => [...crypto.getRandomValues(new Uint8Array(25))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
 function inWords(seconds) {
