@@ -2,6 +2,82 @@
 
 All notable changes to PyBase (`pybase-io` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.3.0
+
+The first version on PyPI: `pip install pybase-io`. It adds a dashboard, logs, backups, scheduled jobs, webhooks, migrations and an SQL console. It also fixes what PyBase's own attack tests and two reviews of the whole code found. It includes the work planned as 0.2.8 and 0.2.9, which were never released on their own.
+
+### Before you upgrade
+
+Make a copy of `pb_data` first. The first start changes stored data once: lists and `json` values get a form that can be searched, and field settings with a wrong type are corrected. `updated` stays the same.
+
+These things behave differently:
+
+- **Logging is on.** Every request is stored in `pb_data/auxiliary.db` for 5 days, with the visitor's IP address. Change this with `logs` in the settings.
+- **Settings that were stored but did nothing now work:** `superuserIPs`, `backups.cron` and `logs`. If your list of superuser addresses is wrong, correct it with `pybase superuser ips` on the server.
+- **A folder called `migrations`** where you start PyBase is used now, and a `.py` file in it without `up(app)` stops the start.
+- **An app file without `app`** stops the command with an error, also `./main.py`. Before, an empty server started.
+- **Views that read secrets are closed at startup.** They get `null` as their rules, and the log says which ones and what the rules were.
+- **Filters and sorting by clients** (superusers and API rules aren't affected):
+  - Only related records that their `listRule` shows are looked at. A record that points to a hidden one now stays in the list, as if the relation were empty.
+  - An email whose `emailVisibility` is off counts as empty.
+  - A `password` field returns 400.
+- **`expand`** through a relation that the visitor may not follow gives `"expand": {}` instead of no `expand` key.
+- **Field patterns** with lookarounds, backreferences, atomic groups or possessive repeats are refused, and so are very large ones. A stored one keeps loading, but values of its field can't be saved until you change it.
+- **Field settings must have the right type.** `"cascadeDelete": "false"` as text returns 400.
+- **`url` fields** refuse `javascript://` addresses and backslashes. `onlyDomains` and `exceptDomains` ignore the port, the user name, and upper and lower case.
+- **Your own routes:** an unexpected error is a 500 and is logged. Before, it was a 400. This includes a `ValueError` from a bad filter.
+- **Hooks:**
+  - `e.record.hide("field")` in an enrich hook also hides the field from superusers.
+  - What a hook sets wins over `field+` and `field-` in the request.
+  - In a cascade delete, the code after `e.next()` runs for a record before the records below it are deleted.
+- **More answers can be a 400:** a wrong `?fields=` on a `POST` or `PATCH`, a number that is too large, a form upload that was cut off, and a broken `PATCH` body for a record that doesn't exist.
+- **Uploaded scripts are sent as plain text**, so a website can't load its own scripts from the file storage.
+- **Redirects** that add or remove a slash at the end name only the path.
+- **A token that your app signs itself** needs a numeric `exp`.
+- **Requests in a batch** can't set the `trustedProxy` headers.
+
+### New
+
+- **Dashboard** at `/_/` for superusers: collections with their fields, indexes, rules and login options, records, settings, logs, backups, jobs, webhooks and SQL. See [Dashboard](https://github.com/1sun12/PyBase/blob/main/docs/Dashboard.md).
+- **Backups:** make, list, download, upload, delete and restore them under `/api/backups`, by hand or on a schedule. If the server can't start with a restored backup, it brings the old data back.
+- **Logs:** requests and messages of the `pybase` loggers are stored, without login tokens and passwords. Superusers read, count and clear them under `/api/logs`.
+- **Scheduled jobs:** `app.cron.add(...)` runs a Python function on a schedule. PyBase uses it to delete old logs and expired codes, and to look after its databases.
+- **Webhooks:** signed requests to other services when records change. Failed ones are sent again for about an hour, and there is a history of 7 days. They can only reach the public internet, unless the app file allows a host with `webhook_hosts`.
+- **Migrations:** `pybase migrate create`, `up` and `down` run Python files once per data folder. `pybase migrate collections` writes the collections into such a file, and `app.import_collections(...)` imports them.
+- **SQL:** `POST /api/sql` runs one `SELECT`, `INSERT`, `UPDATE` or `DELETE` for a superuser. Passwords, token keys and PyBase's own tables can't be read.
+- **`superuserIPs`** limits superusers to chosen addresses and subnets.
+- `GET /api/health` tells superusers which address and proxy header PyBase sees, and whether a backup can be made.
+- `pybase superuser` loads the app file, so it uses the same data folder. It takes `--app`.
+- The app file can import the files next to it.
+- `--http` takes IPv6 addresses in brackets.
+- `autogeneratePattern` understands `\d` and `\w`.
+- A route of your own that a built-in one hides gives a warning at startup.
+
+### Security
+
+- **Hidden data could be worked out** through filters and sorting over relations, hidden emails, `password` fields, `expand`, broken `PATCH` requests and requests for one-time codes.
+- **Views:** a `FULL JOIN`, `USING` or `NATURAL` join could read password hashes, token keys and the settings. Views stored by versions before 0.2.7 still could, too.
+- **Realtime:** a cascade delete sent hidden records to subscribers, and a login that had ended could come back.
+- **Password guessing:** failed logins are limited per account, also when they come from many addresses. Devices that the owner used before aren't blocked. Strangers can no longer use up an account's emails with codes.
+- **OAuth2:** avatar downloads can't reach your own network, slow providers can't hold a worker, ID tokens that aren't valid yet are refused, and the client secret can't get into the log.
+- **Overload:** the workers and the memory for large requests are shared between addresses. Field patterns can't take exponential time. Checks of rules, realtime filters and unread realtime events have limits.
+- **Superusers** can no longer break logins or other tables with index names, a collection called `json_each`, or ids such as `../../x` in an import.
+- **Still open:** a request that expands back relations can keep a worker busy for minutes ([#143](https://github.com/1sun12/PyBase/issues/143)).
+
+### Fixed
+
+- Changes made at the same time no longer undo each other: collections, settings, and uploads with `file+`.
+- An account that is deleted and created again in one batch keeps its files.
+- Rules, `:changed` and search are right for fields with several values and for `json` fields, also with letters such as `é`.
+- A filter works whichever relation it names first.
+- Passwords longer than 72 bytes work. Only the first 72 bytes count.
+- Long cascades can be deleted.
+- SIGTERM no longer loses emails that are waiting, and open realtime streams no longer delay a stop. Other requests get 10 seconds to finish.
+- One broken view no longer blocks every import. A slow view query no longer keeps others from saving, except for up to 1 second in an import.
+- `:excerpt()` is fast on large HTML, and keeps the text after an image.
+- Thumbnails are never served half finished, and those of 16-bit gray images keep their brightness.
+- A header that isn't UTF-8 no longer causes a 500.
+
 ## 0.2.7 (M13)
 
 Catches up with the reference server's releases up to 0.43.3, and fixes the findings of the last review.
