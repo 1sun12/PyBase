@@ -28,8 +28,11 @@ jobs:
       - run: npm ci --ignore-scripts --prefix tests/sdk  # the JS SDK for tests/test_sdk.py
       - run: uv run --frozen playwright install --with-deps --only-shell chromium  # for the dashboard tests, on one Python version only
         if: matrix.python == '3.14'
+      - run: sudo apt-get install -y --no-install-recommends nginx caddy  # for tests/test_proxies.py
+        if: matrix.python == '3.14'
       - run: uv run --frozen pytest -q -rs
         env:
+          PYBASE_REQUIRE_PROXIES: ${{ matrix.python == '3.14' && '1' || '' }}
           PYBASE_REQUIRE_BROWSER: ${{ matrix.python == '3.14' && '1' || '' }}  # there the browser tests must run, never skip
           PYBASE_REQUIRE_SDK: "1"  # the SDK tests must run in CI, never skip
 
