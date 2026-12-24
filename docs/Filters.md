@@ -33,6 +33,8 @@ JSON fields can be read with dot paths too, e.g. `meta.color = "red"`.
 | `&&` `\|\|` `( )` | And, or, grouping. |
 | `// comment` | A comment until the end of the line. |
 
+A bracket can only hold whole comparisons, and needs `&&` or `||` before it. `a = (b = 1)` and `a = 1 (b = 2)` are errors. The reference server accepts them, but ignores the `a =` in the first one. Versions before 0.3.1 did too: a rule that was saved like that now lets nobody in but superusers, and the log names it at every start.
+
 ### Lists: `:each`, all versus any
 
 A select, relation or file field with several values is a **list**. To compare its items, add `:each`, or follow the relation to one of its fields:
