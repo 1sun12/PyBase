@@ -43,6 +43,7 @@ _LOGS = ("auxiliary.db", "auxiliary.db-wal", "auxiliary.db-shm")
 _NEW_NAME = re.compile(r"[a-z0-9_-]+\.zip", re.ASCII)
 _KEY = re.compile(r"@?[a-z0-9_-]+\.zip", re.ASCII)  # only the server itself makes names with an @
 MAX_NAME = 150
+AUTO_PREFIX = "@auto_pb_backup_"  # scheduled backups; the @ keeps other backups out of the pruning
 
 
 class BackupError(Exception):
@@ -95,14 +96,31 @@ class Backups:
                 pass
         return found
 
-    def new_name(self) -> str:
+    def new_name(self, prefix: str = "pb_backup") -> str:
         app_name = re.sub(r"[^a-z0-9]+", "_", self.app.settings["meta"]["appName"].lower()).strip("_")[:50]
-        return "_".join(filter(None, ["pb_backup", app_name, datetime.now(UTC).strftime("%Y%m%d%H%M%S")])) + ".zip"
+        return "_".join(filter(None, [prefix, app_name, datetime.now(UTC).strftime("%Y%m%d%H%M%S")])) + ".zip"
 
     def create(self, name: str = "") -> str:
         """Make a backup and return its key. Raises ``ValidationError`` for the name, else ``BackupError``."""
         name = name or self.new_name()
         check_name(name)
+        self._make(name)
+        return name
+
+    def create_auto(self, keep: int) -> str:
+        """Make a scheduled backup, then delete the scheduled ones beyond the newest ``keep`` (0 keeps all). Raises like ``create``."""
+        name = self.new_name(AUTO_PREFIX.rstrip("_"))
+        self._make(name)
+        older = [b for b in self.list() if b["key"].startswith(AUTO_PREFIX) and b["key"] != name]
+        older.sort(key=lambda b: (b["modified"], b["key"]), reverse=True)
+        for backup in older[keep - 1 :] if keep else []:
+            try:
+                self.delete(backup["key"])
+            except BackupError as err:
+                log.warning("can't delete the old backup %s: %s", backup["key"], err)
+        return name
+
+    def _make(self, name: str) -> None:
         with self.exclusive(name):
             self._check_free(name)  # early; _publish checks again
             try:
@@ -112,7 +130,6 @@ class Backups:
             except (OSError, sqlite3.Error, zipfile.BadZipFile) as err:
                 log.exception("failed to make the backup %s", name)
                 raise BackupError(f"Failed to create the backup: {err}") from err
-        return name
 
     def upload(self, stream: BinaryIO, name: str) -> str:
         """Store a zip file as a backup. Raises like ``create``."""

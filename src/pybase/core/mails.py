@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import re
 from typing import Any
 
@@ -12,7 +13,9 @@ from pybase.core.record import Record
 from pybase.core.tokens import new_token
 from pybase.tools.mailer import Message
 
-__all__ = ["send_auth_alert", "send_email_change", "send_otp", "send_password_reset", "send_verification"]
+__all__ = ["send_auth_alert", "send_backup_failed", "send_email_change", "send_otp", "send_password_reset", "send_verification"]
+
+log = logging.getLogger("pybase.mails")
 
 _PLACEHOLDER = re.compile(r"\{[A-Z_]+(?::\w+)?\}")
 _LAYOUT = """<!DOCTYPE html>
@@ -98,3 +101,14 @@ def send_otp(app: Any, rec: Record, otp_id: str, code: str) -> None:
     if to:
         with app.db.write() as tx:
             tx.execute("UPDATE `_otps` SET `sentTo` = ? WHERE `id` = ? AND `sentTo` = ''", (to, otp_id))
+
+
+def send_backup_failed(app: Any, reason: str) -> None:
+    """Tell every superuser that a scheduled backup failed. One that can't be reached doesn't stop the others."""
+    name = app.settings["meta"]["appName"]
+    body = f"<p>Hello,</p><p>The scheduled backup of {html.escape(name)} failed:</p><p>{html.escape(reason)}</p><p>No old backup was deleted.</p>"
+    for superuser in app.records("_superusers").all():
+        try:
+            app.send_mail(Message(to=[superuser.get("email")], subject=f"{name}: the scheduled backup failed", html=_LAYOUT % body))
+        except Exception:  # noqa: BLE001 - also what a mailer hook raises
+            log.warning("failed to send the email about the scheduled backup", exc_info=True)

@@ -85,6 +85,7 @@ class App:
             logs = Logs(self.data_dir / "auxiliary.db", lambda: self.settings["logs"])
             logs.open()
             self.logs = logs
+            cleanup.load_backup_job(self)
 
         self.hooks.bootstrap.trigger(AppEvent(self), run)
 
@@ -131,6 +132,7 @@ class App:
 
     def _use_settings(self, new: dict[str, Any]) -> None:
         old, self.settings = self.settings, new
+        cleanup.load_backup_job(self)
         if self.logs is None:
             return
         self.logs.refresh()
