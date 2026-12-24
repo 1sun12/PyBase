@@ -1,50 +1,10 @@
-"""The dashboard's pages for collections and their login options, in a real browser. Skipped without Playwright and its Chromium."""
+"""The dashboard's pages for collections and their login options, in a real browser."""
 
-import json
 import time
 
 import pytest
-from conftest import make_auth
-
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
-
-
-@pytest.fixture(scope="module")  # not "session": Playwright keeps an event loop in this thread, which would break later tests
-def chromium():
-    with sync_api.sync_playwright() as p:
-        try:
-            # no name leads out of this machine
-            browser = p.chromium.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"])
-        except sync_api.Error as error:
-            if "Executable doesn't exist" not in error.message:
-                raise
-            pytest.skip("needs a browser: `playwright install chromium`")
-        yield browser
-        browser.close()
-
-
-@pytest.fixture
-def tab(app, server, chromium):
-    """A tab that is logged in as a superuser. `tab.errors` are the errors in its console, which fail the test at its end."""
-    context = chromium.new_context(base_url=f"http://127.0.0.1:{server[1]}/_/", viewport={"width": 1360, "height": 1000})
-    context.set_default_timeout(10_000)
-    errors = []
-    context.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    context.on("weberror", lambda e: errors.append(str(e.error)))
-    login = {"token": make_auth(app, "_superusers")["Authorization"], "email": "admin@example.com", "time": time.time() * 1000}
-    context.add_init_script(f"if (location.hostname) sessionStorage.setItem('pybase-login', {json.dumps(json.dumps(login))})")
-    page = context.new_page()
-    page.errors = errors
-    yield page
-    context.close()
-    assert not errors, "errors in the browser's console"
-
-
-def refused(tab):
-    """The browser logs every answer with status 400. Call this after one that the test has caused on purpose."""
-    assert tab.errors and all("status of 400" in e for e in tab.errors), tab.errors
-    tab.errors.clear()
+from conftest import refused
+from playwright.sync_api import expect
 
 
 def fields_of(app, name):

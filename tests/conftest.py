@@ -1,6 +1,7 @@
 """Shared fixtures. Accounts are made per test with random emails and passwords: the repo holds no credentials."""
 
 import ipaddress
+import json
 import os
 import secrets
 import socket
@@ -193,6 +194,42 @@ def page(browser, server, console):
     context.on("weberror", lambda e: console.append(str(e.error)))  # exceptions that no code caught
     yield context.new_page()
     context.close()
+
+
+@pytest.fixture
+def new_tab(server, browser):
+    """`new_tab(token)` opens a tab of the dashboard that is logged in. `tab.errors` are the errors in its console, which fail the test at its end."""
+    contexts = []
+
+    def open_tab(token, **options):
+        context = browser.new_context(base_url=f"http://127.0.0.1:{server[1]}/_/", **{"viewport": {"width": 1360, "height": 1000}} | options)
+        context.set_default_timeout(10_000)
+        errors = []
+        context.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        context.on("weberror", lambda e: errors.append(str(e.error)))
+        login = {"token": token, "email": "admin@example.com", "time": time.time() * 1000}
+        context.add_init_script(f"if (location.hostname) sessionStorage.setItem('pybase-login', {json.dumps(json.dumps(login))})")
+        tab = context.new_page()
+        tab.errors = errors
+        contexts.append((context, errors))
+        return tab
+
+    yield open_tab
+    for context, _ in contexts:
+        context.close()
+    assert [e for _, errors in contexts for e in errors] == [], "errors in the browser's console"
+
+
+@pytest.fixture
+def tab(app, new_tab):
+    """A tab that is logged in as a superuser."""
+    return new_tab(make_auth(app, "_superusers")["Authorization"])
+
+
+def refused(tab):
+    """The browser logs every answer with status 400. Call this after one that the test has caused on purpose."""
+    assert tab.errors and all("status of 400" in e for e in tab.errors), tab.errors
+    tab.errors.clear()
 
 
 if __name__ == "__main__":
