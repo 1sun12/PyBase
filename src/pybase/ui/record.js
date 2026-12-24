@@ -29,6 +29,10 @@ export async function mayLeave() {
   return false;
 }
 
+/** JSON.parse, but a whole number that is too large for JavaScript keeps its digits. An older browser rounds it. */
+const parseExact = (text) => JSON.parse(text, (key, value, context) => (
+  typeof value === "number" && !Number.isSafeInteger(value) && JSON.rawJSON && /^-?\d+$/.test(context?.source) ? JSON.rawJSON(context.source) : value));
+
 /** A date of the API as the value of a datetime-local input, which has no time zone. */
 function toLocal(value) {
   const date = new Date(value.replace(" ", "T"));
@@ -59,7 +63,11 @@ export async function recordPage(view, name, id) {
   const path = `collections/${encodeURIComponent(collection.name)}/records${isNew ? "" : `/${encodeURIComponent(id)}`}`;
   const related = await relatedCollections(collection.fields);
   const expand = collection.fields.filter((f) => f.type === "relation").map((f) => f.name).join(",");
-  const record = isNew ? {} : await api("GET", `${path}${toQuery({ expand })}`);
+  const record = isNew ? {} : await api("GET", `${path}${toQuery({ expand })}`, undefined, { parse: (text) => {
+    const answer = JSON.parse(text), exact = parseExact(text);
+    for (const f of collection.fields) if (f.type === "json" && f.name in answer) answer[f.name] = exact[f.name];
+    return answer;
+  } });
   if (isNew && readOnly) throw new Error(`${collection.name} is a view, so it has no records of its own.`);
 
   const fields = collection.fields.filter((f) => !(isAuth && f.name === "tokenKey") && !(isNew ? f.type === "autodate" : f.primaryKey && !readOnly));
@@ -236,7 +244,7 @@ export async function recordPage(view, name, id) {
         const text = event.target.value; // kept as it is, because it may not be valid yet
         let changed = true;
         try {
-          changed = !same(text.trim() ? JSON.parse(text) : null, stored[f.name]);
+          changed = !same(text.trim() ? parseExact(text) : null, stored[f.name]);
         } catch { /* save() says what is wrong */ }
         set(f.name, text, changed);
       } }, changes.has(f.name) ? value : value === null ? "" : JSON.stringify(value, null, 2))];
@@ -310,7 +318,7 @@ export async function recordPage(view, name, id) {
         uploads.push(...value.filter((item) => item instanceof File).map((file) => [`${key}+`, file]));
       } else if (f?.type === "json") {
         try {
-          const parsed = value.trim() ? JSON.parse(value) : null;
+          const parsed = value.trim() ? parseExact(value) : null;
           data[key] = typeof parsed === "string" ? JSON.stringify(parsed) : parsed; // the API reads a text as JSON if it can: "1" would become 1
         } catch (error) {
           data[key] = value;

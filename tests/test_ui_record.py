@@ -410,3 +410,17 @@ def test_dots_in_a_link_never_reach_the_api(app, tab, address):
     expect(tab.get_by_role("alert")).to_have_text("The requested resource wasn't found.")
     expect(tab.get_by_role("button", name="Delete")).to_have_count(0)
     assert not [url for url in sent if url.endswith(("/collections/", "/records/", "/collections/public/", "/api/"))]
+
+
+def test_large_numbers_in_json_are_not_rounded(app, tab, make, saved):
+    make("posts", {"type": "json", "name": "data"}, {"type": "number", "name": "views"})
+    data = {"id": 9007199254740993, "ids": [-12345678901234567890], "part": 0.5, "text": "9007199254740993"}
+    id = app.records("posts").create({"data": data, "views": 1e20}).id
+    tab.goto(f"#/collections/posts/records/{id}")
+    box = tab.get_by_label("data", exact=True)
+    expect(box).to_have_value(json.dumps(data, indent=2))
+    expect(tab.get_by_label("views", exact=True)).to_have_value("100000000000000000000")
+    box.fill(json.dumps(data | {"new": 9007199254740995}))
+    expect(tab.get_by_role("complementary")).to_contain_text("9007199254740995")
+    save(tab)
+    assert saved("posts", id)["data"] == data | {"new": 9007199254740995}
