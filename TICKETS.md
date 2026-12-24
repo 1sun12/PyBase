@@ -101,6 +101,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#223](https://github.com/1sun12/PyBase/issues/223) | A rate limit moves to the wrong collection when several are renamed at once | 0.2.9 | `fix/0114-rate-limit-renames` | 1sun12 | done |  | #83, #220 |
 | [#225](https://github.com/1sun12/PyBase/issues/225) | A very long time in the settings deletes every log or stops the clean-up | 0.2.9 | `fix/0115-cleanup-durations` | 1sun12 | done |  | #77 |
 | [#227](https://github.com/1sun12/PyBase/issues/227) | A backup can fill the disk, so that no record can be saved | 0.2.9 | `fix/0116-backup-disk` | 1sun12 | done |  | #78, #80 |
+| [#253](https://github.com/1sun12/PyBase/issues/253) | An uploaded script can run in the dashboard | 0.3.0 | `fix/0125-uploaded-scripts` | 1sun12 | in review | #106 |  |
 | [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | done | #73 |  |
 | [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
 | [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | done | #73, #76 | #73, #76, #80, #83, #101 |
@@ -128,7 +129,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#100](https://github.com/1sun12/PyBase/issues/100) | Dashboard: SQL console | 0.3.0 | `feat/0076-dashboard-sql` | Mango | done | #86, #87, #99, sketch approved (#85) |  |
 | [#104](https://github.com/1sun12/PyBase/issues/104) | Dashboard: webhooks | 0.3.0 | `feat/0079-dashboard-webhooks` | Mango | done | #86, #87, #103, sketch approved (#85) |  |
 | [#105](https://github.com/1sun12/PyBase/issues/105) | Attack suite: backups, logs, jobs, migrations, webhooks and SQL | 0.3.0 | `test/0080-attack-operations` | CodeDemon | done | #60, all of 0.2.9 |  |
-| [#106](https://github.com/1sun12/PyBase/issues/106) | Attack suite: the dashboard | 0.3.0 | `test/0081-attack-dashboard` | CodeDemon | claimed | #60, #87, all dashboard pages |  |
+| [#106](https://github.com/1sun12/PyBase/issues/106) | Attack suite: the dashboard | 0.3.0 | `test/0081-attack-dashboard` | CodeDemon | in review | #60, #87, all dashboard pages |  |
 | [#96](https://github.com/1sun12/PyBase/issues/96) | Docs for 0.3.0 | 0.3.0 | `docs/0072-docs-0.3.0` | Mango | claimed | all dashboard pages | #97 |
 | [#97](https://github.com/1sun12/PyBase/issues/97) | Get the package ready for PyPI | 0.3.0 | `chore/0073-pypi-package` | CodeDemon | in review | #28 | #87, #96 |
 | [#98](https://github.com/1sun12/PyBase/issues/98) | Bring the wiki up to date | 0.3.0 |  | CodeDemon | claimed | #96, OK for the wiki push |  |
