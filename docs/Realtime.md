@@ -78,7 +78,9 @@ which decodes to:
 
 - `query.filter` sends only the records that also match this [filter](Filters.md). `@request.*`, `@collection.*`, hidden fields and password fields in it are for superusers only.
 - `query.expand` and `query.fields` work as on the [record endpoints](Records.md#expand).
-- `query` and `headers` are visible to API rules as `@request.query.*` and `@request.headers.*`.
+- `query` and `headers` are visible to API rules as `@request.query.*` and `@request.headers.*`. The headers of the subscription request itself are visible too, and win over an option with the same name.
+
+**Clients choose these options.** A rule can't trust a header that your proxy sets only for some visitors, because the others can send it as an option. Let the proxy set it for everyone, with another value.
 
 ## Events
 

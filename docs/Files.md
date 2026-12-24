@@ -87,4 +87,6 @@ Requires a logged-in record. Returns a token that is valid for 3 minutes by defa
 { "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
 ```
 
-Add it to the file's URL as `?token=...`. A file token can't be used to log in, and a login token can't be used as a file token.
+Add it to the file's URL as `?token=...`. Browsers and proxies are told not to keep a copy of a protected file. Other files may be kept for 30 days.
+
+A file token can't be used to log in, and a login token can't be used as a file token.

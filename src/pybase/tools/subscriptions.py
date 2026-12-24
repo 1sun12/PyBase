@@ -63,6 +63,7 @@ class Client:
         self.ip = ip
         self.auth: Any = None  # the Record bound by the last subscription request
         self.subscriptions: dict[str, dict[str, dict[str, str]]] = {}
+        self.headers: dict[str, str] = {}  # of the last subscription request, for API rules
         self.queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()  # None ends the stream
         self.waiting = 0  # the size of what is in the queue
         self.broker: Broker | None = None  # while it's registered

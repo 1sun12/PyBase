@@ -19,7 +19,7 @@ from starlette.types import Receive, Scope, Send
 
 from pybase.apis.errors import ApiError, bad_request, forbidden, not_found, unauthorized
 from pybase.apis.middlewares import SUPERUSERS, superuser_ip_allowed
-from pybase.apis.record_helpers import auth_export, enrich
+from pybase.apis.record_helpers import auth_export, enrich, request_info
 from pybase.apis.rate_limit import _client_key, _visitor
 from pybase.apis.router import LOG_KEY, RequestEvent, Router, bind_body, dumps, error_response
 from pybase.core import records
@@ -137,6 +137,7 @@ def bind_realtime_api(router: Router) -> None:
             if e.auth is not None and (auth is None or _key(auth, "auth") != _key(e.auth, "auth")):
                 raise unauthorized("The request requires valid record authorization token.")
             client.auth = auth
+        client.headers = request_info(e).headers
         client.unsubscribe()
         client.subscribe(*subs)
         return e.no_content()
@@ -191,7 +192,7 @@ def messages_for(app: Any, action: str, rec: Record) -> list[tuple[Client, str, 
         matching = [(rule, sub, options) for prefix, rule in rules.items() for sub, options in client.subscriptions_with_prefix(prefix).items()]
         spent = 0.0
         for i, (rule, sub, options) in enumerate(matching):
-            info = RequestInfo("realtime", "GET", options["query"], options["headers"], {}, auth_export(client.auth))
+            info = RequestInfo("realtime", "GET", options["query"], options["headers"] | client.headers, {}, auth_export(client.auth))
             limited = not info.is_superuser() and (i >= FREE_CHECKS or bool(options["query"]))
             if limited and not app.subscriptions.budget.left(_client_key(client.ip)):
                 _disconnect(app, client)

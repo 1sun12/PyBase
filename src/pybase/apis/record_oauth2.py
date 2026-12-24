@@ -28,6 +28,10 @@ __all__ = ["bind_record_oauth2_api"]
 log = logging.getLogger("pybase.oauth2")
 
 TOPIC = "@oauth2"
+_PAGE_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+}
 _BAD_DATA = "An error occurred while loading the submitted data."
 
 
@@ -200,7 +204,7 @@ def bind_record_oauth2_api(router: Router) -> None:
             # another address finished the login: a network change, or someone else's browser. The user decides.
             key = random_string(50)
             client.pending_oauth2 = {key: data}
-            return HTMLResponse(_confirm_page(state, key, client.ip, e.ip))
+            return HTMLResponse(_confirm_page(state, key, client.ip, e.ip), headers=_PAGE_HEADERS)
         return finish(e, client, data, "../")
 
     router.get("/api/oauth2-redirect")(redirect)

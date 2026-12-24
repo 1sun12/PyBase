@@ -248,6 +248,7 @@ def test_a_code_never_reaches_someone_who_sent_the_login_link(client, app):
     page = client.get("/api/oauth2-redirect", params={"state": attacker.id, "code": "c"}, headers=spoofed, follow_redirects=False)
     key = re.search(r'name="key" value="([^"]+)"', page.text)[1]
     assert page.status_code == 200 and attacker.sent == []
+    assert "default-src 'none'" in page.headers["content-security-policy"] and page.headers["referrer-policy"] == "no-referrer"
     other = listen(app, "10.0.0.9")  # the key of one login doesn't confirm another
     client.post("/api/oauth2-redirect/confirm", data={"state": other.id, "key": key}, follow_redirects=False)
     client.post("/api/oauth2-redirect/confirm", data={"state": attacker.id, "key": ""}, follow_redirects=False)

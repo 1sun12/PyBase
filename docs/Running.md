@@ -37,6 +37,7 @@ With [Caddy](https://caddyserver.com), HTTPS included:
 
 ```
 example.com {
+    header Strict-Transport-Security "max-age=31536000"
     reverse_proxy 127.0.0.1:8090
 }
 ```
@@ -53,8 +54,11 @@ location / {
     proxy_buffering off;
     proxy_read_timeout 360s;
     client_max_body_size 64m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
 }
 ```
+
+`Strict-Transport-Security` tells browsers to use only HTTPS for this address, for a year. Leave it out until HTTPS works.
 
 With nginx, also stop one address from taking all connections:
 

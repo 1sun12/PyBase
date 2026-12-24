@@ -38,6 +38,7 @@ _HEADERS = {
     "Content-Security-Policy": "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
     "Cache-Control": "max-age=2592000, stale-while-revalidate=86400",
 }
+_PRIVATE = {"Cache-Control": "private, no-store"}  # a kept copy would outlive the file token
 
 
 def body_limit(app: Any, method: str, path: str) -> int:
@@ -108,7 +109,7 @@ def bind_file_api(router: Router) -> None:
             inline = mime in _INLINE_TYPES and not to_bool(e.request.query_params.get("download", ""))
             ev.response = FileResponse(
                 # a script tag runs a download too, unless its type says that it's no script
-                storage.path(ev.served_path), headers=_HEADERS, media_type="text/plain" if mime == "text/javascript" else mime,
+                storage.path(ev.served_path), headers=_HEADERS | (_PRIVATE if field.get("protected") else {}), media_type="text/plain" if mime == "text/javascript" else mime,
                 filename=ev.served_name, content_disposition_type="inline" if inline else "attachment",
             )  # fmt: skip
 
