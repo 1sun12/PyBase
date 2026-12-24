@@ -220,3 +220,42 @@ def test_the_page_shows_what_it_will_send_without_the_password(tab):
     expect(sent).not_to_contain_text("the-mail-password")
     tab.get_by_role("button", name="Discard").click()
     expect(tab.get_by_role("complementary", name="What will be sent")).to_contain_text("Nothing yet.")
+
+
+def test_unsaved_changes_survive_another_page_until_they_are_discarded_or_saved(tab):
+    opened(tab)
+    name = part(tab, "Application").get_by_label("Name", exact=True)
+    old = name.input_value()
+    name.fill("My shop")
+    part(tab, "Email").get_by_label("Password").fill("the-mail-password")
+    tab.get_by_role("link", name="Jobs").click()
+    expect(tab.get_by_role("heading", level=1)).to_have_text("Jobs")
+    opened(tab)
+    expect(name).to_have_value("My shop")
+    expect(part(tab, "Email").get_by_label("Password")).to_have_value("the-mail-password")
+    tab.get_by_role("button", name="Discard").click()
+    expect(name).to_have_value(old)
+
+    name.fill("My shop")
+    tab.get_by_role("link", name="Jobs").click()
+    expect(tab.get_by_role("heading", level=1)).to_have_text("Jobs")
+    opened(tab)
+    assert save(tab) == {"meta": {"appName": "My shop"}}
+    tab.reload()  # without a question, as nothing is unsaved
+    expect(name).to_have_value("My shop")
+
+
+def test_nothing_can_be_typed_while_it_saves(tab):
+    opened(tab)
+    name = part(tab, "Application").get_by_label("Name", exact=True)
+    waiting = []
+    tab.route("**/api/settings", lambda route: waiting.append(route) if route.request.method == "PATCH" else route.fallback())
+    name.fill("My shop")
+    with tab.expect_request(lambda r: r.method == "PATCH"):
+        name.press("Enter")
+    tab.keyboard.type(" and more")
+    expect(name).to_have_value("My shop")
+    waiting.pop().fulfill(status=400, json={"status": 400, "message": "No.", "data": {}})
+    expect(tab.get_by_text("No.", exact=True)).to_be_visible()
+    expect(name).to_be_focused()  # it can go on where it was
+    refused(tab)

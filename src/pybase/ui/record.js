@@ -333,7 +333,16 @@ export async function recordPage(view, name, id) {
       sent.append("@jsonPayload", JSON.stringify(data));
       for (const [key, file] of uploads) sent.append(key, file);
     }
-    const saved = await api(isNew ? "POST" : "PATCH", path, sent);
+    const focused = document.activeElement;
+    let saved;
+    parts.inert = true; // the page is loaded again after saving, so what is typed until then would be lost
+    try {
+      saved = await api(isNew ? "POST" : "PATCH", path, sent);
+    } catch (error) {
+      parts.inert = false;
+      focused.focus(); // form() moves it to the first error, if there is one
+      throw error;
+    }
     if (unsaved === draft) unsaved = null;
     message(isNew ? `Created ${saved.id}.` : "Saved.");
     if (view.isConnected) reopen(recordAddress(collection.name, saved.id));

@@ -28,9 +28,14 @@ const LEVELS = [["-4", "Debug and up"], ["0", "Info and up"], ["4", "Warnings an
 const AUDIENCES = [["", "Everyone"], ["@guest", "Guests"], ["@auth", "Logged-in users"]];
 const TEMPLATES = [["verification", "Verify an address"], ["password-reset", "Reset a password"], ["email-change", "Change an address"], ["otp", "One-time code"], ["login-alert", "Login alert"]];
 
+// The changes that aren't saved: {stored, draft}, or null. They survive a look at another page or a login that has ended.
+let kept = null;
+window.addEventListener("login", (event) => { if (event.detail === "") kept = null; }); // logged out on purpose
+window.addEventListener("beforeunload", (event) => { if (kept) event.preventDefault(); });
+
 export async function settingsPage(view) {
-  const [stored, health] = await Promise.all([api("GET", "settings"), api("GET", "health")]);
-  const draft = structuredClone(stored);
+  const [current, health] = await Promise.all([api("GET", "settings"), api("GET", "health")]);
+  const { stored, draft } = kept ?? { stored: current, draft: structuredClone(current) };
 
   const part = (title, note, ...content) => el("section", { "aria-label": title }, el("h2", {}, title), ...(note ? [el("p", { class: "muted" }, note)] : []), ...content);
   const option = (kind, label, name, hint = "") => {
@@ -97,6 +102,7 @@ export async function settingsPage(view) {
   const changesNode = el("aside", { "aria-label": "What will be sent" });
   function drawChanges() {
     const patch = difference(draft, stored);
+    kept = Object.keys(patch).length ? { stored, draft } : null;
     const own = health.data?.realIP;
     const lockedOut = patch.superuserIPs?.length && own && patch.superuserIPs.every((entry) => excludes(entry, own));
     changesNode.replaceChildren(el("h2", {}, "What will be sent"),
@@ -120,9 +126,14 @@ export async function settingsPage(view) {
     const losing = (patch.logs?.maxDays !== undefined && patch.logs.maxDays < stored.logs.maxDays) || patch.logs?.minLevel > stored.logs.minLevel;
     if (losing && !await confirmDialog("Delete log entries?", "Save and delete", "Cancel",
       el("p", {}, patch.logs.maxDays === 0 ? "With 0 days, all entries are deleted, and no new ones are stored." : "Entries that the new values wouldn't store are deleted now. Only a backup can bring them back."))) return;
+    const focused = document.activeElement;
+    const parts = node.querySelector(".parts");
+    parts.inert = true; // the page is loaded again after saving, so what is typed until then would be lost
     try {
       await api("PATCH", "settings", patch);
     } catch (error) {
+      parts.inert = false;
+      focused.focus(); // form() moves it to the first error, if there is one
       const problems = {};
       for (const [name, problem] of Object.entries(flatErrors(error.data))) {
         const list = name.replace(/\.\d+$/, ""); // an entry of a list has no input of its own
@@ -133,6 +144,7 @@ export async function settingsPage(view) {
       error.data = problems;
       throw error;
     }
+    kept = null;
     window.dispatchEvent(new CustomEvent("collections")); // the frame shows the app's name
     message("Saved.");
   },
@@ -144,7 +156,7 @@ export async function settingsPage(view) {
     text("Server", "smtp.host"), option("int", "Port", "smtp.port"),
     text("User name", "smtp.username"),
     // the API never returns it, so an empty input means that it stays
-    field("Password", { name: "smtp.password", type: "password", autocomplete: "new-password", placeholder: "Not shown. Type to replace it", input: (event) => {
+    field("Password", { name: "smtp.password", type: "password", autocomplete: "new-password", placeholder: "Not shown. Type to replace it", value: draft.smtp.password, input: (event) => {
       if (event.target.value) draft.smtp.password = event.target.value;
       else delete draft.smtp.password;
     } }),
@@ -171,7 +183,7 @@ export async function settingsPage(view) {
     option("check", "Allow batch requests", "batch.enabled"), option("int", "Requests in one batch", "batch.maxRequests"),
     option("int", "Seconds a batch may take", "batch.timeout"), option("int", "Largest batch, in bytes", "batch.maxBodySize", "0 means 128 MiB."))),
   el("div", { class: "side" }, changesNode, el("div", { class: "buttons save" }, el("button", { class: "primary" }, "Save settings"),
-    button("Discard", () => window.dispatchEvent(new CustomEvent("collections"))))));
+    button("Discard", () => { kept = null; window.dispatchEvent(new CustomEvent("collections")); }))));
   node.classList.add("collection", "settings"); // the same layout as the form of a collection
   for (const type of ["input", "change"]) node.addEventListener(type, drawChanges);
   drawChanges();

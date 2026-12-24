@@ -285,6 +285,25 @@ def test_leaving_with_unsaved_changes_asks(app, tab, make):
     expect(tab.get_by_label("title", exact=True)).to_have_value("old")
 
 
+def test_nothing_can_be_typed_while_it_saves(app, tab, make):
+    make("posts", {"type": "text", "name": "title"})
+    id = app.records("posts").create({"title": "old"}).id
+    tab.goto(f"#/collections/posts/records/{id}")
+    title = tab.get_by_label("title", exact=True)
+    waiting = []
+    tab.route(f"**/api/collections/posts/records/{id}", lambda route: waiting.append(route) if route.request.method == "PATCH" else route.fallback())
+    title.fill("new")
+    title.focus()
+    with tab.expect_request(lambda r: r.method == "PATCH"):
+        tab.locator("form").evaluate("form => form.requestSubmit()")
+    tab.keyboard.type(" and more")
+    expect(title).to_have_value("new")
+    waiting.pop().fulfill(status=400, json={"status": 400, "message": "No.", "data": {}})
+    expect(tab.get_by_text("No.", exact=True)).to_be_visible()
+    expect(title).to_be_focused()  # it can go on where it was
+    refused(tab)
+
+
 def test_changes_outlive_a_login_that_has_ended(app, tab, make):
     make("posts", {"type": "text", "name": "title"})
     id = app.records("posts").create({"title": "old"}).id
