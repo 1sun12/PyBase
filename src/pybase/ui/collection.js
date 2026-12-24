@@ -1,8 +1,9 @@
 // The pages for the collections themselves: create, change, rename, empty and delete them, with their fields and indexes.
 import { api } from "./api.js";
 import { authChanges, authOptions } from "./auth-options.js";
-import { confirmDialog, el, field, form, message } from "./dom.js";
-import { button, optionInput, select, textarea } from "./inputs.js";
+import { confirmDialog, confirmName, el, field, form, message } from "./dom.js";
+import { button, difference, jsonView, optionInput, same, select, textarea } from "./inputs.js";
+import { apiRules, ruleChanges } from "./rules.js";
 
 const TYPES = {
   base: "Records",
@@ -58,7 +59,6 @@ const EMPTY = { check: false, text: "", int: 0, number: null, date: "", lines: [
 const optionsOf = (type) => (type === "autodate"
   ? { ...OPTIONS.autodate, hidden: COMMON.hidden, presentable: COMMON.presentable }
   : { ...OPTIONS[type], ...COMMON });
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const plural = (count, one) => `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
 const isList = (f) => (f.maxSelect ?? 0) > 1;
 const editAddress = (name) => `#/collections/${encodeURIComponent(name)}/edit`;
@@ -135,17 +135,6 @@ function liveIndexes({ rows, indexes }) {
   return indexes.filter(({ sql }) => !gone.some((name) => usesColumn(sql, name)));
 }
 
-/** The parts of `value` that differ from `old`. The API merges objects, and replaces lists and everything else. */
-function difference(value, old) {
-  const out = {};
-  for (const [key, now] of Object.entries(value)) {
-    if (same(now, old?.[key])) continue;
-    const isObject = now && old?.[key] && typeof now === "object" && !Array.isArray(now);
-    out[key] = isObject ? difference(now, old[key]) : now;
-  }
-  return out;
-}
-
 /** What a save sends: the changes, and always the name, type, fields and indexes of a new collection. */
 function patchOf(state) {
   const { stored, draft, rows, isNew } = state;
@@ -177,7 +166,7 @@ function followRename(state, row) {
 /** The changes in words: {title, text, lost}. `lost` means that data is gone after saving. */
 function changesOf(state, records) {
   const { stored, draft, rows, indexes, isNew } = state;
-  if (isNew) return [];
+  if (isNew) return ruleChanges(draft, stored); // a scaffold has only null rules, so this says what is opened
   const all = records === null ? "all records" : plural(records, "record");
   const changes = [];
   const add = (title, text = "") => changes.push({ title, text });
@@ -210,6 +199,7 @@ function changesOf(state, records) {
     if (!old) add(`The index ${indexName(index.sql)} is added`);
     else if (!same(old, index.sql) && live.includes(index)) add(`The index ${indexName(index.sql)} is changed`);
   }
+  changes.push(...ruleChanges(draft, stored));
   if (draft.type === "auth") changes.push(...authChanges(draft, stored));
   if (draft.viewQuery !== stored.viewQuery) add("The query is changed", "Its fields follow the new query.");
   return changes;
@@ -239,12 +229,6 @@ function describe(f, nameOf) {
   return words.join(", ");
 }
 
-/** JSON with colours for the keys and texts, and without the secrets. */
-function jsonView(value) {
-  const parts = JSON.stringify(value, (key, inner) => (["secret", "clientSecret"].includes(key) ? "(hidden)" : inner), 2).split(/("(?:[^"\\]|\\.)*"(?::)?)/);
-  return el("pre", {}, ...parts.map((part, i) => (i % 2 ? el("span", { class: part.endsWith(":") ? "json-key" : "json-text" }, part) : part)));
-}
-
 /** The errors of the API as {name of the input: {message}}. `ids` turns the position of a field or index into its name. */
 function flatErrors(data, ids, names) {
   const out = {};
@@ -268,10 +252,6 @@ function flatErrors(data, ids, names) {
   visit(data, []);
   return out;
 }
-
-/** Ask for the name of the collection before its records are deleted. */
-const confirmName = (title, action, name, text) => confirmDialog(title, action, "Cancel", el("p", {}, text),
-  field(`Type ${name} to confirm`, { required: true, pattern: name, title: `Type ${name}`, autocomplete: "off", autocapitalize: "off", spellcheck: "false" }));
 
 // --- the pages ---
 
@@ -339,11 +319,12 @@ function openForm(view, state, { collections, providers, records, changeType }) 
   const top = el("div", { class: "top" });
   const fieldsNode = el("section", {});
   const indexesNode = el("section", {});
+  const rulesNode = el("section", { "aria-label": "API rules" });
   const authNode = el("div", { class: "auth" });
   const changesNode = el("aside", { "aria-label": "What changes" });
   const saveNode = el("div", { class: "buttons save" });
   const node = form(save,
-    el("div", { class: "parts" }, top, fieldsNode, indexesNode, authNode),
+    el("div", { class: "parts" }, top, fieldsNode, rulesNode, indexesNode, authNode),
     el("div", { class: "side" }, changesNode, saveNode));
   node.classList.add("collection");
 
@@ -424,9 +405,12 @@ function openForm(view, state, { collections, providers, records, changeType }) 
         state = changeType(state, type);
         redraw(drawAll, () => input("type"));
       }, { name: "type" })] : []),
-      ...(draft.type === "view" ? [textarea("SQL query", draft.viewQuery, (query) => { draft.viewQuery = query; drawChanges(); }, {
-        name: "viewQuery", required: true, rows: 6, class: "code", placeholder: "SELECT id, title FROM posts",
-      })] : []));
+      ...(draft.type === "view" ? (() => {
+        const result = el("div", { class: "query-result" });
+        return [textarea("SQL query", draft.viewQuery, (query) => { draft.viewQuery = query; drawChanges(); }, {
+          name: "viewQuery", required: true, rows: 6, class: "code", placeholder: "SELECT id, title FROM posts",
+        }), button("Try the query", tryQuery(result)), result];
+      })() : []));
   }
 
   function rowClass(row) {
@@ -624,18 +608,42 @@ function openForm(view, state, { collections, providers, records, changeType }) 
 
   const changeCard = ({ title, text, lost }) => el("div", { class: `change ${lost ? "lost" : "changed"}` }, el("strong", {}, title), ...(text ? [el("span", {}, text)] : []));
 
+  function drawRules() {
+    rulesNode.replaceChildren(...apiRules({ state, changed: drawChanges, redraw: (name) => redraw(drawRules, () => input(name)) }));
+  }
+
+  /** Run the query without saving, and show the fields and some records. */
+  function tryQuery(result) {
+    return async ({ currentTarget: pressed }) => {
+      pressed.disabled = true;
+      result.className = "query-result";
+      try {
+        const { fields, sample } = await api("POST", "collections/meta/dry-run-view", { query: state.draft.viewQuery });
+        result.replaceChildren(
+          el("p", { role: "status" }, `It works. Fields: ${fields.map((f) => `${f.name} (${f.type})`).join(", ")}.`),
+          ...(sample.length ? [el("p", { class: "muted" }, `${plural(sample.length, "record")} as a sample:`), jsonView(sample)] : [el("p", { class: "muted" }, "It finds no records at the moment.")]));
+      } catch (error) {
+        result.replaceChildren(el("p", { class: "error", role: "alert" }, error.message));
+      }
+      pressed.disabled = false;
+      pressed.focus();
+    };
+  }
+
   function drawAll() {
     drawTop();
     drawFields();
     drawIndexes();
+    drawRules();
     drawChanges();
   }
 
   async function save() {
     const patch = patchOf(state);
     if (!isNew && !Object.keys(patch).length) return message("There is nothing to save.");
-    const lost = changesOf(state, records).filter((change) => change.lost);
-    if (lost.length && !await confirmDialog("Save and lose data?", "Save anyway", "Cancel", ...lost.map(changeCard))) return;
+    const risky = isNew ? [] : changesOf(state, records).filter((change) => change.lost || change.opens);
+    const title = risky.some((change) => change.lost) ? "Save and lose data?" : "Open this to everyone?";
+    if (risky.length && !await confirmDialog(title, "Save anyway", "Cancel", ...risky.map(changeCard))) return;
     let saved;
     try {
       if (!isNew) {
@@ -650,7 +658,8 @@ function openForm(view, state, { collections, providers, records, changeType }) 
     }
     kept.delete(key);
     reopen(editAddress(saved.name));
-    message(isNew ? `${saved.name} is created. Only superusers can use it until you set its rules.` : "Saved.");
+    const closed = ["listRule", "viewRule", "createRule", "updateRule", "deleteRule"].every((rule) => saved[rule] === null);
+    message(!isNew ? "Saved." : closed ? `${saved.name} is created. Only superusers can use it until you set its rules.` : `${saved.name} is created.`);
   }
 
   /** Open what has errors, and rename them after their inputs, where form() then puts them. */
