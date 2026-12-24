@@ -71,6 +71,8 @@ Returns 404 if the collection, record or file doesn't exist.
 
 A thumbnail is made on the first request and then kept. WebP thumbnails are returned as PNG. If the size isn't listed, or the file isn't a supported image, the original file is returned.
 
+So that thumbnails can't use up the memory, they are made one at a time, and only of images with at most 25 million pixels, or JPEG photos with at most 50 million. For thumbnails larger than half of such a photo, its limit is 25 million too. Larger images are returned as they are.
+
 ## Protected files
 
 Set `protected` to `true` on the field to check who downloads its files. The request then needs a file token, and the token's owner must pass the collection's `viewRule`. Otherwise the answer is 404. The `Authorization` header isn't used here, because browsers can't send it for an `<img>`.
