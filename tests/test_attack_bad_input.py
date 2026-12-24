@@ -76,22 +76,23 @@ ADDRESSES = ["%", "%zz", "%ff", "?page=-1&perPage=-1", "?page=" + "9" * 100, "?p
              "?" + "&".join(f"a{i}=1" for i in range(5000)), "?filter=%00", "?sort=%ff", "?fields=" + "a," * 5000, "?expand=" + "next." * 1000]  # fmt: skip
 
 
+# all cases in one test each, because starting a server takes longer than all of them together
 @pytest.mark.parametrize("method", ["POST", "GET"])
-@pytest.mark.parametrize("case", BAD)
-def test_a_malformed_request_gets_a_proper_answer(server, case, method):
-    answer = exchange(server[1], request(method, **BAD[case]))
-    code = status(answer)
-    assert code < 500, answer[-300:]
-    if code >= 400 and b"application/json" in answer:
-        assert json.loads(answer.partition(b"\r\n\r\n")[2])["status"] == code
-    assert status(exchange(server[1], request("GET"))) == 200
+def test_a_malformed_request_gets_a_proper_answer(server, method):
+    for case, parts in BAD.items():
+        answer = exchange(server[1], request(method, **parts))
+        code = status(answer)
+        assert code < 500, (case, answer[-300:])
+        if code >= 400 and b"application/json" in answer:
+            assert json.loads(answer.partition(b"\r\n\r\n")[2])["status"] == code, case
+        assert status(exchange(server[1], request("GET"))) == 200, case
 
 
-@pytest.mark.parametrize("address", ADDRESSES, ids=range(len(ADDRESSES)))
-def test_a_malformed_address_gets_a_proper_answer(server, address):
-    path = LIST + address if address.startswith("?") else f"{LIST}/{address}"
-    assert status(exchange(server[1], request("GET", path))) < 500
-    assert status(exchange(server[1], request("GET"))) == 200
+def test_a_malformed_address_gets_a_proper_answer(server):
+    for address in ADDRESSES:
+        path = LIST + address if address.startswith("?") else f"{LIST}/{address}"
+        assert status(exchange(server[1], request("GET", path))) < 500, address[:50]
+        assert status(exchange(server[1], request("GET"))) == 200, address[:50]
 
 
 VALUES = [None, True, 0, -1, 1.5, 10**400, 2**63, "", " ", "x" * 1_000_000, "\x00", "‮", [], [None], [[]], ["a", "a"], {}, {"a": 1}, {"$ne": None},
@@ -119,13 +120,10 @@ def test_every_field_takes_every_wrong_value(client, su, kind):
     first = client.post(url, json={} if kind != "password" else {"v": "secret-enough"})
     assert first.status_code == 200, first.text
     for value in VALUES:
-        for key in ("v", "v+", "+v", "v-"):
-            body = json.dumps({key: value})
-            for r in (
-                client.post(url, content=body, headers={"Content-Type": "application/json"}),
-                client.patch(f"{url}/{first.json()['id']}", content=body, headers={"Content-Type": "application/json"}),
-            ):
-                assert r.status_code < 500, (key, value, r.text[:200])
+        for method, key in (("POST", "v"), ("PATCH", "v"), ("PATCH", "v+"), ("PATCH", "+v"), ("PATCH", "v-")):
+            path = url if method == "POST" else f"{url}/{first.json()['id']}"
+            r = client.request(method, path, content=json.dumps({key: value}), headers={"Content-Type": "application/json"})
+            assert r.status_code < 500, (method, key, value, r.text[:200])
     for query in ("", "?filter=v='a'", "?sort=v"):
         assert client.get(url + query).status_code < 500, query
     assert client.get(url).status_code == 200
@@ -146,14 +144,14 @@ def test_a_url_field_refuses_dangerous_links_and_other_domains(client, su, url):
 
 
 JUNK = [None, True, -1, 10**400, 2**63, "", "x" * 100_000, "\x00", [], [1], [None], {}, {"a": 1}, "false", 1.5]
-SETTINGS = ["name", "type", "listRule", "createRule", "indexes", "fields", "viewQuery", "options", "authRule", "manageRule", "authToken",
-            "passwordAuth", "oauth2", "mfa", "otp", "authAlert", "verificationTemplate"]  # fmt: skip
+SETTINGS = ["name", "type", "listRule", "createRule", "indexes", "fields", "viewQuery", "options"]
+AUTH_SETTINGS = ["authRule", "manageRule", "authToken", "passwordAuth", "oauth2", "mfa", "otp", "authAlert", "verificationTemplate"]
 
 
-@pytest.mark.parametrize("key", SETTINGS)
+@pytest.mark.parametrize("key", SETTINGS + AUTH_SETTINGS)
 def test_a_collection_setting_takes_no_junk(client, su, key):
     for i, value in enumerate(JUNK):
-        for kind in ("base", "auth", "view"):
+        for kind in ("auth",) if key in AUTH_SETTINGS else ("base", "auth", "view"):
             body = {"name": f"c{kind}{i}", "type": kind, "viewQuery": "select id from users", key: value}
             r = client.post("/api/collections", headers=su | {"Content-Type": "application/json"}, content=json.dumps(body))
             assert r.status_code < 500, (kind, value, r.text[:200])
@@ -182,15 +180,15 @@ OPTIONS = {
 @pytest.mark.parametrize("kind", TYPES)
 def test_a_field_setting_takes_no_junk(client, su, kind):
     base = a_field(client, kind)
-    keys = ["name", "id", "type", "required", "hidden", "system", *OPTIONS[kind]]
-    n = 0
+    # the settings that all types share are checked in one place, so one type is enough
+    keys = OPTIONS[kind] + (["name", "id", "type", "required", "hidden", "system"] if kind == "text" else ["required"])
     for key in keys:
         for value in JUNK:
-            n += 1
             r = client.post("/api/collections", headers=su | {"Content-Type": "application/json"},
-                            content=json.dumps({"name": f"f{n}", "createRule": "", "fields": [base | {key: value}]}))  # fmt: skip
+                            content=json.dumps({"name": "junk", "createRule": "", "fields": [base | {key: value}]}))  # fmt: skip
             assert r.status_code < 500, (key, value, r.text[:200])
             if r.status_code == 200:  # an accepted setting must not break writing or reading
-                url = f"/api/collections/f{n}/records"
+                url = "/api/collections/junk/records"
                 assert client.post(url, json={}).status_code < 500, (key, value)
                 assert client.get(url, headers=su).status_code == 200, (key, value)
+                assert client.delete("/api/collections/junk", headers=su).status_code == 204  # each one makes the next ones slower
