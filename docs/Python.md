@@ -197,7 +197,7 @@ def like(e):
 ```
 
 - There are `get`, `post`, `put`, `patch` and `delete`. A handler is a plain function. It returns `e.json(status, data)`, `e.no_content()` or any Starlette response.
-- `e.auth`, `e.request`, `e.app`, `e.files` and `e.ip` work as in request hooks. Query parameters are in `e.request.query_params`.
+- `e.auth`, `e.request`, `e.app`, `e.files` and `e.ip` work as in request hooks. Query parameters are in `e.query`, as a `dict` with the first value of each. API rules and PyBase's own routes use the same value. `e.request.query_params.getlist(name)` has all values.
 - **Your routes aren't protected by API rules.** Check who is calling, and what they send.
 - Built-in routes win over yours, and the server logs a warning at startup about a route that is never called. Use paths that don't exist yet, and change built-in ones with a hook.
 - [Rate limits](Settings.md#rate-limits) cover your routes, too.

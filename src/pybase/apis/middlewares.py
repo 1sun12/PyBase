@@ -35,7 +35,7 @@ def check_superuser_ip(e: RequestEvent, collection: dict[str, Any]) -> None:
 
 def file_token_auth(e: RequestEvent) -> Record | None:
     """The owner of the ``?token=`` file token. The Authorization header doesn't count."""
-    auth = find_auth_record_by_token(e.app, e.request.query_params.get("token", ""), "file")
+    auth = find_auth_record_by_token(e.app, e.query.get("token", ""), "file")
     if auth is not None:
         check_superuser_ip(e, auth.collection)
     return auth

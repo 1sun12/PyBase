@@ -37,7 +37,7 @@ def bind_webhooks_api(router: Router) -> None:
         db = _database(e)
         provider = Provider(SimpleFieldResolver(*_FIELDS), SelectQuery("_webhookDeliveries", select=[f"`{name}`" for name in _FIELDS]))
         try:
-            rows, meta = provider.parse(e.request.query_params).exec(db.reader())
+            rows, meta = provider.parse(e.query).exec(db.reader())
         except Exception:
             raise bad_request() from None
         return e.json(200, {"items": [_export(r) for r in rows], **meta})
