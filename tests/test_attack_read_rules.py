@@ -111,6 +111,18 @@ def test_hidden_fields_cannot_be_searched(client, visitors, targets):
             assert client.get(f"{URL}/public/records", params=params, headers=visitors[visitor]).status_code == 400, (visitor, params)
 
 
+def test_the_hash_of_a_password_field_cannot_be_guessed(client, app, visitors):
+    su = visitors["superuser"]
+    door = save(client, su, "doors", listRule="", fields=[{"type": "password", "name": "pin"}])
+    save(client, su, "keys", listRule="", fields=[{"type": "relation", "name": "door", "maxSelect": 1, "collectionId": door}])
+    app.records("keys").create({"door": app.records("doors").create({"pin": "12345678"}).id})
+    for name, path in (("doors", "pin"), ("keys", "door.pin")):
+        address = f"/api/collections/{name}/records"
+        for params in ({"filter": f'{path} ~ "$2%"'}, {"filter": f'{path}:lower > "$2"'}, {"sort": path}):
+            assert client.get(address, params=params).status_code == 400, params
+            assert client.get(address, params=params, headers=su).status_code == 200, params
+
+
 def test_fields_cannot_bring_back_what_is_hidden(client, app, visitors, targets):
     assert client.patch(f"{URL}/users", headers=visitors["superuser"], json={"viewRule": ""}).status_code == 200
     secrets = [t.get("secret") for t in targets.values()]

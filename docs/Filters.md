@@ -72,6 +72,8 @@ The plain operators require **every** item to match, and the `?` operators requi
 
 In a client's `filter` or `sort`, `@request.*` and `@collection.*` are for superusers only.
 
+Only superusers can filter or sort by a `hidden` field or a `password` field. For anyone else that returns 400.
+
 ## Relations in a client's filter
 
 A client's `filter` and `sort` only see the related records that the `listRule` of their collection shows to that client. A hidden one counts as if it didn't exist: its fields are empty, and it isn't one of the items that a plain operator checks. The record that points at it stays in the list. If the `listRule` is `null`, filtering or sorting through that relation returns 400. API rules and superusers see every record.
