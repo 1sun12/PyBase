@@ -32,6 +32,7 @@ pb.authStore.clear(); // the rest runs as a guest, then as the user
 // --- health
 const health = await pb.health.check();
 assert.equal(health.code, 200);
+assert.deepEqual(health.data, {});
 
 // --- create, view, update
 const created = await notes.create({ title: "first", rank: 1, tags: ["a"] });
@@ -200,6 +201,7 @@ const lockedEvents = [];
 await pb.collection("locked").subscribe("*", (e) => lockedEvents.push(e));
 const admin = new Client(process.argv[2]);
 await admin.collection("_superusers").authWithPassword(process.env.SU_EMAIL, process.env.SU_PASSWORD);
+assert.equal((await admin.health.check()).data.canBackup, true);
 const live = await notes.create({ title: "live" });
 await notes.update(live.id, { title: "live2" });
 await notes.delete(live.id);
