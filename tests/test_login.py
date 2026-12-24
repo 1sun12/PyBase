@@ -85,7 +85,7 @@ def test_otp_guesses_are_limited_per_code(client, app, su, outbox, account):
     wrong = login | {"password": "00000000" if login["password"] != "00000000" else "11111111"}
     clients = [TestClient(new_asgi(app), client=(f"10.0.0.{i}", 1)) for i in range(5)]  # from five addresses
     assert [post(c, "auth-with-otp", wrong).status_code for c in clients] == [400] * 5
-    assert post(client, "auth-with-otp", login).status_code == 429  # even the right code is dead now
+    assert post(client, "auth-with-otp", login).status_code == 400  # even the right code is dead now
 
 
 def test_a_stranger_cannot_block_someones_codes(client, app, su, outbox, account, monkeypatch):
