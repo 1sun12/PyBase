@@ -381,7 +381,6 @@ def test_the_policy_stops_a_planted_script(elsewhere, tab):
     tab.errors.clear()
 
 
-@pytest.mark.xfail(strict=True, reason="#253")
 def test_the_policy_stops_an_uploaded_script(client, notes, tab):
     """It comes from the dashboard's own address, so `script-src 'self'` lets it through."""
     r = client.post("/api/collections/notes/records", files={"doc": ("evil.js", b"pwned = 1", "text/javascript")})
