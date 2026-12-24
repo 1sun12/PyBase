@@ -294,6 +294,66 @@ def test_a_broken_body_does_not_show_which_records_exist(client, targets, body):
     assert (closed.status_code, closed.text) == (missing.status_code, missing.text)
 
 
+def test_a_repeated_query_parameter_counts_once(client, app, su, targets, visitors):
+    """The first value counts, for the rules as well as for what the request does."""
+    rule = "@request.query.key = 'right' && @request.query.filter:isset = false"
+    assert client.patch(f"{URL}/public", headers=su, json={"viewRule": rule, "listRule": "@request.query.filter !~ 'secret'"}).status_code == 200
+    one, many = f"{URL}/public/records/{targets['public'].id}", f"{URL}/public/records"
+    assert client.get(f"{one}?key=right&key=wrong").status_code == 200
+    assert client.get(f"{one}?key=wrong&key=right").status_code == 404
+    assert client.get(f"{one}?key=&key=right").status_code == 404  # an empty value counts too
+
+    ask = f"{many}?filter=title='public'&filter="
+    assert client.get(ask + "secret='x'").json()["totalItems"] == 1  # the rule and the filter use the first one
+    assert client.get(f"{many}?filter=secret='x'&filter=title='public'").status_code == 400
+    assert client.get(f"{many}?filter=@collection.closed.id!=''&filter=").status_code == 403
+    assert client.get(ask + "@collection.closed.id!=''").status_code == 200
+    shown = client.get(f"{many}?perPage=1&perPage=7&fields=id&fields=*", headers=su).json()
+    assert shown["perPage"] == 1 and shown["items"] == [{"id": targets["public"].id}]
+
+
+def test_a_repeated_header_counts_once(client, app, su, targets):
+    """The first value counts, in a batch too. There the address still comes from the last one, which the proxy wrote."""
+    rule = "@request.headers.x_key = 'right'"
+    assert client.patch(f"{URL}/public", headers=su, json={"viewRule": rule, "updateRule": rule}).status_code == 200
+    app.save_settings({"batch": {"enabled": True}, "trustedProxy": {"headers": ["X-Real-IP"]}})
+    seen = []
+
+    @app.on_record_update_request("public")
+    def note(e):
+        seen.append(e.request_event.ip)
+        e.next()
+
+    url = f"{URL}/public/records/{targets['public'].id}"
+    addresses = [("X-Real-IP", "203.0.113.1"), ("X-Real-IP", "203.0.113.2")]
+    for keys, works in ((["right", "wrong"], True), (["wrong", "right"], False), (["", "right"], False)):
+        headers = [*(("X-Key", k) for k in keys), *addresses]
+        assert client.get(url, headers=headers).status_code == (200 if works else 404)
+        assert batch(client, headers, "PATCH", url, {"title": "x"}).status_code == (200 if works else 400)
+    assert seen == ["203.0.113.2"]
+
+
+def test_a_batch_item_cannot_replace_a_real_header(client, app, su, targets):
+    """A rule may check a header that a proxy sets, so the client can't change it for one item. It can add others."""
+    assert client.patch(f"{URL}/public", headers=su, json={"updateRule": "@request.headers.x_key = 'right'"}).status_code == 200
+    app.save_settings({"batch": {"enabled": True}})
+    for name in ("X-Key", "x-key", "X_Key"):
+        item = {"method": "PATCH", "url": f"{URL}/public/records/{targets['public'].id}", "body": {}, "headers": {name: "right"}}
+        assert client.post("/api/batch", headers={"X-Key": "wrong"}, json={"requests": [item]}).status_code == 400, name
+        assert client.post("/api/batch", json={"requests": [item]}).status_code == 200, name
+
+
+def test_a_repeated_file_token_counts_once(client, app, su, visitors, targets):
+    r = client.post(URL, headers=su, json={"name": "papers", "viewRule": "@request.auth.id != ''", "fields": [
+        {"type": "file", "name": "doc", "protected": True}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    rec = client.post(f"{URL}/papers/records", headers=su, files={"doc": ("a.txt", b"hello")}).json()
+    token = client.post("/api/files/token", headers=visitors["owner"]).json()["token"]
+    url = f"/api/files/papers/{rec['id']}/{rec['doc']}"
+    assert client.get(f"{url}?token={token}&token=x").status_code == 200
+    assert client.get(f"{url}?token=x&token={token}").status_code == 404
+
+
 @pytest.mark.parametrize("hidden", [False, True])
 def test_expand_does_not_show_that_something_is_there(client, app, su, posts, hidden):
     # a closed collection, or an open one with a hidden relation
@@ -361,3 +421,55 @@ def test_what_a_hook_hides_stays_hidden(client, app, visitors, targets, visitor,
     expanded = client.get(f"{URL}/doors/records?expand=to", headers=headers).json()["items"][0]["expand"]["to"]
     assert ["title" in r for r in (listed, viewed, expanded)] == [False] * 3
     assert ["secret" in r for r in (listed, viewed, expanded)] == [visitor == "superuser"] * 3
+
+
+HALF = "owner = (title != '')"  # looks as if it checked the owner
+
+
+def test_a_half_comparison_is_refused(client, su, targets):
+    for body in ({"listRule": HALF}, {"viewRule": "title != '' (owner = @request.auth.id)"}):
+        r = client.patch(f"{URL}/owned", headers=su, json=body)
+        assert r.status_code == 400 and "before the bracket" in r.text
+    assert client.get(f"{URL}/public/records", params={"filter": HALF}).status_code == 400
+
+
+def test_a_stored_half_comparison_lets_nobody_in(app, client, su, targets, caplog):
+    """Versions before 0.3.1 accepted these rules, and read them without their first half."""
+    doc = targets["owned"].id
+    file = {"type": "file", "name": "doc", "protected": True}
+    fields = client.get(f"{URL}/owned", headers=su).json()["fields"]
+    assert client.patch(f"{URL}/owned", headers=su, json={"fields": [*fields, file]}).status_code == 200
+    r = client.patch(f"{URL}/owned/records/{doc}", headers=su, files={"doc": ("a.txt", b"hello")})
+    name = r.json()["doc"]
+    app.records("users").create({"email": "half@example.com", "password": "password123", "verified": True})
+    login = {"identity": "half@example.com", "password": "password123"}
+    signed_in = client.post(f"{URL}/users/auth-with-password", json=login)
+    assert signed_in.status_code == 200
+    user = {"Authorization": signed_in.json()["token"]}
+    with app.db.write() as tx:
+        rules = ", ".join(f"`{k}` = ?" for k in ("listRule", "viewRule", "createRule", "updateRule", "deleteRule"))
+        tx.execute(f"UPDATE `_collections` SET {rules} WHERE `name` = 'owned'", [HALF] * 5)
+        half = "id = (id != '')"
+        tx.execute("UPDATE `_collections` SET `options` = json_set(`options`, '$.authRule', ?, '$.manageRule', ?) WHERE `name` = 'users'", (half, half))
+
+    app.close()
+    app.bootstrap()  # the server still starts
+    for rule in ("listRule", "viewRule", "createRule", "updateRule", "deleteRule"):
+        assert f"the {rule} of the collection 'owned' can't be read" in caplog.text
+    assert "the authRule of the collection 'users'" in caplog.text and "the manageRule of the collection 'users'" in caplog.text
+    assert caplog.text.count("can't be read") == 7
+
+    url = f"{URL}/owned/records"
+    token = client.post("/api/files/token", headers=user).json()["token"]
+    for headers in ({}, user):
+        assert client.get(url, headers=headers).status_code == 400
+        assert client.get(f"{url}/{doc}", headers=headers).status_code == 404
+        assert client.post(url, headers=headers, json={"title": "x"}).status_code == 400
+        assert client.patch(f"{url}/{doc}", headers=headers, json={"title": "x"}).status_code == 404
+        assert client.delete(f"{url}/{doc}", headers=headers).status_code == 404
+        shown = client.get(f"{URL}/public/records?expand=next", headers=headers).json()["items"][0]
+        assert shown["expand"] == {}  # the same as for a record with nothing behind it
+        assert client.get(f"{URL}/public/records", headers=headers, params={"filter": "next.title != ''"}).status_code == 400
+    assert client.get(f"/api/files/owned/{doc}/{name}", params={"token": token}).status_code == 404
+    assert client.post(f"{URL}/users/auth-with-password", json=login).status_code >= 400
+    assert client.get(url, headers=su).status_code == 200

@@ -7,6 +7,7 @@ thread pool, because the database is synchronous. A handler returns a ``Response
 
 from __future__ import annotations
 
+import functools
 import ipaddress
 import json
 import logging
@@ -48,6 +49,9 @@ BODY_WAIT = 30  # seconds a large body waits for the memory
 MAX_PARALLEL = 10  # handlers one address may run at once, or fewer when others are busy too (Shares)
 LOG_KEY = "pybase.log"  # in the ASGI scope: what the request log needs to know from the route
 MAX_LOGGED_URL = 3000
+PROXY_HEADERS = (  # what proxies add to a request
+    "X-Forwarded-For", "X-Real-IP", "Forwarded", "CF-Connecting-IP", "Fly-Client-IP", "True-Client-IP", "X-Forwarded-Host", "X-Forwarded-Proto", "Via",
+)  # fmt: skip
 CORS_METHODS = "GET,HEAD,PUT,PATCH,POST,DELETE"
 SECURITY_HEADERS = [
     (b"x-xss-protection", b"1; mode=block"),
@@ -102,6 +106,26 @@ class RequestEvent:
 
     def ip_with(self, config: dict[str, Any]) -> str:
         """``ip``, if ``config`` were the ``trustedProxy`` setting."""
+        if ip := self._forwarded_ip(config):
+            return ip
+        host = self.request.client.host if self.request.client else ""
+        try:
+            return str(_plain_ip(host))
+        except ValueError:
+            return host
+
+    @property
+    def unknown_proxy(self) -> str:
+        """The header that shows that this request came through a proxy that ``trustedProxy`` doesn't cover, or "".
+
+        Then ``ip`` is probably the proxy's address, and the same for all its visitors.
+        """
+        if self._forwarded_ip(self.app.settings["trustedProxy"]):
+            return ""
+        return next((name for name in PROXY_HEADERS if name in self.request.headers), "")
+
+    def _forwarded_ip(self, config: dict[str, Any]) -> str:
+        """The client's IP from the headers in ``config``, or "" if none of them holds one."""
         for name in config["headers"]:
             values = self.request.headers.getlist(name)
             parts = values[-1].split(",") if values else []  # the last header is the one the proxy wrote
@@ -110,11 +134,12 @@ class RequestEvent:
                     return str(_plain_ip(part.strip()))
                 except ValueError:
                     continue
-        host = self.request.client.host if self.request.client else ""
-        try:
-            return str(_plain_ip(host))
-        except ValueError:
-            return host
+        return ""
+
+    @functools.cached_property
+    def query(self) -> dict[str, str]:
+        """The query parameters. Of a repeated one, the first value counts, so that the rules check the value that is used."""
+        return dict(reversed(self.request.query_params.multi_items()))
 
     @property
     def files(self) -> dict[str, list[File]]:
@@ -137,7 +162,7 @@ class RequestEvent:
 
     def json(self, status: int, data: Any) -> Response:
         """A JSON response. On success, the ``fields`` query param picks which keys are sent."""
-        raw = self.request.query_params.get("fields", "")
+        raw = self.query.get("fields", "")
         if raw and 200 <= status < 300:
             from pybase.tools.picker import pick  # local import keeps the router free of search deps
 

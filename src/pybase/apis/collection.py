@@ -55,7 +55,7 @@ def bind_collection_api(router: Router) -> None:
         require_superuser(e)
         provider = Provider(SimpleFieldResolver(*_LIST_KEYS), SelectQuery("_collections"))
         try:
-            rows, meta = provider.parse(e.request.query_params).exec(e.app.db.reader())
+            rows, meta = provider.parse(e.query).exec(e.app.db.reader())
         except Exception:
             raise bad_request() from None
         return e.json(200, {"items": [C.to_json(C.from_row(r)) for r in rows], **meta})

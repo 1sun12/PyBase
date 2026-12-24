@@ -33,6 +33,8 @@ JSON fields can be read with dot paths too, e.g. `meta.color = "red"`.
 | `&&` `\|\|` `( )` | And, or, grouping. |
 | `// comment` | A comment until the end of the line. |
 
+A bracket can only hold whole comparisons, and needs `&&` or `||` before it. `a = (b = 1)` and `a = 1 (b = 2)` are errors. The reference server accepts them, but ignores the `a =` in the first one. Versions before 0.3.1 did too: a rule that was saved like that now lets nobody in but superusers, and the log names it at every start.
+
 ### Lists: `:each`, all versus any
 
 A select, relation or file field with several values is a **list**. To compare its items, add `:each`, or follow the relation to one of its fields:
@@ -64,8 +66,8 @@ The plain operators require **every** item to match, and the `?` operators requi
 |---|---|
 | `@request.auth.*` | The logged-in record, e.g. `@request.auth.id`, `@request.auth.collectionName`, `@request.auth.verified`. Empty for guests: `@request.auth.id != ""` means "logged in". |
 | `@request.body.*` | A value from the submitted body (create, update and login). An uploaded file has `name`, `originalName` and `size`, e.g. `@request.body.avatar.size < 100000`. |
-| `@request.query.*` | A query parameter. |
-| `@request.headers.*` | A request header, name lowercased with `-` replaced by `_`, e.g. `@request.headers.x_token`. |
+| `@request.query.*` | A query parameter. If it's sent more than once, the first value counts, here and everywhere else. |
+| `@request.headers.*` | A request header, name lowercased with `-` replaced by `_`, e.g. `@request.headers.x_token`. If it's sent more than once, the first value counts. |
 | `@request.method` | `GET`, `POST`, ... |
 | `@request.context` | `default` for normal requests, `realtime` for realtime events, `expand` while loading expanded records, `password`, `otp` or `oauth2` in the `authRule` of that kind of login, `oauth2` in the `createRule` of an OAuth2 sign-up, `batch` inside a batch, `protectedFile` when a protected file is downloaded. |
 | `@collection.{name}.*` | A field of **any** record in another collection, e.g. `@collection.members.user ?= @request.auth.id`. Add `:alias` to join the same collection twice. |

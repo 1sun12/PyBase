@@ -92,7 +92,7 @@ def bind_file_api(router: Router) -> None:
             raise not_found()
 
         path, served = original, name
-        size = e.request.query_params.get("thumb", "")
+        size = e.query.get("thumb", "")
         if size and (size == "100x100" or size in (field.get("thumbs") or [])) and storage.content_type(original) in _THUMB_TYPES:
             thumb = f"{folder}/thumbs_{name}/{size}_{name}"
             try:
@@ -106,7 +106,7 @@ def bind_file_api(router: Router) -> None:
             if not storage.exists(ev.served_path):
                 raise not_found()
             mime = storage.content_type(ev.served_path)
-            inline = mime in _INLINE_TYPES and not to_bool(e.request.query_params.get("download", ""))
+            inline = mime in _INLINE_TYPES and not to_bool(e.query.get("download", ""))
             ev.response = FileResponse(
                 # a script tag runs a download too, unless its type says that it's no script
                 storage.path(ev.served_path), headers=_HEADERS | (_PRIVATE if field.get("protected") else {}), media_type="text/plain" if mime == "text/javascript" else mime,

@@ -26,3 +26,17 @@ def test_upstream_cases(text, expect_error, expected):
         result, error = [], True
     assert error == expect_error
     assert go(result) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "a = (b = 1)", "'a' (b = 1)", "a = 1 (b = 2)", "(a = 1) (b = 2)", "(a = 1)(b = 2)", "a = 1 && b != (c = 2)",
+    "c = 3 || a = // x\n(b = 1)", "(a = (b = 1))", "a = ((b = 1))",
+])
+def test_a_bracket_only_stands_where_a_comparison_may_start(text):
+    with pytest.raises(FexprError, match="before the bracket"):
+        parse(text)
+
+
+def test_brackets_after_a_join_still_work():
+    assert go(parse("a = 1 && (b = 2 || (c = 3))")) == go(parse("a=1&&(b=2||(c=3))"))
+    assert len(parse("(a = 1) || (b = 2)")) == 2

@@ -87,6 +87,10 @@ Otherwise, register the page of your own app that handles step 3.
 
 If the popup finishes the login from another IP address than the one that opened it (a phone that changes networks, or someone else's browser), the popup asks first: it shows both addresses, and the user confirms or cancels. A cancelled login reaches the app as an error.
 
+Behind a proxy that isn't set up in [`trustedProxy`](Settings.md#behind-a-proxy), all visitors seem to have the same address, so the popup **always** asks. Set `trustedProxy` to get rid of the question.
+
+PyBase recognizes a proxy by the headers that it adds, such as `X-Forwarded-For`. Caddy adds them on its own, but nginx only if you configure it as in [Running](Running.md).
+
 ## Which record is used
 
 1. The record already linked to this account at the provider.
