@@ -189,6 +189,46 @@ class App:
     def delete(self, record: Record) -> None:
         records.delete(self, record)
 
+    def import_collections(self, collections: list[dict[str, Any]], delete_missing: bool = False) -> None:
+        """Create and update many collections in one step, as ``PUT /api/collections/import`` does. Raises an error if it can't.
+
+        With ``delete_missing``, other collections and their records are deleted, and so are the fields that aren't listed.
+        """
+        db: DB = self.db  # pyright: ignore[reportAssignmentType]
+        tried = {c["options"].get("viewQuery") for c in C.find_all(db.conn())}  # those are saved already
+        for query in (c.get("viewQuery") for c in collections):
+            if isinstance(query, str) and query not in tried:
+                try:  # before taking the write lock, so a slow query doesn't hold up other saves
+                    view.dry_run(db.reader(), query)
+                    tried.add(query)
+                except view.ViewError:
+                    pass  # it may use a collection of this import, so the import tries it again
+
+        def secret(col: dict[str, Any]) -> str | None:
+            return col["options"].get("authToken", {}).get("secret")
+
+        with db.write() as tx:
+            before = C.find_all(tx)
+            for col in C.import_all(tx, collections, delete_missing, tried):
+                db.after_commit(lambda col=col: self.storage.delete_dir(col["id"]))
+            after = {c["id"]: c for c in C.find_all(tx)}
+            for old in before:
+                new = after.get(old["id"])
+                if new is not None:
+                    self.rename_in_rate_limits(old["name"], new["name"])
+                if old["type"] == "auth" and (new is None or secret(new) != secret(old)):
+                    db.after_commit(lambda old=old: self.subscriptions.unset_auth(old["id"]))
+
+    def rename_in_rate_limits(self, old: str, new: str) -> None:
+        """Rate limit rules for a collection keep working when it's renamed."""
+        if old == new:
+            return
+        with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
+            rules = S.load(tx)["rateLimits"]["rules"]  # self.settings is behind if this transaction has already saved some
+            moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
+            if moved != rules:
+                self.save_settings({"rateLimits": {"rules": moved}})
+
     def records(self, collection: str) -> RecordService:
         return RecordService(self, self.find_collection(collection))
 
