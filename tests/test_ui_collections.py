@@ -321,6 +321,10 @@ def test_changes_survive_another_page_but_never_overwrite_someone_elses(app, cli
     fields = [*app.find_collection("public")["fields"], {"name": "new", "type": "text"}]
     time.sleep(0.01)  # another `updated`
     assert client.patch("/api/collections/public", headers=su, json={"fields": fields}).status_code == 200
+    tab.get_by_role("link", name="owned", exact=True).click()
+    expect(tab.get_by_role("heading", level=1)).to_have_text("owned")
+    tab.goto("#/collections/public/edit")
+    expect(tab.get_by_role("complementary")).to_contain_text("title is renamed to headline")  # still there, to be noted
     tab.get_by_role("button", name="Save collection").click()
     expect(tab.get_by_role("alert")).to_contain_text("Someone else has changed this collection")
     assert "new" in fields_of(app, "public") and "title" in fields_of(app, "public")
@@ -522,3 +526,100 @@ def test_the_login_options_of_superusers(app, tab):
     switch(tab, "One-time codes").uncheck()
     save(tab)
     assert not options(app, "_superusers")["otp"]["enabled"] and not options(app, "_superusers")["mfa"]["enabled"]
+
+
+def test_nothing_can_be_typed_while_a_save_runs(app, tab):
+    tab.goto("#/collections/public/edit")
+    waiting = []
+    tab.route("**/api/collections/public", lambda route: waiting.append(route) if route.request.method == "PATCH" else route.fallback())
+    name = edit(tab, "title").get_by_label("Name")
+    name.fill("headline")
+    with tab.expect_request(lambda r: r.method == "PATCH"):
+        tab.keyboard.press("Enter")
+    tab.keyboard.type("lost")
+    expect(name).to_have_value("headline")
+    waiting.pop().fulfill(status=400, json={"message": "Not now.", "data": {}})
+    expect(tab.get_by_role("alert")).to_contain_text("Not now.")
+    expect(name).to_be_focused()  # to go on
+    tab.keyboard.press("End")
+    tab.keyboard.type("2")
+    expect(name).to_have_value("headline2")
+    refused(tab)
+
+
+def test_a_new_collection_keeps_its_fields_while_its_type_changes(tab):
+    tab.goto("#/new-collection")
+    tab.get_by_role("button", name="Add field").click()
+    tab.locator("tr.editing").get_by_label("Name").fill("state")
+    tab.get_by_role("button", name="Add index").click()
+    tab.locator("section").last.get_by_label("Field").select_option("state")
+    kind = tab.get_by_label("What it holds")
+    kind.select_option("view")
+    expect(tab.get_by_role("button", name="Edit state", exact=True)).to_have_count(0)
+    tab.get_by_label("Name", exact=True).fill("loans")
+    for value in ("auth", "view", "base"):
+        kind.select_option(value)
+    expect(tab.locator("input[name=name]")).to_have_value("loans")
+    expect(tab.locator("tr").filter(has_text="state")).to_have_count(1)
+    expect(tab.locator("section code").filter(has_text="(`state`)")).to_have_count(1)
+
+
+def test_any_name_can_be_shown_in_the_summary(tab):
+    tab.goto("#/new-collection")
+    tab.get_by_label("What it holds").select_option("view")
+    tab.get_by_label("Name", exact=True).fill("FIELDS")
+    expect(tab.get_by_role("complementary")).to_contain_text('"name": "FIELDS"')
+    tab.get_by_label("What it holds").select_option("base")
+    expect(tab.get_by_role("complementary")).to_contain_text('"name": "FIELDS"')
+    expect(tab.get_by_role("complementary")).to_contain_text('"fields": [ 3 fields ]')
+
+
+def test_an_index_never_moves_to_another_field(app, client, su, tab):
+    index = "CREATE INDEX `idx_title` ON `public` (`title`)"
+    fields = [*app.find_collection("public")["fields"], {"name": "body", "type": "text"}]
+    assert client.patch("/api/collections/public", headers=su, json={"fields": fields, "indexes": [index]}).status_code == 200
+    tab.goto("#/collections/public/edit")
+    for old, new in (("title", "old"), ("body", "title")):
+        edit(tab, old).get_by_label("Name").fill(new)
+        tab.keyboard.press("Tab")
+        tab.get_by_role("button", name=f"Close {new}", exact=True).click()
+    edit(tab, "old").get_by_role("button", name="Remove").click()
+    expect(tab.get_by_role("complementary")).to_contain_text("The index idx_title is removed")
+    tab.get_by_role("button", name="Put back old").click()
+    expect(tab.get_by_role("complementary")).to_contain_text("title is renamed to old")
+    edit(tab, "old").get_by_role("button", name="Remove").click()
+    save(tab, lose_data=True)
+    assert app.find_collection("public")["indexes"] == [] and "body" not in fields_of(app, "public")
+
+
+def test_hints_are_read_out_with_their_input(tab):
+    tab.goto("#/collections/public/edit")
+    editor = edit(tab, "title")
+    pattern = editor.get_by_label("Help text")
+    expect(pattern).to_have_accessible_description("For the people who fill it in")
+    name = editor.get_by_label("Pattern")
+    hint = name.evaluate("(i) => document.getElementById(i.getAttribute('aria-describedby')).textContent")
+    name.fill("(")
+    tab.get_by_role("button", name="Save collection").click()
+    editor = tab.locator("tr.editing").last
+    expect(editor.get_by_label("Pattern")).to_have_attribute("aria-invalid", "true")
+    description = editor.locator(".error").inner_text()
+    expect(editor.get_by_label("Pattern")).to_have_accessible_description(f"{hint} {description}")
+    refused(tab)
+
+
+def test_the_browser_warns_before_changes_are_lost(tab):
+    asked = []
+    tab.on("dialog", lambda dialog: (asked.append(dialog.type), dialog.accept()))
+    tab.goto("#/new-collection")
+    expect(tab.get_by_role("heading", level=1)).to_have_text("New collection")
+    tab.get_by_role("heading", level=1).click()  # browsers never ask on a page that nobody has touched
+    tab.reload()
+    assert asked == []
+    tab.get_by_label("Name", exact=True).fill("loans")
+    tab.reload()
+    assert asked == ["beforeunload"]
+    tab.goto("#/collections/public/edit")
+    edit(tab, "title").get_by_label("Name").fill("headline")
+    tab.reload()
+    assert asked == ["beforeunload"] * 2
