@@ -67,14 +67,17 @@ def run_record_request(
     """Run a record route from inside another request, with the same login, rules, hooks and rate limits."""
     route = _BASE + ("" if record_id is None else "/{id}")
     handler = next(h for verb, path, h in router.routes if (verb, path) == (method, route))
-    merged = {k: v for k, v in e.request.headers.items() if k not in ("content-type", "content-length")} | (headers or {})
+    # the real ones come first and win: rules may check a header that a proxy sets. A list, because a repeated
+    # header has to stay one: rules use its first value, and `ip` its last
+    merged = [(k, v) for k, v in e.request.headers.items() if k not in ("content-type", "content-length")]
+    merged += [(k, v) for k, v in (headers or {}).items() if k not in e.request.headers]
     scope = {
         **e.request.scope,
         "method": method,
         "path": route.format(collection=collection, id=record_id),
         "path_params": {"collection": collection, "id": record_id},
         "query_string": query.encode(),
-        "headers": [(k.encode("latin-1", "replace"), v.encode("latin-1", "replace")) for k, v in merged.items()],
+        "headers": [(k.encode("latin-1", "replace"), v.encode("latin-1", "replace")) for k, v in merged],
     }
     sub = RequestEvent(e.app, Request(scope), b"")
     sub.auth, sub.info_context, sub.body_data, sub._files = e.auth, context, body or {}, files or {}

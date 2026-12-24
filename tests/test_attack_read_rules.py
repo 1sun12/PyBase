@@ -312,6 +312,37 @@ def test_a_repeated_query_parameter_counts_once(client, app, su, targets, visito
     assert shown["perPage"] == 1 and shown["items"] == [{"id": targets["public"].id}]
 
 
+def test_a_repeated_header_counts_once(client, app, su, targets):
+    """The first value counts, in a batch too. There the address still comes from the last one, which the proxy wrote."""
+    rule = "@request.headers.x_key = 'right'"
+    assert client.patch(f"{URL}/public", headers=su, json={"viewRule": rule, "updateRule": rule}).status_code == 200
+    app.save_settings({"batch": {"enabled": True}, "trustedProxy": {"headers": ["X-Real-IP"]}})
+    seen = []
+
+    @app.on_record_update_request("public")
+    def note(e):
+        seen.append(e.request_event.ip)
+        e.next()
+
+    url = f"{URL}/public/records/{targets['public'].id}"
+    addresses = [("X-Real-IP", "203.0.113.1"), ("X-Real-IP", "203.0.113.2")]
+    for keys, works in ((["right", "wrong"], True), (["wrong", "right"], False), (["", "right"], False)):
+        headers = [*(("X-Key", k) for k in keys), *addresses]
+        assert client.get(url, headers=headers).status_code == (200 if works else 404)
+        assert batch(client, headers, "PATCH", url, {"title": "x"}).status_code == (200 if works else 400)
+    assert seen == ["203.0.113.2"]
+
+
+def test_a_batch_item_cannot_replace_a_real_header(client, app, su, targets):
+    """A rule may check a header that a proxy sets, so the client can't change it for one item. It can add others."""
+    assert client.patch(f"{URL}/public", headers=su, json={"updateRule": "@request.headers.x_key = 'right'"}).status_code == 200
+    app.save_settings({"batch": {"enabled": True}})
+    for name in ("X-Key", "x-key", "X_Key"):
+        item = {"method": "PATCH", "url": f"{URL}/public/records/{targets['public'].id}", "body": {}, "headers": {name: "right"}}
+        assert client.post("/api/batch", headers={"X-Key": "wrong"}, json={"requests": [item]}).status_code == 400, name
+        assert client.post("/api/batch", json={"requests": [item]}).status_code == 200, name
+
+
 def test_a_repeated_file_token_counts_once(client, app, su, visitors, targets):
     r = client.post(URL, headers=su, json={"name": "papers", "viewRule": "@request.auth.id != ''", "fields": [
         {"type": "file", "name": "doc", "protected": True}]})  # fmt: skip
