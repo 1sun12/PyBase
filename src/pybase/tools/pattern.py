@@ -48,6 +48,8 @@ def compile_pattern(pattern: str) -> tuple[list[State], int]:
             return add(None, *[sequence(items, then, flags) for items in arg[1]])
         if op in (_constants.MAX_REPEAT, _constants.MIN_REPEAT):
             low, high, items = arg
+            if not len(items):  # repeating nothing is nothing, but it would never reach MAX_SIZE
+                return then
             if high is _constants.MAXREPEAT:
                 loop = add(None, then)
                 first = sequence(items, loop, flags)

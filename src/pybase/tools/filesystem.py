@@ -179,16 +179,18 @@ class LocalStorage:
     def exists(self, key: str) -> bool:
         return self.path(key).is_file()
 
-    def write(self, key: str, stream: BinaryIO, content_type: str, original_name: str = "") -> None:
+    def write(self, key: str, stream: BinaryIO, content_type: str, original_name: str = "", *, overwrite: bool = False) -> None:
         path = self.path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))  # never overwrite: the name could be another record's file
+        if not overwrite:  # reserve the name, which could be another record's file
+            os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
         md5 = hashlib.md5(usedforsecurity=False)
         stream.seek(0)
         try:
             fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp")
         except BaseException:
-            path.unlink(missing_ok=True)
+            if not overwrite:
+                path.unlink(missing_ok=True)
             raise
         try:
             with os.fdopen(fd, "wb") as out:
@@ -205,7 +207,8 @@ class LocalStorage:
             os.replace(tmp, path)  # last, so the reserved name only gets content once it's complete
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
-            path.unlink(missing_ok=True)  # the empty reservation is ours
+            if not overwrite:
+                path.unlink(missing_ok=True)  # the empty reservation is ours
             raise
 
     def content_type(self, key: str) -> str:
@@ -264,6 +267,8 @@ class LocalStorage:
                     raise ValueError(f"the image is too large ({source.width}x{source.height})")
                 kind = source.format
                 img = ImageOps.exif_transpose(source)
+            if img.mode.startswith("I"):  # 16 bits of gray, which convert() would cut off at white
+                img = img.convert("I").point(lambda v: v / 256).convert("L")
             if img.mode not in ("RGB", "RGBA", "L"):
                 img = img.convert("RGBA")
             if w and h and m[3] == "f":
@@ -276,4 +281,5 @@ class LocalStorage:
             kind = kind if kind in ("JPEG", "GIF") else "PNG"  # webp becomes png, like the reference server
             out = io.BytesIO()
             (img.convert("RGB") if kind == "JPEG" else img).save(out, kind)
-            self.write(thumb_key, out, f"image/{kind.lower()}")
+            # without an empty file under this name first, which other visitors would get
+            self.write(thumb_key, out, f"image/{kind.lower()}", overwrite=True)
