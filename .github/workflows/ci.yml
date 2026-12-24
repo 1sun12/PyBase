@@ -71,8 +71,17 @@ jobs:
       - name: Leave the diagram out of the PyPI page, which can't draw it
         run: sed -i '/^...mermaid$/,/^...$/d' README.md
       - run: uv build
-      - name: sdist must not ship reference/, docs/ or tests/
-        run: "! tar tzf dist/*.tar.gz | grep -E '/(reference|docs|tests)/'"
+      - name: The sdist and GitHub's "Source code" downloads must hold only the code and what it needs
+        run: |
+          git archive --prefix=pybase/ -o "$RUNNER_TEMP/source.tar.gz" HEAD
+          for file in dist/*.tar.gz "$RUNNER_TEMP/source.tar.gz"; do
+            tar tzf "$file" > "$RUNNER_TEMP/files"
+            grep -q '/src/pybase/cli.py$' "$RUNNER_TEMP/files"
+            if grep -vE '^[^/]+/($|src/?$|src/pybase(/|$)|(LICENSE|THIRD_PARTY_NOTICES|README\.md|PKG-INFO|pyproject\.toml(\.orig)?)$)' "$RUNNER_TEMP/files"; then
+              echo "::error::$file holds the files above, which don't belong in a download."
+              exit 1
+            fi
+          done
       - name: The installed package must start and serve the API and every file of the dashboard
         run: |
           uv venv "$RUNNER_TEMP/env"

@@ -1,0 +1,7 @@
+# The "Source code" downloads of a release hold only the code and what it needs to build. A clone still has everything.
+/* export-ignore
+/src -export-ignore
+/pyproject.toml -export-ignore
+/README.md -export-ignore
+/LICENSE -export-ignore
+/THIRD_PARTY_NOTICES -export-ignore
