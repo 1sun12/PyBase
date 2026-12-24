@@ -8,7 +8,9 @@ from urllib.parse import quote
 
 import pytest
 
+from pybase.apis import realtime
 from pybase.core import view
+from pybase.tools.limiter import Budget
 from pybase.tools.subscriptions import Client
 
 URL = "/api/collections"
@@ -142,7 +144,11 @@ def test_text_is_compared_as_it_is(client, app, su, mix):
         assert [i["id"] for i in r.json()["items"]] == [id], text
 
 
-def test_realtime_options(app, mix):
+def test_realtime_options(app, mix, monkeypatch):
+    # what subscriptions may cost is tested elsewhere, and a slow machine would disconnect clients here
+    monkeypatch.setattr(realtime, "CLIENT_SECONDS", 1000)
+    monkeypatch.setattr(realtime, "CHECK_SECONDS", 1000)
+    monkeypatch.setattr(app.subscriptions, "budget", Budget(burst=1000, rate=1))
     sent = []
 
     def subscribe(*subscriptions):
@@ -153,7 +159,6 @@ def test_realtime_options(app, mix):
         return client
 
     filters = [f"title != ''{text}" for text in SQL] + [f"title != 'x{text}'" for text in SQL] + ["title != '') OR (1=1", "secret != 'x'", "@request.auth.id = ''"]
-    # one client for each, because a client that takes too much processor time is disconnected
     clients = [subscribe(f"mix/*?options={quote(json.dumps({'query': {'filter': f, 'expand': f, 'fields': f}, 'headers': {f: f}}))}") for f in filters]
     clients.append(subscribe("mix/*' OR 1=1 --", "mix'/*", "`mix`/*", "*/*", "%/*"))
     app.records("mix").create({"title": "closed", "open": False})
