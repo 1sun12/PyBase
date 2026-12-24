@@ -22,12 +22,13 @@ import tempfile
 import threading
 import zipfile
 from collections.abc import Callable, Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO
 
 from pybase.core.db import connect
+from pybase.core.logs import MIN_FREE
 from pybase.tools.validation import ValidationError, length, required
 
 __all__ = ["BackupError", "Backups"]
@@ -124,12 +125,26 @@ class Backups:
         with self.exclusive(name):
             self._check_free(name)  # early; _publish checks again
             try:
+                self._check_room()
                 with self.temp() as temp:
                     self._write_zip(temp)
                     self._publish(temp / "backup.zip", name)
             except (OSError, sqlite3.Error, zipfile.BadZipFile) as err:
                 log.exception("failed to make the backup %s", name)
                 raise BackupError(f"Failed to create the backup: {err}") from err
+
+    def _check_room(self) -> None:
+        """Refuse a backup that could fill the disk: until it ends, no record could be saved."""
+        databases = sum(f.stat().st_size for f in (self.app.data_dir / name for name in (*_DATA[:2], *_LOGS[:2])) if f.is_file())
+        files = 0
+        for folder, _, names in self.app.storage.root.walk(follow_symlinks=True):
+            for name in names:
+                with suppress(FileNotFoundError):  # deleted at this moment
+                    files += (folder / name).stat().st_size
+        # first a copy of the databases and the zipped ones, then those and the files. How well they shrink isn't known yet
+        needed, free = databases + max(databases, files), shutil.disk_usage(self.app.data_dir).free
+        if free - needed < MIN_FREE:
+            raise BackupError(f"The backup could need {needed >> 20} MB, but the disk has only {free >> 20} MB left, and {MIN_FREE >> 20} MB of them stay free for new records.")
 
     def upload(self, stream: BinaryIO, name: str) -> str:
         """Store a zip file as a backup. Raises like ``create``."""

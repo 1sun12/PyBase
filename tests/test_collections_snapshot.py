@@ -156,6 +156,16 @@ def test_two_renames_in_one_import_keep_both_rate_limits(source):
     assert [r["label"] for r in source.settings["rateLimits"]["rules"]] == ["aa2:create", "bb2:create"]
 
 
+def test_a_name_that_is_used_again_does_not_mix_up_the_rate_limits(source):
+    """`aa` becomes `bb`, and `bb` becomes `cc`: the limit for `bb` stays with the collection it was made for."""
+    source.import_collections([{"name": "aa"}, {"name": "bb"}])
+    rule = {"audience": "", "duration": 5, "maxRequests": 20}
+    source.save_settings({"rateLimits": {"rules": [{"label": f"{name}:create", **rule} for name in ("aa", "bb", "*")]}})
+    ids = {n: C.find(source.db.reader(), n)["id"] for n in ("aa", "bb")}
+    source.import_collections([{"id": ids["bb"], "name": "cc"}, {"id": ids["aa"], "name": "bb"}])
+    assert [r["label"] for r in source.settings["rateLimits"]["rules"]] == ["bb:create", "cc:create", "*:create"]
+
+
 def test_deleting_through_the_app_removes_the_files(source):
     folder = source.data_dir / "storage" / C.find(source.db.reader(), "posts")["id"]
     folder.mkdir(parents=True)

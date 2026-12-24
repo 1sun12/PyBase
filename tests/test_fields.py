@@ -1,5 +1,7 @@
 """Tests for pybase.core.fields: the 14 field types and their codes and messages."""
 
+import time
+
 import pytest
 
 from pybase.core.fields import DEFAULTS, column_type, new_field, normalize, prepare_value, validate_settings, validate_value
@@ -215,3 +217,9 @@ def test_patterns_that_cannot_be_checked_in_linear_time_are_refused(pattern):
 )
 def test_pattern_search(pattern, matching, other):
     assert [v for v in matching + other if search(pattern, v)] == matching
+
+
+def test_repeating_nothing_is_not_slow():
+    started = time.perf_counter()
+    assert search("^(?:){20000000}(?:(?:){0,20000000})*a$", "a")
+    assert time.perf_counter() - started < 1
