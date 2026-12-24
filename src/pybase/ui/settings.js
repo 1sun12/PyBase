@@ -1,7 +1,7 @@
 // The app's settings.
 import { api } from "./api.js";
 import { confirmDialog, el, field, form, message } from "./dom.js";
-import { button, difference, jsonView, optionInput, select, textarea } from "./inputs.js";
+import { button, difference, jsonView, optionInput, select } from "./inputs.js";
 
 const isV4 = (ip) => /^\d+(\.\d+){3}$/.test(ip);
 const toNumber = (ip) => ip.split(".").reduce((sum, part) => sum * 256 + Number(part), 0);

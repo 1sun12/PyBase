@@ -147,6 +147,17 @@ def test_expired_mfa_sessions_are_deleted(app, record):
     assert ids(app, "_mfas") == {"valid"}
 
 
+@pytest.mark.parametrize(("table", "option"), [("_otps", "otp"), ("_mfas", "mfa")])
+@pytest.mark.parametrize("duration", [10**15, -(10**15)])
+def test_an_odd_duration_in_one_collection_stops_no_cleanup(client, app, su, record, table, option, duration):
+    """While the feature is off, its duration isn't checked."""
+    body = {"name": "aaa", "type": "auth", option: {"duration": duration}}
+    assert client.post("/api/collections", headers=su, json=body).status_code == 200
+    insert_row(app, table, record, age(days=1), id="expired", **({"password": "x"} if table == "_otps" else {"method": "password"}))
+    run(app, "__pbOTPCleanup__" if table == "_otps" else "__pbMFACleanup__")
+    assert ids(app, table) == set()
+
+
 def test_the_mail_limit_of_a_code_survives_the_cleanup(client, app, record):
     """The limits are counted in memory, not in the rows that the job deletes."""
     for _ in range(20):
@@ -189,10 +200,11 @@ def test_a_checkpoint_does_not_hold_up_saves_during_a_long_read(app, record):
         reader.close()
 
 
-def test_a_huge_max_days_deletes_nothing_and_breaks_nothing(app):
+@pytest.mark.parametrize("days", [400_000, 730_000, 10**7, 2**53 - 1])  # back to the years 931 and 28, and further than dates go
+def test_a_huge_max_days_deletes_nothing_and_breaks_nothing(app, days):
     add_log(app, age(days=100), message="old")
-    app.save_settings({"logs": {"maxDays": 10**7}})
-    assert app.settings["logs"]["maxDays"] == 10**7
+    app.save_settings({"logs": {"maxDays": days}})
+    assert app.settings["logs"]["maxDays"] == days
     run(app, "__pbLogsCleanup__")
     assert messages(app) == ["old"]
 

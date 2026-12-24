@@ -51,6 +51,7 @@ class App:
         self.db: DB | None = None  # type: ignore[assignment]
         self.logs: Logs | None = None  # auxiliary.db
         self.settings: dict[str, Any] = {}  # loaded by bootstrap; change it with save_settings
+        self._settings_lock = threading.Lock()
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
         self.limiter = RateLimiter()  # in memory (one process only)
@@ -127,12 +128,14 @@ class App:
             if errors:
                 raise errors
             S.save(tx, new)
-            self.db.after_commit(lambda: self._use_settings(new))  # pyright: ignore[reportOptionalMemberAccess]
+            self.db.after_commit(self._use_settings)  # pyright: ignore[reportOptionalMemberAccess]
         return old, new
 
-    def _use_settings(self, new: dict[str, Any]) -> None:
-        old, self.settings = self.settings, new
-        cleanup.load_backup_job(self)
+    def _use_settings(self) -> None:
+        with self._settings_lock:  # loaded again: this runs after the commit, when another thread may have saved newer ones
+            old, self.settings = self.settings, S.load(self.db.reader())  # pyright: ignore[reportOptionalMemberAccess]
+            new = self.settings
+            cleanup.load_backup_job(self)
         if self.logs is None:
             return
         self.logs.refresh()
@@ -224,20 +227,25 @@ class App:
             for col in C.import_all(tx, collections, delete_missing, tried):
                 db.after_commit(lambda col=col: self.storage.delete_dir(col["id"]))
             after = {c["id"]: c for c in C.find_all(tx)}
+            self.rename_in_rate_limits({old["name"]: after[old["id"]]["name"] for old in before if old["id"] in after})
             for old in before:
                 new = after.get(old["id"])
-                if new is not None:
-                    self.rename_in_rate_limits(old["name"], new["name"])
                 if old["type"] == "auth" and (new is None or secret(new) != secret(old)):
                     db.after_commit(lambda old=old: self.subscriptions.unset_auth(old["id"]))
 
-    def rename_in_rate_limits(self, old: str, new: str) -> None:
-        """Rate limit rules for a collection keep working when it's renamed."""
-        if old == new:
+    def rename_in_rate_limits(self, names: dict[str, str]) -> None:
+        """Rate limit rules for a collection keep working when it's renamed. ``names`` maps the old names to the new ones.
+
+        All at once: one after the other, a name that is free again would take the rules of the collection that had it before.
+        """
+        if all(old == new for old, new in names.items()):
             return
         with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
             rules = S.load(tx)["rateLimits"]["rules"]  # self.settings is behind if this transaction has already saved some
-            moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
+            moved = []
+            for rule in rules:
+                name, colon, action = rule["label"].partition(":")
+                moved.append(rule | {"label": names.get(name, name) + colon + action} if colon else rule)
             if moved != rules:
                 self.save_settings({"rateLimits": {"rules": moved}})
 

@@ -1,11 +1,14 @@
 """HTTP tests for the app skeleton and the collections API, checked against the expected responses."""
 
 import secrets
+import threading
+import time
 from types import NoneType
 
 import pytest
 
 from pybase.apis import new_asgi
+from pybase.core import collection as C
 from pybase.core.fields import DEFAULTS
 
 
@@ -325,3 +328,32 @@ def test_the_unique_indexes_of_logins_stay(client, app, su, name):
     extra = [*indexes, f"CREATE INDEX extra ON {name} (created)"]  # others can come and go
     for good in (extra, indexes):
         assert client.patch(f"/api/collections/{name}", headers=su, json={"indexes": good}).status_code == 200
+
+
+def test_an_update_keeps_a_field_that_was_added_while_it_waited(app, client, su):
+    title, body = {"type": "text", "name": "title"}, {"type": "text", "name": "body"}
+    fields = client.post("/api/collections", headers=su, json={"name": "posts", "fields": [title]}).json()["fields"]
+    answers = []
+    update = threading.Thread(target=lambda: answers.append(client.patch("/api/collections/posts", headers=su, json={"listRule": ""})))
+    with app.db.write() as tx:
+        update.start()
+        time.sleep(0.3)  # until it waits for the lock
+        col = C.find(tx, "posts")
+        C.bind(col, {"fields": [*fields, body]})
+        C.save(tx, col)
+        rec = app.records("posts").create({"title": "a", "body": "b"})
+    update.join()
+    assert answers[0].status_code == 200, answers[0].text
+    assert app.records("posts").get(rec.id).get("body") == "b"
+
+
+def test_the_last_saved_settings_are_used(app):
+    def save_newer():  # after the older ones are committed, but before they are used
+        other = threading.Thread(target=app.save_settings, args=({"meta": {"appName": "newer"}},))
+        other.start()
+        other.join()
+
+    with app.db.write():
+        app.db.after_commit(save_newer)
+        app.save_settings({"meta": {"appName": "older"}})
+    assert app.settings["meta"]["appName"] == "newer"

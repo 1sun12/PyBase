@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from html.parser import HTMLParser
 from typing import Any
 
@@ -19,9 +20,9 @@ class PickerError(ValueError):
     pass
 
 
-_SKIP = {"head", "style", "script", "iframe", "embed", "applet", "object", "svg", "img", "picture", "dialog", "template",
-         "button", "form", "textarea", "input", "select", "option"}  # fmt: skip
-_INLINE = {"a", "abbr", "acronym", "b", "bdo", "big", "br", "button", "cite", "code", "em", "i", "label", "q", "small",
+_SKIP = {"head", "style", "script", "iframe", "applet", "object", "svg", "picture", "dialog", "template",
+         "button", "form", "textarea", "select", "option"}  # fmt: skip
+_INLINE = {"a", "abbr", "acronym", "b", "bdo", "big", "br", "button", "cite", "code", "em", "embed", "i", "img", "input", "label", "q", "small",
            "span", "strong", "strike", "sub", "sup", "time"}  # fmt: skip
 
 
@@ -34,8 +35,12 @@ class _Text(HTMLParser):
         self.size = 0  # kept while adding: joining the parts each time is quadratic
 
     def add(self, text: str) -> None:
-        self.parts.append(text)
-        self.size += len(text)
+        text = re.sub(r"\s+", " ", text)  # before it's counted, or the indentation of the HTML uses up the limit
+        if not self.parts or self.parts[-1].endswith(" "):
+            text = text.lstrip()
+        if text:
+            self.parts.append(text)
+            self.size += len(text)
 
     def handle_starttag(self, tag: str, attrs: Any) -> None:
         if tag in _SKIP:
@@ -60,7 +65,8 @@ def excerpt(value: Any, max_length: int, with_ellipsis: bool = False) -> Any:
         return value
     parser = _Text(max_length)
     parser.feed(value)
-    text = re.sub(r"\s+", " ", "".join(parser.parts)).strip()
+    parser.close()  # else a text that ends with "AT&T" stays in the parser
+    text = "".join(parser.parts).strip()
     if len(text) > max_length:
         text = text[:max_length].strip() + ("..." if with_ellipsis else "")
     return text
@@ -95,28 +101,36 @@ def _parse(raw: str) -> list[tuple[str, Any]]:
     return out
 
 
-def _pick(data: Any, fields: list[tuple[str, Any]]) -> Any:
-    if isinstance(data, list):
-        return [_pick(item, fields) for item in data]
-    if not isinstance(data, dict):
-        return data
-    fields = list(fields)
-    star = next((m for p, m in fields if p == "*"), False)
-    if star is not False:
-        for k in data:
-            if not any((p + ".").startswith(k + ".") for p, _ in fields):
-                fields.append((k, star))
-    out = {}
-    for k, v in data.items():
-        matching = [(p, m) for p, m in fields if (p + ".").startswith(k + ".")]
+def _picker(fields: list[tuple[str, Any]]) -> Callable[[Any], Any]:
+    """A function that picks ``fields`` from a value."""
+    star = next((m or _keep for p, m in fields if p == "*"), None)
+    known: dict[str, Callable[[Any], Any] | None] = {}  # what to do with a key: a list of records looks up each name only once
+
+    def find(key: str) -> Callable[[Any], Any] | None:
+        matching = [(p, m) for p, m in fields if (p + ".").startswith(key + ".")]
         if not matching:
-            continue
-        exact = next(((p, m) for p, m in matching if p == k), None)
-        if exact is not None:
-            out[k] = exact[1](v) if exact[1] else v
-        else:
-            out[k] = _pick(v, [(p[len(k) + 1 :], m) for p, m in matching])
-    return out
+            return star
+        exact = next((m or _keep for p, m in matching if p == key), None)
+        return exact or _picker([(p[len(key) + 1 :], m) for p, m in matching])
+
+    def pick_from(data: Any) -> Any:
+        if isinstance(data, list):
+            return [pick_from(item) for item in data]
+        if not isinstance(data, dict):
+            return data
+        out = {}
+        for key, value in data.items():
+            if key not in known:
+                known[key] = find(key)
+            if run := known[key]:
+                out[key] = run(value)
+        return out
+
+    return pick_from
+
+
+def _keep(value: Any) -> Any:
+    return value
 
 
 _RESULT_KEYS = {"items", "page", "perPage", "totalItems", "totalPages"}
@@ -128,5 +142,5 @@ def pick(data: Any, raw: str) -> Any:
     if not fields:
         return data
     if isinstance(data, dict) and set(data) == _RESULT_KEYS:
-        return data | {"items": _pick(data["items"], fields)}
-    return _pick(data, fields)
+        return data | {"items": _picker(fields)(data["items"])}
+    return _picker(fields)(data)
