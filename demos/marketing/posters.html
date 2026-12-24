@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- The source of the images in this folder. Each section is 1280 x 640; take a screenshot of it at twice that size. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>PyBase posters</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Martian+Mono:wght@400;700&display=block">
+<style>
+  :root { --ink: #12161c; --yellow: #ffd43b; --blue: #1d4e89; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Archivo, sans-serif; color: var(--ink); }
+  section { position: relative; width: 1280px; height: 640px; overflow: hidden; }
+  section > * { position: absolute; }
+  h1 { font-stretch: 125%; font-weight: 850; }
+  h2 { font-weight: 750; font-stretch: 100%; font-size: 52px; line-height: 1.02; letter-spacing: -.02em; }
+  pre, code { font-family: "Martian Mono", monospace; }
+
+  #hero { background: var(--yellow); }
+  #hero h1 { left: 42px; top: 17px; font-size: 264px; line-height: 1; letter-spacing: -.055em; }
+  #hero img { left: 392px; top: 236px; width: 1000px; }
+  #hero p { left: 62px; top: 330px; width: 290px; font-size: 34px; line-height: 1.12; font-weight: 600; letter-spacing: -.01em; }
+  #hero code { left: 62px; bottom: 52px; font-size: 17px; }
+
+  #hook { background: var(--blue); color: #fff; }
+  #hook h2 { left: 62px; top: 50px; width: 700px; font-size: 72px; }
+  #hook pre { font-size: 19px; line-height: 1.75; }
+  #hook .code { left: 62px; bottom: 58px; }
+  #hook .code b { font-weight: 400; color: var(--yellow); }
+  #hook .answer { left: 850px; top: 0; width: 430px; height: 640px; padding: 62px 40px; background: var(--yellow); color: var(--ink); font-size: 15px; }
+</style>
+
+<section id="hero">
+  <h1>PyBase</h1>
+  <img src="dashboard.png" alt="">
+  <p>A backend you extend in Python.</p>
+  <code>pybase serve</code>
+</section>
+
+<section id="hook">
+  <h2>Your code runs in the middle of the save.</h2>
+<pre class="code">@app.on_record_create("posts")
+def add_slug(e):
+    title = e.record.get("title")
+    <b>e.record.set("slug", title.lower().replace(" ", "-"))</b>
+    e.next()</pre>
+<pre class="answer">POST /api/collections
+     /posts/records
+
+{
+  "title":
+    "Hello from Python"
+}
+
+
+200 OK
+
+{
+  "id": "q2v5k9dlydah127",
+  "title":
+    "Hello from Python",
+  "slug":
+    "hello-from-python"
+}</pre>
+</section>
+</html>
