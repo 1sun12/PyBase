@@ -393,3 +393,63 @@ def test_the_policy_stops_an_uploaded_script(client, notes, tab):
     })""", f"/api/files/notes/{r.json()['id']}/{r.json()['doc'][0]}")  # fmt: skip
     assert tab.evaluate("typeof pwned") == "undefined"
     tab.errors.clear()
+
+
+# --- the form of a record ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("dots", ["..", "%2E%2E", ".", "..%2F"])
+def test_a_link_cannot_make_the_record_form_delete_a_collection(app, notes, tab, dots):
+    """A browser shortens `records/..` in an address, so a request about a "record" could reach the collection."""
+    sent = []
+    tab.on("request", lambda r: sent.append(f"{r.method} {r.url}") if r.method in ("DELETE", "PATCH") else None)
+    visit(tab, f"#/collections/notes/records/{dots}")
+    delete = tab.get_by_role("button", name="Delete", exact=True)
+    if delete.count():
+        delete.click()
+        tab.get_by_role("button", name="Delete record").click()
+        tab.wait_for_timeout(300)
+    tab.errors.clear()  # a 404 is a fine answer
+    assert sent == []
+    assert app.find_collection("notes")
+
+
+def test_no_markup_in_the_record_form_is_read_as_html(app, client, su, notes, targets, tab):
+    fields = [f | {"help": ALL[:200]} if f["name"] == "title" else f for f in app.find_collection("notes")["fields"]]
+    fields.append({"type": "select", "name": "tags", "maxSelect": 2, "values": MARKUP})
+    fields.append({"type": "select", "name": "tag", "maxSelect": 1, "values": MARKUP})
+    public = [f | {"presentable": True} if f["name"] == "title" else f for f in app.find_collection("public")["fields"]]
+    assert client.patch("/api/collections/notes", headers=su, json={"fields": fields}).status_code == 200
+    assert client.patch("/api/collections/public", headers=su, json={"fields": public}).status_code == 200
+    app.records("notes").update(notes["id"], {"tag": MARKUP[1], "tags": MARKUP[:2]})
+    visit(tab, f"#/collections/notes/records/{notes['id']}")
+    expect(tab.get_by_label("title", exact=True)).to_have_value(ALL)
+    expect(tab.get_by_label("body", exact=True)).to_have_value(ALL)
+    check_harmless(tab)
+    for name in ("title", "body", "link"):  # what it was, and what will be sent
+        tab.get_by_label(name, exact=True).fill(f"{MARKUP[0]}{MARKUP[1]}")
+    tab.get_by_label("data", exact=True).fill(json.dumps({"__proto__": {"pwned": 1}, MARKUP[1]: MARKUP[1]}))
+    expect(tab.get_by_role("complementary", name="What will be sent")).to_contain_text(MARKUP[1])
+    check_harmless(tab)
+    tab.get_by_role("button", name="Change", exact=True).click()  # the related records to choose from
+    expect(tab.locator(".found")).to_contain_text(MARKUP[0])
+    check_harmless(tab)
+    tab.get_by_role("button", name="Save").click()  # refused: the address isn't one
+    expect(tab.locator("[role=alert], .error").first).to_be_visible()
+    check_harmless(tab)
+    refused(tab)
+
+
+def test_what_a_stranger_stored_is_not_sent_again(app, notes, server, tab):
+    """Saving one field sends that field alone, whatever names and values the record has."""
+    sent = []
+    tab.on("request", lambda r: sent.append(r) if r.method == "PATCH" else None)
+    visit(tab, f"#/collections/notes/records/{notes['id']}")
+    tab.get_by_label("title", exact=True).fill("new")
+    tab.locator("li", has_text=notes["doc"][0]).get_by_role("button", name="Remove").click()
+    tab.get_by_role("button", name="Save").click()
+    expect(tab.get_by_text("Nothing yet.")).to_be_visible()
+    assert [json.loads(r.post_data) for r in sent] == [{"title": "new", "doc-": [notes["doc"][0]]}]
+    record = app.records("notes").get(notes["id"])
+    assert record.get("body") == ALL and record.get("doc") == [notes["doc"][1]]
+    check_harmless(tab)
