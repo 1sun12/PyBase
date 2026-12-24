@@ -6,12 +6,13 @@ doesn't match on view, update or delete is a 404; a create rule miss is a 400.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request, forbidden, not_found
-from pybase.apis.record_helpers import Form, RuleTarget, enrich, has_manage_access, is_superuser, record_data, request_info
+from pybase.apis.record_helpers import Form, RuleTarget, auth_export, enrich, has_manage_access, is_superuser, record_data, request_info
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import collection as C
 from pybase.core import records
@@ -19,7 +20,7 @@ from pybase.core.events import RecordRequestEvent, RecordsListRequestEvent
 from pybase.core.fields import to_unique_strings
 from pybase.core.record import Record
 from pybase.core.record_field_resolver import RecordFieldResolver
-from pybase.tools.dbx import Expr
+from pybase.tools.dbx import Expr, time_limit
 from pybase.tools.search.filter import build_filter, pseudorandom
 from pybase.tools.search.provider import Provider
 from pybase.tools.security import random_string
@@ -27,6 +28,7 @@ from pybase.tools.validation import ValidationErrors
 
 __all__ = ["bind_record_crud_api", "run_request_hook"]
 
+RECHECK_SECONDS = 3  # nobody else can write while a rule is checked again
 _SUPERUSERS_ONLY = "Only superusers can perform this action."
 
 
@@ -58,6 +60,22 @@ def _find_with_rule(e: RequestEvent, col: dict[str, Any], record_id: str, rule: 
     if not found:
         raise not_found()
     return found[0]
+
+
+def _still_allowed(e: RequestEvent, col: dict[str, Any], rule: str | None, target: RuleTarget, manage: bool, data: dict[str, Any] | None = None) -> bool:
+    """Check the rule again under the write lock, with the caller's record as it is now.
+
+    Requests that run at the same time all pass the first check, before any of them has changed what the rule looks at.
+    ``manage`` is whether the request relies on the manage rule too. Not for superusers.
+    """
+    info = request_info(e, data)
+    if e.auth is not None:
+        try:
+            info = replace(info, auth=auth_export(records.find_by_id(e.app, e.auth.collection, e.auth.id)))
+        except LookupError:
+            return False  # the account was deleted
+    with time_limit(e.app.db.conn(), RECHECK_SECONDS):
+        return (not rule or target.matches(e.app, rule, info)) and (not manage or has_manage_access(e.app, col, info, target))
 
 
 def run_request_hook(hook: Any, event: Any, respond: Any) -> Response:
@@ -142,8 +160,8 @@ def bind_record_crud_api(router: Router) -> None:
         form.load(data)
         if random_password:
             rec.get_raw("password").plain = ""  # nobody chose it, so the field's own rules don't apply
-        if not superuser:
-            target = RuleTarget.dummy(rec)
+        target = None if superuser else RuleTarget.dummy(rec)
+        if target:
             if col["createRule"] and not target.matches(e.app, col["createRule"], info):
                 raise bad_request("Failed to create record")
             form.manage = has_manage_access(e.app, col, info, target)
@@ -152,7 +170,10 @@ def bind_record_crud_api(router: Router) -> None:
 
         def respond(ev: RecordRequestEvent) -> None:
             try:
-                form.submit()
+                with e.app.db.write():
+                    if target and not _still_allowed(e, col, col["createRule"], target, form.manage, data):
+                        raise bad_request("Failed to create record")
+                    form.submit()
             except ApiError:
                 raise
             except ValidationErrors as err:
@@ -187,7 +208,9 @@ def bind_record_crud_api(router: Router) -> None:
             try:
                 form.validate()  # bcrypt for oldPassword: outside the write lock
                 with e.app.db.write():
-                    _reapply_modifiers(e, ev.record, data)
+                    latest = data | _reapply_modifiers(e, ev.record, data)
+                    if not superuser and not _still_allowed(e, col, col["updateRule"], RuleTarget.saved(col, rec.id), form.manage, latest):
+                        raise not_found()
                     records.save(e.app, ev.record)
             except ApiError:
                 raise
@@ -213,7 +236,10 @@ def bind_record_crud_api(router: Router) -> None:
 
         def respond(ev: RecordRequestEvent) -> None:
             try:
-                records.delete(e.app, ev.record)
+                with e.app.db.write():
+                    if not superuser and not _still_allowed(e, col, col["deleteRule"], RuleTarget.saved(col, rec.id), False):
+                        raise not_found()
+                    records.delete(e.app, ev.record)
             except ApiError:
                 raise
             except Exception as err:
@@ -223,14 +249,14 @@ def bind_record_crud_api(router: Router) -> None:
         return run_request_hook(e.app.hooks.record_delete_request, RecordRequestEvent(e, col, rec), respond)
 
 
-def _reapply_modifiers(e: RequestEvent, rec: Any, data: dict[str, Any]) -> None:
+def _reapply_modifiers(e: RequestEvent, rec: Any, data: dict[str, Any]) -> dict[str, Any]:
     """Resolve "n+"-style keys again against the latest row, under the write lock, so no step and no file is lost.
 
-    Not for a field that a hook has changed since, or that the body also sets as a whole.
+    Not for a field that a hook has changed since, or that the body also sets as a whole. Returns the new values.
     """
     body = bind_body(e, "")
     if not isinstance(body, dict):
-        return
+        return {}
     files = {f["name"] for f in rec.collection["fields"] if f["type"] == "file"}
     body = dict(body)
     for key, uploads in e.files.items():
@@ -238,9 +264,12 @@ def _reapply_modifiers(e: RequestEvent, rec: Any, data: dict[str, Any]) -> None:
             body[key] = [*to_unique_strings(body.get(key)), *uploads]
     keys = {k: v for k, v in body.items() if isinstance(k, str) and (k[:1] == "+" or k[-1:] in ("+", "-")) and k.strip("+-") not in body}
     if not keys:
-        return
+        return {}
+    applied: dict[str, Any] = {}
     latest = records.find_by_id(e.app, rec.collection, rec.id)
     for name, value in latest.replace_modifiers(keys).items():
         if name in data and rec.get(name) == data[name]:  # hidden fields stay dropped for non-superusers
             rec.set_if_field_exists(name, value)
+            applied[name] = value
             rec.original[name] = latest.original[name]  # what the save compares with, to know what to write and which files to delete
+    return applied
