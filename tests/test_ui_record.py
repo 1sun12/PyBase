@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from conftest import refused
@@ -67,26 +68,26 @@ def test_create_and_edit_every_field_type(app, tab, make, saved):
     tab.get_by_role("link", name="New record").first.click()
     expect(row(tab, "an_autodate")).to_have_count(0)
     expect(row(tab, "a_text")).to_contain_text("One or more lines")
-    tab.get_by_label("a_text").fill("two\nlines")
-    tab.get_by_label("an_editor").fill("<p>Some <b>bold</b> text</p>")
-    tab.get_by_label("a_number").fill("-1.5")
-    tab.get_by_label("a_bool").check()
-    tab.get_by_label("an_email").fill("a@example.com")
-    tab.get_by_label("a_url").fill("https://example.com/x")
-    tab.get_by_label("a_date").fill("2026-07-04T13:30:00")
-    tab.get_by_label("a_select").select_option("y")
-    row(tab, "selects").get_by_label("z").check()
-    row(tab, "selects").get_by_label("x").check()
-    tab.get_by_label("a_json").fill('{"n": [1]}')
-    tab.get_by_label("Latitude").fill("42.25")
-    tab.get_by_label("Longitude").fill("23.5")
+    tab.get_by_label("a_text", exact=True).fill("two\nlines")
+    tab.get_by_label("an_editor", exact=True).fill("<p>Some <b>bold</b> text</p>")
+    tab.get_by_label("a_number", exact=True).fill("-1.5")
+    tab.get_by_label("a_bool", exact=True).check()
+    tab.get_by_label("an_email", exact=True).fill("a@example.com")
+    tab.get_by_label("a_url", exact=True).fill("https://example.com/x")
+    tab.get_by_label("a_date", exact=True).fill("2026-07-04T13:30")
+    tab.get_by_label("a_select", exact=True).select_option("y")
+    row(tab, "selects").get_by_label("z", exact=True).check()
+    row(tab, "selects").get_by_label("x", exact=True).check()
+    tab.get_by_label("a_json", exact=True).fill('{"n": [1]}')
+    tab.get_by_label("Latitude", exact=True).fill("42.25")
+    tab.get_by_label("Longitude", exact=True).fill("23.5")
     password = secrets.token_hex(8)
-    tab.get_by_label("a_password").fill(password)
+    tab.get_by_label("a_password", exact=True).fill(password)
 
     single = row(tab, "a_relation")
     single.get_by_role("button", name="Choose").click()
     expect(single.locator(".found button")).to_have_count(3)
-    single.get_by_label("Search authors").fill('b "\\')
+    single.get_by_label("Search authors", exact=True).fill('b "\\')
     expect(single.locator(".found button")).to_have_text([f'Bob "\\{bob}'])
     single.locator(".found button").click()
     expect(single.get_by_role("link")).to_have_text(['Bob "\\'])
@@ -98,7 +99,7 @@ def test_create_and_edit_every_field_type(app, tab, make, saved):
 
     row(tab, "a_file").locator("input").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
     row(tab, "files").locator("input").set_input_files([{"name": f"{n}.txt", "mimeType": "text/plain", "buffer": n.encode()} for n in ("one", "two")])
-    preview = tab.get_by_label("What will be sent").locator("pre")
+    preview = tab.get_by_label("What will be sent", exact=True).locator("pre")
     expect(preview).to_contain_text('"a_password": "(hidden)"')
     expect(preview).to_contain_text('"notes.txt, 1 KB"')
     save(tab, "Create record")
@@ -111,25 +112,24 @@ def test_create_and_edit_every_field_type(app, tab, make, saved):
         "a_place": {"lon": 23.5, "lat": 42.25}, "a_relation": bob, "relations": [eve, ann],
     }  # fmt: skip
     assert {name: record[name] for name in expected} == expected
-    assert app.records("posts").get(id).validate_password  # a plain password field has no login, its hash is checked below
     assert app.records("posts").get(id).get("a_password:hash").startswith("$2")
     assert record["a_file"].startswith("notes_") and len(record["files"]) == 2
 
     # the form shows what was saved
-    expect(tab.get_by_label("a_text")).to_have_value("two\nlines")
-    expect(tab.get_by_label("a_date")).to_have_value(re.compile("^2026-07-04T13:30"))
-    expect(tab.get_by_label("a_json")).to_have_value(json.dumps({"n": [1]}, indent=2))
-    expect(tab.get_by_label("a_password")).to_have_value("")
+    expect(tab.get_by_label("a_text", exact=True)).to_have_value("two\nlines")
+    expect(tab.get_by_label("a_date", exact=True)).to_have_value(re.compile("^2026-07-04T13:30"))
+    expect(tab.get_by_label("a_json", exact=True)).to_have_value(json.dumps({"n": [1]}, indent=2))
+    expect(tab.get_by_label("a_password", exact=True)).to_have_value("")
     expect(row(tab, "relations").locator("li a")).to_have_text(["Eve", "Ann"])
     expect(row(tab, "an_autodate").locator("time")).to_be_visible()
 
     # emptying each field again
     for name in ("a_text", "an_editor", "a_number", "an_email", "a_url", "a_date", "a_json", "Latitude", "Longitude"):
-        tab.get_by_label(name).fill("")
-    tab.get_by_label("a_bool").uncheck()
-    tab.get_by_label("a_select").select_option("None")
+        tab.get_by_label(name, exact=True).fill("")
+    tab.get_by_label("a_bool", exact=True).uncheck()
+    tab.get_by_label("a_select", exact=True).select_option("None")
     for name in ("z", "x"):
-        row(tab, "selects").get_by_label(name).uncheck()
+        row(tab, "selects").get_by_label(name, exact=True).uncheck()
     for name in ("a_relation", "relations", "a_file", "files"):
         for _ in range(row(tab, name).get_by_role("button", name="Remove").count()):
             row(tab, name).get_by_role("button", name="Remove").first.click()
@@ -144,16 +144,16 @@ def test_only_changes_are_sent(app, tab, make, saved):
     make("posts", {"type": "text", "name": "title"}, {"type": "text", "name": "note"}, {"type": "number", "name": "views"}, {"type": "json", "name": "data"})
     id = app.records("posts").create({"title": "old", "note": "old", "views": 1, "data": {"b": 1, "a": 2}}).id
     tab.goto(f"#/collections/posts/records/{id}")
-    tab.get_by_label("title").fill("new")
+    tab.get_by_label("title", exact=True).fill("new")
     expect(row(tab, "title")).to_contain_text("was old")
-    tab.get_by_label("views").fill("2")
+    tab.get_by_label("views", exact=True).fill("2")
     expect(tab.get_by_role("button", name="Save 2 changes")).to_be_visible()
     tab.get_by_role("button", name="Undo the change of views").click()
-    expect(tab.get_by_label("views")).to_have_value("1")
-    expect(tab.get_by_label("views")).to_be_focused()
-    tab.get_by_label("data").fill('{"a": 2,  "b": 1}')  # the same, written differently
-    tab.get_by_label("note").fill("other")
-    tab.get_by_label("note").fill("old")
+    expect(tab.get_by_label("views", exact=True)).to_have_value("1")
+    expect(tab.get_by_label("views", exact=True)).to_be_focused()
+    tab.get_by_label("data", exact=True).fill('{"a": 2,  "b": 1}')  # the same, written differently
+    tab.get_by_label("note", exact=True).fill("other")
+    tab.get_by_label("note", exact=True).fill("old")
     app.records("posts").update(id, {"note": "someone else's"})
     assert save(tab).request.post_data_json == {"title": "new"}
     assert (saved("posts", id)["title"], saved("posts", id)["note"]) == ("new", "someone else's")
@@ -163,22 +163,22 @@ def test_json_texts_stay_texts_and_broken_json_is_not_sent(app, tab, make, saved
     make("posts", {"type": "json", "name": "data"})
     id = app.records("posts").create({}).id
     tab.goto(f"#/collections/posts/records/{id}")
-    tab.get_by_label("data").fill('{"a": 1')
+    tab.get_by_label("data", exact=True).fill('{"a": 1')
     tab.get_by_role("button", name="Save 1 change").click()
-    expect(tab.get_by_label("data")).to_have_attribute("aria-invalid", "true")
+    expect(tab.get_by_label("data", exact=True)).to_have_attribute("aria-invalid", "true")
     expect(row(tab, "data").locator(".error")).to_contain_text("This is not valid JSON.")
     for text, value in {'"1"': "1", '"true"': "true", '"a \\"b\\""': 'a "b"', "[null]": [None], "false": False, '""': ""}.items():
-        tab.get_by_label("data").fill(text)
+        tab.get_by_label("data", exact=True).fill(text)
         save(tab)
         assert saved("posts", id)["data"] == value
-        expect(tab.get_by_label("data")).to_have_value(json.dumps(value, indent=2))
+        expect(tab.get_by_label("data", exact=True)).to_have_value(json.dumps(value, indent=2))
 
 
 def test_a_date_keeps_its_milliseconds_until_it_is_changed(app, tab, make, saved):
     make("posts", {"type": "text", "name": "title"}, {"type": "date", "name": "day"})
     id = app.records("posts").create({"day": datetime(2026, 1, 2, 3, 4, 5, 678000, UTC)}).id
     tab.goto(f"#/collections/posts/records/{id}")
-    tab.get_by_label("title").fill("x")
+    tab.get_by_label("title", exact=True).fill("x")
     save(tab)
     assert saved("posts", id)["day"] == "2026-01-02 03:04:05.678Z"
 
@@ -189,8 +189,14 @@ def test_files_of_others_stay(app, client, visitors, tab, make, saved):
     r = client.post(url, headers=su, files=[("files", (f"{n}.txt", n.encode())) for n in ("one", "two")])
     id, (one, two) = r.json()["id"], r.json()["files"]
     tab.goto(f"#/collections/posts/records/{id}")
-    with tab.expect_popup() as popup, popup.value.expect_download() if False else tab.context.expect_event("page"):
-        row(tab, "files").get_by_role("link", name="Download").first.click()
+    downloads = []
+    tab.context.on("page", lambda page: page.on("download", downloads.append))
+    row(tab, "files").get_by_role("link", name="Download").first.click()  # needs a file token
+    for _ in range(50):
+        if downloads:
+            break
+        tab.wait_for_timeout(100)
+    assert Path(downloads[0].path()).read_bytes() == b"one"
     row(tab, "files").get_by_role("button", name=f"Remove {one}").click()
     row(tab, "files").locator("input").set_input_files({"name": "three.txt", "mimeType": "text/plain", "buffer": b"three"})
     expect(row(tab, "files").locator("li")).to_have_count(2)
@@ -207,9 +213,9 @@ def test_accounts(app, client, tab, saved):
     tab.get_by_label("email", exact=True).fill(email)
     tab.get_by_label("password", exact=True).fill(password)
     tab.get_by_role("button", name="Create record").click()
-    expect(tab.get_by_label("Repeat the password")).to_have_attribute("aria-invalid", "true")  # the error is next to its field
+    expect(tab.get_by_label("Repeat the password", exact=True)).to_have_attribute("aria-invalid", "true")  # the error is next to its field
     refused(tab)
-    tab.get_by_label("Repeat the password").fill(password)
+    tab.get_by_label("Repeat the password", exact=True).fill(password)
     save(tab, "Create record")
     id = tab.url.rsplit("/", 1)[1]
 
@@ -218,13 +224,13 @@ def test_accounts(app, client, tab, saved):
 
     assert log_in(password) == 200
     expect(row(tab, "tokenKey")).to_have_count(0)
-    tab.get_by_label("verified").check()
+    tab.get_by_label("verified", exact=True).check()
     assert save(tab).request.post_data_json == {"verified": True}
     assert saved("users", id)["verified"] is True and log_in(password) == 200
 
     new = secrets.token_hex(8)
     tab.get_by_label("password", exact=True).fill(new)
-    tab.get_by_label("Repeat the password").fill(new)
+    tab.get_by_label("Repeat the password", exact=True).fill(new)
     expect(tab.get_by_role("button", name="Save 1 change")).to_be_visible()
     save(tab)
     assert (log_in(password), log_in(new)) == (400, 200)
@@ -234,12 +240,12 @@ def test_errors_are_next_to_their_fields(app, tab, make):
     authors = make("authors", {"type": "text", "name": "name"})
     make("posts", {"type": "text", "name": "title", "min": 3}, {"type": "relation", "name": "author", "collectionId": authors["id"], "maxSelect": 1, "required": True})
     tab.goto("#/collections/posts/new-record")
-    tab.get_by_label("title").fill("ab")
+    tab.get_by_label("title", exact=True).fill("ab")
     tab.get_by_role("button", name="Create record").click()
     expect(row(tab, "title").locator(".error")).to_have_text("Must be at least 3 character(s).")
     expect(row(tab, "author").locator(".error")).to_have_count(1)
-    expect(tab.get_by_label("title")).to_be_focused()
-    expect(tab.get_by_label("title")).to_have_value("ab")
+    expect(tab.get_by_label("title", exact=True)).to_be_focused()
+    expect(tab.get_by_label("title", exact=True)).to_have_value("ab")
     refused(tab)
 
 
@@ -256,37 +262,37 @@ def test_leaving_with_unsaved_changes_asks(app, tab, make):
         "back": lambda: tab.evaluate("history.back()"),
         "logout": lambda: tab.get_by_role("button", name="Log out").click(),
     }
-    tab.get_by_label("title").fill("new")
+    tab.get_by_label("title", exact=True).fill("new")
     for go in leave.values():
         go()
         expect(dialog).to_contain_text("Your changes will be lost: title.")
         dialog.get_by_role("button", name="Keep editing").click()
         expect(dialog).to_have_count(0)
-        expect(tab.get_by_label("title")).to_have_value("new")
+        expect(tab.get_by_label("title", exact=True)).to_have_value("new")
         assert tab.url == address
 
     warnings = []
     tab.once("dialog", lambda d: (warnings.append(d.type), d.accept()))
     tab.reload()
     assert warnings == ["beforeunload"]
-    expect(tab.get_by_label("title")).to_have_value("old")
+    expect(tab.get_by_label("title", exact=True)).to_have_value("old")
 
     leave["link"]()  # nothing to lose
     expect(tab.get_by_role("heading", level=1)).to_have_text("public")
     tab.go_back()
-    tab.get_by_label("title").fill("new")
+    tab.get_by_label("title", exact=True).fill("new")
     leave["link"]()
     dialog.get_by_role("button", name="Discard changes").click()
     expect(tab.get_by_role("heading", level=1)).to_have_text("public")
     tab.go_back()
-    expect(tab.get_by_label("title")).to_have_value("old")
+    expect(tab.get_by_label("title", exact=True)).to_have_value("old")
 
 
 def test_changes_outlive_a_login_that_has_ended(app, tab, make):
     make("posts", {"type": "text", "name": "title"})
     id = app.records("posts").create({"title": "old"}).id
     tab.goto(f"#/collections/posts/records/{id}")
-    tab.get_by_label("title").fill("new")
+    tab.get_by_label("title", exact=True).fill("new")
     email, password = f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)
     app.records("_superusers").create({"email": email, "password": password})
     for admin in app.records("_superusers").all():
@@ -295,10 +301,10 @@ def test_changes_outlive_a_login_that_has_ended(app, tab, make):
     tab.get_by_role("button", name="Save 1 change").click()
     expect(tab.get_by_text("Your login has ended. Log in again.")).to_be_visible()
     assert "status of 401" in tab.errors.pop()
-    tab.get_by_label("Email").fill(email)
-    tab.get_by_label("Password").fill(password)
+    tab.get_by_label("Email", exact=True).fill(email)
+    tab.get_by_label("Password", exact=True).fill(password)
     tab.get_by_role("button", name="Log in").click()
-    expect(tab.get_by_label("title")).to_have_value("new")
+    expect(tab.get_by_label("title", exact=True)).to_have_value("new")
     save(tab)
     assert app.records("posts").get(id).get("title") == "new"
 
@@ -320,7 +326,7 @@ def test_delete(app, tab, make):
     refused(tab)
 
     tab.goto(f"#/collections/authors/records/{free}")
-    tab.get_by_label("name").fill("changed")  # nobody asks about changes to a deleted record
+    tab.get_by_label("name", exact=True).fill("changed")  # nobody asks about changes to a deleted record
     tab.get_by_role("button", name="Delete").click()
     dialog.get_by_role("button", name="Delete record").click()
     expect(tab.get_by_role("heading", level=1)).to_have_text("authors")
@@ -344,10 +350,10 @@ def test_markup_is_shown_as_text(app, tab, make):
     make("posts", {"type": "text", "name": "title", "help": markup}, {"type": "relation", "name": "author", "collectionId": authors["id"], "maxSelect": 1})
     id = app.records("posts").create({"title": markup, "author": ann}).id
     tab.goto(f"#/collections/posts/records/{id}")
-    tab.get_by_label("title").fill("new")
+    tab.get_by_label("title", exact=True).fill("new")
     expect(row(tab, "title")).to_contain_text(f"was {markup}")
     expect(row(tab, "author").get_by_role("link")).to_have_text(markup)
-    row(tab, "author").get_by_role("button", name="Change").click()
+    row(tab, "author").get_by_role("button", name="Change", exact=True).click()
     expect(row(tab, "author").locator(".found button")).to_have_text([f"{markup}{ann}"])
     expect(tab.locator("main img")).to_have_count(0)
 
@@ -359,12 +365,12 @@ def test_with_the_keyboard_on_a_phone(app, new_tab, visitors, make):
     id = app.records("posts").create({"title": "long" * 100}).id
     tab = new_tab(visitors["superuser"]["Authorization"], viewport={"width": 360, "height": 740})
     tab.goto(f"#/collections/posts/records/{id}")
-    tab.get_by_label("title").focus()
+    tab.get_by_label("title", exact=True).focus()
     tab.keyboard.press("Tab")
     author = row(tab, "author")
     expect(author.get_by_role("button", name="Choose")).to_be_focused()
     tab.keyboard.press("Enter")
-    expect(author.get_by_label("Search authors")).to_be_focused()
+    expect(author.get_by_label("Search authors", exact=True)).to_be_focused()
     tab.keyboard.type("an")
     tab.keyboard.press("Enter")  # doesn't save
     expect(author.locator(".found button")).to_have_count(1)
@@ -372,6 +378,6 @@ def test_with_the_keyboard_on_a_phone(app, new_tab, visitors, make):
     tab.keyboard.press("Tab")
     tab.keyboard.press("Enter")
     expect(author.get_by_role("link")).to_have_text("Ann")
-    expect(author.get_by_role("button", name="Change")).to_be_focused()
+    expect(author.get_by_role("button", name="Change", exact=True)).to_be_focused()
     save(tab)
     assert app.records("posts").get(id).get("author") == ann
