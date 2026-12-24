@@ -10,7 +10,7 @@ from typing import Any
 from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request
-from pybase.apis.record_auth import auth_collection, require_same_collection
+from pybase.apis.record_auth import auth_collection, check_own_password, require_same_collection
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import mails, records
@@ -230,7 +230,7 @@ def bind_record_email_api(router: Router) -> None:
         def check_password() -> None:
             required(password)
             length(password, 1, 100)
-            if not found or not found[0].validate_password(password):
+            if not found or not check_own_password(e, found[0], password):
                 raise ValidationError("validation_invalid_password", "Missing or invalid auth record password.")
 
         check({"token": check_token, "password": check_password})

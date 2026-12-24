@@ -29,13 +29,14 @@ from pybase.tools.security import parse_unverified_jwt, random_string
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, collect, length, required
 
-__all__ = ["auth_collection", "auth_response", "bind_record_auth_api", "known_device", "require_same_collection"]
+__all__ = ["auth_collection", "auth_response", "bind_record_auth_api", "check_own_password", "known_device", "require_same_collection"]
 
 log = logging.getLogger("pybase.auth")
 
 MAX_AUTH_ORIGINS = 5
 FAILED_LOGINS = 100  # per identity an hour, from all addresses; a device the owner used before isn't blocked
 FAILED_LOGINS_PER_ADDRESS = 20  # per identity and client IP an hour, so one stranger can't block the owner's new devices
+FAILED_LOGINS_PER_DEVICE = 50  # per account an hour from a device that the owner used before
 
 
 def auth_collection(e: RequestEvent) -> dict[str, Any]:
@@ -178,6 +179,35 @@ def _dummy_password_check(app: Any, col: dict[str, Any]) -> None:
             pass
 
 
+def check_password(e: RequestEvent, col: dict[str, Any], rec: Record | None, identity: str, password: str) -> bool:
+    """Whether ``password`` is right. Raises 429 after too many wrong ones, also for the right one.
+
+    They are counted by the identity as sent and not by record, so the answer doesn't show which accounts exist.
+    """
+    limiter, key, device = e.app.limiter, (col["id"], identity.lower()), _device(e)[1]
+    counts = [(("failed-login-ip", _client_key(e.ip), *key), FAILED_LOGINS_PER_ADDRESS, 3600), (("failed-login", *key), FAILED_LOGINS, 3600)]
+    if rec is not None and known_device(e, rec):  # strangers can't use up its limit, unless they share the address
+        own = (("failed-login-device", device, col["id"], rec.id), FAILED_LOGINS_PER_DEVICE, 3600)
+        blocked = limiter.spent(*own)
+        counts.append(own)
+    else:
+        blocked = any(limiter.spent(*c) for c in counts)
+    if blocked:
+        raise ApiError(429)
+    if rec is not None and rec.validate_password(password):
+        return True
+    for count in counts:
+        limiter.allow(*count)
+    if rec is None:
+        _dummy_password_check(e.app, col)
+    return False
+
+
+def check_own_password(e: RequestEvent, rec: Record, password: str) -> bool:
+    """``check_password`` for the current password that a change of the account asks for. A stolen login must not find it out."""
+    return check_password(e, rec.collection, rec, rec.get("email") or rec.id, password)
+
+
 def bind_record_auth_api(router: Router) -> None:
     base = "/api/collections/{collection}"
 
@@ -240,16 +270,7 @@ def bind_record_auth_api(router: Router) -> None:
         event = RecordAuthWithPasswordRequestEvent(e, col, found, identity, identity_field, password)
 
         def respond(ev: RecordAuthWithPasswordRequestEvent) -> Response:
-            # by the identity as sent and not by record, so the answer doesn't show which accounts exist
-            key, limiter = (col["id"], identity.lower()), e.app.limiter
-            counts = ((("failed-login-ip", _client_key(e.ip), *key), FAILED_LOGINS_PER_ADDRESS, 3600), (("failed-login", *key), FAILED_LOGINS, 3600))
-            if any(limiter.spent(*c) for c in counts) and not (ev.record and known_device(e, ev.record)):
-                raise ApiError(429)
-            if ev.record is None or not ev.record.validate_password(ev.password):
-                for count in counts:
-                    limiter.allow(*count)
-                if ev.record is None:
-                    _dummy_password_check(e.app, col)
+            if not check_password(e, col, ev.record, identity, ev.password):
                 raise bad_request("Failed to authenticate.")
             ev.response = auth_response(e, ev.record, auth_method="password")
             return ev.response

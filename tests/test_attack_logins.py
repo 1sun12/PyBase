@@ -7,6 +7,8 @@ import secrets
 import bcrypt
 import pytest
 
+from pybase.core.tokens import new_token
+
 from test_login import URL, ask_code, post, setup, sign_in
 from test_login import account, mfa, outbox, provider  # noqa: F401 - fixtures
 
@@ -215,3 +217,32 @@ def test_one_ipv6_connection_gets_no_more_codes_than_one_address(client, app, su
     for i in range(1, 9):  # all in one /64 network, which a single customer gets
         post(client, "request-otp", {"email": address}, headers={"X-Real-IP": f"2001:db8::{i}"})
     assert app.db.reader().execute("SELECT count(*) FROM `_otps`").fetchone()[0] == 5
+
+
+def test_a_known_device_has_a_limit_too(client, account):
+    rec, password = account
+    right = "auth-with-password", {"identity": rec.get("email"), "password": password}
+    assert post(client, *right).status_code == 200  # now the device is known
+    codes = [post(client, *wrong_password(rec.get("email"))).status_code for _ in range(60)]
+    assert codes == [400] * 50 + [429] * 10
+    assert post(client, *right).status_code == 429
+
+
+def guess_with_old_password(client, rec, headers, password):
+    body = {"password": "new-password-1", "passwordConfirm": "new-password-1", "oldPassword": password}
+    return client.patch(f"{URL}/records/{rec.id}", json=body, headers=headers)
+
+
+def guess_with_email_change(client, rec, headers, password):
+    token = new_token(rec, "emailChange", email=rec.get("email"), newEmail=email())
+    return post(client, "confirm-email-change", {"token": token, "password": password})
+
+
+@pytest.mark.parametrize("guess", [guess_with_old_password, guess_with_email_change])
+def test_a_stolen_login_does_not_help_to_find_the_password(client, account, guess):
+    rec, password = account
+    headers = {"Authorization": new_token(rec, "auth")}
+    codes = [guess(client, rec, headers, secrets.token_hex(8)).status_code for _ in range(25)]
+    assert codes == [400] * 20 + [429] * 5
+    assert guess(client, rec, headers, password).status_code == 429
+    assert post(client, *wrong_password(rec.get("email"))).status_code == 429  # one count for all of them

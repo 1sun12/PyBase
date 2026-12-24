@@ -166,6 +166,8 @@ def bind_record_crud_api(router: Router) -> None:
 
     @router.patch(base + "/{id}")
     def update_record(e: RequestEvent) -> Response:
+        from pybase.apis.record_auth import check_own_password  # local import: record_auth imports this module
+
         col = _collection(e)
         if col["type"] == "view":
             raise bad_request("Unsupported collection type.")
@@ -180,7 +182,8 @@ def bind_record_crud_api(router: Router) -> None:
         data = record_data(e, current, superuser)
         info = request_info(e, data)  # rules see the body with modifiers already resolved
         rec = _find_with_rule(e, col, record_id, col["updateRule"], superuser, info)
-        form = Form(e.app, rec, superuser, manage=superuser or has_manage_access(e.app, col, info, RuleTarget.saved(col, rec.id)))
+        manage = superuser or has_manage_access(e.app, col, info, RuleTarget.saved(col, rec.id))
+        form = Form(e.app, rec, superuser, manage, lambda original, old: check_own_password(e, original, old))
         form.load(data)
 
         def respond(ev: RecordRequestEvent) -> None:

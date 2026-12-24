@@ -82,7 +82,9 @@ The response always includes the record's own email. `expand` and `fields` query
 
 If the collection requires [MFA](#mfa), the answer is 401 with an `mfaId` instead.
 
-**Failed logins** are counted per identity, whether or not the account exists: at most 100 an hour from all addresses together, and 20 an hour from one IP address. After that, logins with that identity from that address, or from everywhere, get 429, even with the right password. Only the last 5 devices (IP address and browser) that the account logged in from aren't blocked, so a stranger can't lock the owner out of them. Changing the password forgets these devices. This limit always applies, also when [rate limits](Settings.md#rate-limits) are off.
+**Failed logins** are counted per identity, whether or not the account exists: at most 100 an hour from all addresses together, and 20 an hour from one IP address. After that, logins with that identity from that address, or from everywhere, get 429, even with the right password. The last 5 devices (IP address and browser) that the account logged in from aren't blocked by this, so a stranger can't lock the owner out of them. Each has a limit of its own instead: 50 an hour. Changing the password forgets these devices.
+
+A wrong `oldPassword` when [changing the password](Records.md), and a wrong password when [confirming a new email address](Email.md), count as failed logins too. This limit always applies, also when [rate limits](Settings.md#rate-limits) are off.
 
 ## One-time codes
 

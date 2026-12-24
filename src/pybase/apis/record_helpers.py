@@ -6,6 +6,7 @@ Ports ``apis/record_helpers.go`` and ``forms/record_upsert.go``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -86,8 +87,9 @@ def record_data(e: RequestEvent, rec: Record, superuser: bool) -> dict[str, Any]
 class Form:
     """``forms.RecordUpsert``: loads request data into a record and checks the auth-only fields."""
 
-    def __init__(self, app: Any, rec: Record, superuser: bool, manage: bool = False) -> None:
+    def __init__(self, app: Any, rec: Record, superuser: bool, manage: bool = False, check_old: Callable[[Record, str], bool] = Record.validate_password) -> None:
         self.app, self.rec, self.superuser, self.manage = app, rec, superuser, manage
+        self.check_old = check_old
         self.password = self.confirm = self.old = ""
 
     def load(self, data: dict[str, Any]) -> None:
@@ -133,7 +135,7 @@ class Form:
             if not rec.is_new and not self.manage and (self.password or self.confirm):
                 if not self.old:
                     errors["oldPassword"] = blank
-                elif not original.validate_password(self.old):
+                elif not self.check_old(original, self.old):
                     errors["oldPassword"] = ValidationError("validation_invalid_old_password", "Missing or invalid old password.")
         if errors:
             raise ValidationErrors(errors)  # pyright: ignore[reportArgumentType]
