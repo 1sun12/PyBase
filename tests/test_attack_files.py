@@ -200,10 +200,14 @@ def thumb(app, image, kind, **options):
     return Image.open(app.storage.path("a/b/thumb"))
 
 
-@pytest.mark.parametrize("kind, size", [("PNG", (5200, 5000)), ("JPEG", (8000, 6500))])
+@pytest.mark.parametrize("kind, size", [("PNG", (5200, 5000)), ("JPEG", (8000, 6500)), ("WEBP", (4200, 3000))])
 def test_an_image_that_needs_too_much_memory_gets_no_thumb(app, kind, size):
     with pytest.raises(ValueError, match=f"too large \\({size[0]}x{size[1]}\\)"):
         thumb(app, Image.new("L", size), kind)
+
+
+def test_a_webp_photo_of_a_phone_gets_a_thumb(app):
+    assert thumb(app, Image.new("L", (4032, 3024)), "WEBP").size == (100, 100)
 
 
 def test_a_large_photo_is_not_decoded_at_its_full_size(app, monkeypatch):
