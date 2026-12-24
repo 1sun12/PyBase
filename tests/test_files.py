@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import zipfile
 
 import pytest
@@ -277,3 +278,30 @@ def test_new_record_with_a_taken_id_writes_no_files(app, docs, monkeypatch, vali
     assert writes == []
     [path] = stored(app, {"id": owner.id})
     assert (app.storage.root / path).read_bytes() == b"mine"
+
+
+def test_two_visitors_can_make_the_same_thumb(tmp_path, monkeypatch):
+    s = LocalStorage(tmp_path)
+    s.write("c/r/a.png", io.BytesIO(png()), "image/png")
+    ready = []
+    replace = os.replace
+
+    def as_the_first_one_ends(source, target):
+        ready.append(s.exists("c/r/thumb.png"))
+        if len(ready) == 1:
+            s.create_thumb("c/r/a.png", "c/r/thumb.png", "10x10")
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", as_the_first_one_ends)
+    s.create_thumb("c/r/a.png", "c/r/thumb.png", "10x10")
+    assert ready == [False, False]  # an unfinished one can't be found, or a visitor would get an empty image
+    assert Image.open(tmp_path / "c/r/thumb.png").size == (10, 10)
+
+
+def test_thumbs_of_16_bit_images_keep_their_brightness(tmp_path):
+    s = LocalStorage(tmp_path)
+    out = io.BytesIO()
+    Image.new("I;16", (40, 20), 20000).save(out, "PNG")
+    s.write("c/r/a.png", out, "image/png")
+    s.create_thumb("c/r/a.png", "c/r/thumb.png", "10x10")
+    assert Image.open(tmp_path / "c/r/thumb.png").convert("L").getpixel((5, 5)) == 20000 // 256
