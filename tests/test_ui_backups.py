@@ -206,6 +206,7 @@ def test_addresses_that_visitors_ask_for_dont_change_the_result(tab, app, client
     def restore(route):
         logging.getLogger("pybase").warning(said[0] if worked else said[1])
         client.get(f"/api/{said[1] if worked else said[0]}")
+        app.logs.flush()  # they are written up to 3 seconds later, and this page doesn't wait that long
         route.fulfill(status=204)
 
     answer_after_restore(tab, app, lambda route: route.fallback(), restore)
