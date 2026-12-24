@@ -208,6 +208,24 @@ def test_email_change(client, app, outbox, account):
     assert post(client, "confirm-email-change", body | {"password": password}, 400)["data"]["token"]["code"].startswith("validation_")
 
 
+def test_email_changes_cannot_flood_an_address(client, app, outbox):
+    """With many accounts, from many places, and with other spellings of the same address."""
+    app.save_settings({"trustedProxy": {"headers": ["X-Real-IP"]}})
+
+    def ask(ip, address):
+        rec = app.records("users").create({"email": f"{secrets.token_hex(6)}@example.com", "password": secrets.token_hex(8)})
+        headers = {"Authorization": new_auth_token(rec), "X-Real-IP": ip}
+        return client.post(f"{URL}/request-email-change", json={"newEmail": address}, headers=headers).status_code
+
+    spellings = ["ann.lee@example.com", "Ann.Lee@Example.com", "annlee+1@example.com", "a.n.n.l.e.e+2@example.com", "annlee@example.com"]
+    assert [ask(f"10.0.0.{i}", address) for i, address in enumerate(spellings * 2)] == [204] * 5 + [429] * 5
+    assert ask("10.0.0.9", "ann@example.com") == 204
+    # one IPv6 connection has a whole /64 network
+    assert [ask(f"2001:db8::{i:x}", f"someone{i}@example.com") for i in range(22)] == [204] * 20 + [429] * 2
+    assert ask("2001:db8:0:1::1", "someone21@example.com") == 204
+    assert len(outbox.wait()) == 5 + 1 + 20 + 1
+
+
 def test_unknown_accounts_look_the_same(client, outbox):
     for action in ("request-verification", "request-password-reset"):
         post(client, action, {"email": "nobody@example.com"})
