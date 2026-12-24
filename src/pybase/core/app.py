@@ -86,6 +86,7 @@ class App:
             logs = Logs(self.data_dir / "auxiliary.db", lambda: self.settings["logs"])
             logs.open()
             self.logs = logs
+            C.report_broken_rules(self.db.reader())
             cleanup.load_backup_job(self)
 
         self.hooks.bootstrap.trigger(AppEvent(self), run)

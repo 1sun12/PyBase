@@ -28,10 +28,10 @@ _deadlines: dict[int, float] = {}  # by id(conn), only while a time_limit block 
 
 
 @contextmanager
-def time_limit(conn: sqlite3.Connection, seconds: float | None = None) -> Iterator[None]:
+def time_limit(conn: sqlite3.Connection, seconds: float | None = None) -> Iterator[float]:
     """Interrupt SQL that runs longer than ``seconds``, or than ``QUERY_SECONDS`` (``OperationalError: interrupted``).
 
-    A nested limit never outlasts the outer one.
+    Yields the end, as ``time.monotonic()``. A nested limit never outlasts the outer one.
 
     Interrupting a write rolls back the whole transaction: use it around writes only when that's wanted.
     """
@@ -41,7 +41,7 @@ def time_limit(conn: sqlite3.Connection, seconds: float | None = None) -> Iterat
     _deadlines[id(conn)] = deadline
     conn.set_progress_handler(lambda: time.monotonic() > deadline, 20_000)
     try:
-        yield
+        yield deadline
     finally:
         if outer is None:
             del _deadlines[id(conn)]

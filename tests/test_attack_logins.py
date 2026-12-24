@@ -129,14 +129,32 @@ def test_a_code_is_for_one_account_and_one_use(client, app, su, outbox, account)
     assert post(client, "auth-with-otp", mine).status_code == 400
 
 
+def test_guesses_do_not_show_whether_a_code_was_sent(client, su, outbox, account, monkeypatch):
+    setup(client, su, otp={"enabled": True})
+    checks = []
+    for name in ("checkpw", "hashpw"):
+        real = getattr(bcrypt, name)
+        monkeypatch.setattr(bcrypt, name, lambda *args, real=real: (checks.append(1), real(*args))[1])
+
+    def guess(otp_id):
+        checks.clear()
+        return *seen(post(client, "auth-with-otp", {"otpId": otp_id, "password": "x"})), len(checks)  # the checks take most of the time
+
+    known, unknown = (post(client, "request-otp", {"email": a}).json()["otpId"] for a in (account[0].get("email"), email()))
+    assert len(outbox()) == 1
+    answers = [guess(known) for _ in range(8)]
+    assert answers == [guess(unknown) for _ in range(8)]
+    assert answers[0][0] == 400 and answers[0][-1] == 1
+
+
 def test_guesses_from_many_addresses_share_one_count(client, app, su, outbox, account):
     setup(client, su, otp={"enabled": True})
     app.save_settings({"trustedProxy": {"headers": ["X-Forwarded-For"]}})
     login = ask_code(client, outbox, account[0].get("email"))
     wrong = login | {"password": "0" * len(login["password"])}
     codes = [post(client, "auth-with-otp", wrong, headers={"X-Forwarded-For": f"198.51.100.{i}"}).status_code for i in range(6)]
-    assert codes == [400] * 5 + [429]
-    assert post(client, "auth-with-otp", login).status_code == 429  # the right code is dead too
+    assert codes == [400] * 6
+    assert post(client, "auth-with-otp", login).status_code == 400  # the right code is dead too
 
 
 @pytest.mark.parametrize(

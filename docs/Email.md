@@ -69,6 +69,8 @@ POST /api/collections/{collection}/confirm-verification
 
 Sets `verified` to `true`. Both return 204. To let only verified users log in, set the collection's `authRule` to `verified = true`.
 
+While an account isn't verified, anyone may have signed up with that address. So verification, password reset and login alert emails go to an unverified address at most 5 times an hour each, and [one-time codes](Auth.md#one-time-codes) 20 times, also if the account is deleted and made again. For this, `ann.lee+shop@example.com` and `annlee@example.com` are the same address. One IP address (for IPv6, one /64 network) can cause 100 of each kind an hour. Emails past these limits aren't sent, and the answer stays the same. Behind a proxy, set [`trustedProxy`](Settings.md#behind-a-proxy), or all visitors together count as one IP address.
+
 ## Reset a password
 
 ```http
@@ -101,7 +103,9 @@ POST /api/collections/{collection}/request-email-change
 { "newEmail": "new@example.com" }
 ```
 
-The link is sent to the **new** address. Unlike the other two requests, this one waits for the email and returns 400 if it can't be sent. Each user can ask 5 times per hour, then gets 429. To confirm, the password is needed too:
+The link is sent to the **new** address. Unlike the other two requests, this one waits for the email and returns 400 if it can't be sent. Per hour, it can be asked for 5 times by one user, 5 times for one new address, and 20 times from one IP address (for IPv6, one /64 network). Further requests get 429. For these limits, `ann.lee+shop@example.com` and `annlee@example.com` are the same address. Behind a proxy, set [`trustedProxy`](Settings.md#behind-a-proxy), or all visitors together count as one IP address.
+
+To confirm, the password is needed too:
 
 ```http
 POST /api/collections/{collection}/confirm-email-change

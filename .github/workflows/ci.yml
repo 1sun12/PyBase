@@ -17,11 +17,13 @@ jobs:
       matrix:
         python: ["3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 24  # global EventSource (behind --experimental-eventsource) for the realtime smoke test
       - name: Node must be 24 with EventSource
@@ -42,8 +44,9 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0  # the next step reads the pull request's commits
       - name: No AI tool may be author, committer or co-author of a commit
         if: github.event_name == 'pull_request'
@@ -58,16 +61,18 @@ jobs:
             fi
           done
           exit "$failed"
-      - uses: docker://rhysd/actionlint:1.7.12  # checks the workflow files
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667  # 1.7.12, checks the workflow files
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uv run --frozen ruff check
       - run: uv run --frozen pyright
 
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - name: Leave the pictures in the text on the PyPI page, which can't end their float
         run: sed -i 's/ align="\(left\|right\)"//' README.md
       - run: uv build
@@ -95,7 +100,7 @@ jobs:
           for file in "$ui"/*; do
             curl -sSf "http://127.0.0.1:8090/_/$(basename "$file")" | cmp - "$file"
           done
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dist  # release.yml publishes these files
           path: dist/

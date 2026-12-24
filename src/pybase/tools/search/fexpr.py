@@ -2,6 +2,9 @@
 
 ``parse("a = 1 && (b ~ 'x' || c ?= d)")`` returns a list of ``ExprGroup``. A group's
 ``item`` is either an ``Expr`` or a nested list of groups. Errors raise ``FexprError``.
+
+Unlike the original, a bracket is only accepted where a comparison may start. The original reads
+``a = (b = 1)`` as ``b = 1`` and ``a = 1 (b = 2)`` as ``a = 1 && b = 2``, so a mistyped rule could let everyone in.
 """
 
 from __future__ import annotations
@@ -283,6 +286,10 @@ def parse(text: str) -> list[ExprGroup]:
         if t.type in ("whitespace", "comment"):
             continue
         if t.type == "group":
+            if step == "join":
+                raise FexprError(f"expected && or || before the bracket ({t.literal})")
+            if step != "before":
+                raise FexprError(f"a comparison isn't finished before the bracket ({t.literal}): brackets can only hold whole comparisons")
             group = parse(t.literal)
             if group:
                 result.append(ExprGroup(join, group))
