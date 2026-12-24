@@ -13,7 +13,8 @@ PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and h
 
 ## Features
 
-- **Collections at runtime.** Define collections and their fields through the API. 14 field types, with validation.
+- **Dashboard.** Manage collections, records, logs and settings in the browser.
+- **Collections at runtime.** Define collections and their fields in the dashboard or through the API. 14 field types, with validation.
 - **Views.** Read-only collections made from an SQL query, with the same API and rules.
 - **REST API.** List, view, create, update and delete records. Filtering, sorting, pagination, `expand` and `fields` are included.
 - **API rules.** Each collection has list, view, create, update and delete rules, written in the same filter language as queries.
@@ -21,7 +22,9 @@ PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and h
 - **Rate limits.** On by default for new installations, with rules per action, per path and per audience.
 - **Files and batches.** Upload files to records, with thumbnails and protected files. Save several changes in one transaction.
 - **Realtime.** Server-Sent Events push record changes to subscribers, filtered by the same rules.
-- **Python hooks.** Hook into every step of a record's life, and add your own routes.
+- **Webhooks.** Tell other services about record changes.
+- **Python hooks.** Hook into every step of a record's life, add your own routes, and run functions on a schedule.
+- **Operations.** Backups on a schedule, logs, and migration files.
 
 ## Install
 
@@ -42,9 +45,9 @@ pybase superuser upsert EMAIL PASSWORD
 pybase serve
 ```
 
-The API is now at `http://127.0.0.1:8090/api/`. Data is kept in `./pb_data`. Change it with `--dir`, and the address with `--http`.
+The dashboard is now at `http://127.0.0.1:8090/_/`, and the API at `http://127.0.0.1:8090/api/`. Data is kept in `./pb_data`. Change it with `--dir`, and the address with `--http`.
 
-Log in, create a collection and read it back:
+Log in, create a collection and read it back, here with `curl`:
 
 ```sh
 TOKEN=$(curl -s -X POST http://127.0.0.1:8090/api/collections/_superusers/auth-with-password \
@@ -89,6 +92,7 @@ Hooks run in priority order. Code before `e.next()` runs before the action, and 
 ## Documentation
 
 - [Getting started](https://github.com/1sun12/PyBase/blob/main/docs/GettingStarted.md): from nothing to a small app
+- [Dashboard](https://github.com/1sun12/PyBase/blob/main/docs/Dashboard.md): manage everything in the browser
 - [Python](https://github.com/1sun12/PyBase/blob/main/docs/Python.md): hooks, your own routes, and using the data from Python
 - [Running PyBase](https://github.com/1sun12/PyBase/blob/main/docs/Running.md): servers, proxies, backups and a checklist
 - [API reference](https://github.com/1sun12/PyBase/blob/main/docs/README.md): every endpoint, with examples
@@ -114,7 +118,7 @@ flowchart LR
 
 ## Not supported yet
 
-Logs, backups, scheduled jobs, and an admin dashboard. These are planned for later versions.
+Storing files on S3.
 
 ## Development
 
