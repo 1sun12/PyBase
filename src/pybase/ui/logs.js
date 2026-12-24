@@ -94,7 +94,7 @@ export async function logsPage(view, query) {
     ...(items.length ? [el("div", { class: "table", role: "region", "aria-label": "Log entries", tabindex: "0" }, el("table", {},
       el("thead", {}, el("tr", {}, ...["Time, UTC", "Level", "Status", "Message"].map((title) => el("th", { scope: "col" }, title)))),
       el("tbody", {}, ...items.map((entry) => el("tr", {},
-        el("td", {}, entry.created.slice(0, 23)),
+        el("td", { class: "time" }, entry.created.slice(0, 23)),
         el("td", {}, levelMark(entry)),
         el("td", {}, String(entry.data.status ?? "")),
         el("td", { class: "message" }, el("div", {}, el("a", { href: `#/logs/${encodeURIComponent(entry.id)}` }, entry.message || "(no message)"))))))))]
