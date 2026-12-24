@@ -91,7 +91,9 @@ def test_protected_files_need_a_current_file_token(client, app, su, docs, user_a
     path = f"/api/files/docs/{rec['id']}/{rec['secret']}"
     user = app.records("users").get("user00000000001")
     good = new_token(user, "file")
-    assert client.get(path, params={"token": good}).status_code == 200
+    for thumb in ("", "100x100"):  # a copy in a cache would be there for others, and after the token has expired
+        r = client.get(path, params={"token": good, "thumb": thumb})
+        assert (r.status_code, r.headers["cache-control"]) == (200, "private, no-store")
     bad = {"none": "", "login": new_auth_token(user), "expired": new_token(user, "file", -10), "forged": good[:-4] + "AAAA"}
     for why, token in bad.items():
         for thumb in ("", "100x100"):

@@ -60,6 +60,8 @@ SECURITY_HEADERS = [
     (b"cross-origin-opener-policy", b"same-origin"),
 ]
 
+_JSON_HEADERS = {"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"}  # data is never a page
+
 Handler = Callable[["RequestEvent"], Response | None]
 
 
@@ -69,7 +71,7 @@ def dumps(data: Any) -> bytes:
 
 
 def json_response(status: int, data: Any) -> Response:
-    return Response(dumps(data), status_code=status, media_type="application/json")
+    return Response(dumps(data), status_code=status, media_type="application/json", headers=_JSON_HEADERS)
 
 
 JSON_PAYLOAD_KEY = "@jsonPayload"
@@ -493,7 +495,10 @@ class Middleware:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
-                message["headers"] = list(message.get("headers", [])) + extra + security
+                sent = list(message.get("headers", []))
+                if scope["path"].startswith("/api/") and all(k.lower() != b"cache-control" for k, _ in sent):
+                    sent.append((b"cache-control", b"no-store"))  # answers can hold personal data and logins
+                message["headers"] = sent + extra + security
             await send(message)
 
         limit: int | None = None

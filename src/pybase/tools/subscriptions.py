@@ -9,17 +9,30 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from functools import cached_property
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from pybase.core.record_field_resolver import snakecase
-from pybase.tools.limiter import Budget
+from pybase.tools.limiter import Budget, Shares
 from pybase.tools.security import random_string
 
 __all__ = ["Broker", "Client", "frame"]
 
 
+MAX_STREAMS = 10_000  # open at once
+MAX_STREAMS_PER_ADDRESS = 1000  # an office shares one address, and so does everyone behind a proxy that `trustedProxy` doesn't name
 MAX_WAITING = 4_000_000  # characters of events a client may leave unread before its stream ends
+
+
+def open_files() -> int:
+    """How many files and connections this process may have open."""
+    try:
+        import resource
+    except ImportError:  # Windows
+        return 8192
+    soft = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    return 1 << 20 if soft == resource.RLIM_INFINITY else soft
 
 
 def frame(client_id: str, name: str, data: str) -> str:
@@ -50,6 +63,7 @@ class Client:
         self.ip = ip
         self.auth: Any = None  # the Record bound by the last subscription request
         self.subscriptions: dict[str, dict[str, dict[str, str]]] = {}
+        self.headers: dict[str, str] = {}  # of the last subscription request, for API rules
         self.queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()  # None ends the stream
         self.waiting = 0  # the size of what is in the queue
         self.broker: Broker | None = None  # while it's registered
@@ -103,6 +117,11 @@ class Broker:
         self._closed = False
         self.budget = Budget(burst=1, rate=0.25)  # processor time for the subscriptions of one address
         self.auth_lock = threading.Lock()  # held while a client's ``auth`` is checked and set, or dropped
+
+    @cached_property
+    def places(self) -> Shares:
+        """Each open stream holds one. Half of the connections stay free for other requests. Only for the event loop."""
+        return Shares(min(MAX_STREAMS, open_files() // 2), MAX_STREAMS_PER_ADDRESS)
 
     def register(self, client: Client) -> None:
         with self._lock:

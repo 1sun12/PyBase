@@ -69,6 +69,16 @@ def test_the_list_rule_does_not_open_single_records_and_the_other_way_round(app,
         assert {topic for topic, _ in sent} == ({"closed", "closed/*"} if name == "closed" else {f"public/{rec.id}"})
 
 
+def test_an_option_cannot_replace_a_real_header(app, client, visitors, targets, listen):
+    rule = '@request.headers.x_zone = "office"'
+    assert client.patch("/api/collections/public", headers=visitors["superuser"], json={"listRule": rule}).status_code == 200
+    visitors |= {"inside": {"X-Zone": "office"}, "outside": {"X-Zone": "internet"}}
+    topic = "public/*?options=" + quote(json.dumps({"headers": {"X-Zone": "office"}}))
+    sent = {who: listen(who, "public/*", topic) for who in ("inside", "outside")}
+    app.records("public").update(targets["public"].id, {"title": "changed"})
+    assert {who: len(events) for who, events in sent.items()} == {"inside": 2, "outside": 0}
+
+
 def test_options_do_not_show_more(app, visitors, targets, listen):
     secret = targets["public"].get("secret")
     names = ["secret", "*,secret", "id,secret,next", "expand.next.secret", "secret:excerpt(9)", "expand.next.expand.next.title"]

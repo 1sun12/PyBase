@@ -193,7 +193,7 @@ class Backups:
     def temp(self) -> Iterator[Path]:
         """An empty folder on the disk of ``pb_data``, deleted at the end."""
         root = self.app.data_dir / TEMP_DIR
-        root.mkdir(exist_ok=True)
+        root.mkdir(mode=0o700, exist_ok=True)
         folder = Path(tempfile.mkdtemp(dir=root))
         try:
             yield folder
@@ -211,7 +211,7 @@ class Backups:
     def _publish(self, file: Path, name: str) -> None:
         with file.open("rb+") as f:
             os.fsync(f.fileno())
-        self.folder.mkdir(exist_ok=True)
+        self.folder.mkdir(mode=0o700, exist_ok=True)
         with self._lock:
             self._check_free(name)
             os.replace(file, self.folder / name)
@@ -277,7 +277,7 @@ class Backups:
             if storage.is_symlink() or storage.is_mount():
                 raise BackupError(f"{storage} is on another disk, so it can't be replaced. Unpack the backup by hand.")
             root = self.app.data_dir / TEMP_DIR
-            root.mkdir(exist_ok=True)
+            root.mkdir(mode=0o700, exist_ok=True)
             folder = Path(tempfile.mkdtemp(dir=root))
             try:
                 self._unpack(path, folder)
@@ -410,7 +410,7 @@ class Backups:
         if self.on_trial:
             self.on_trial = False
             root = self.app.data_dir / TEMP_DIR
-            root.mkdir(exist_ok=True)
+            root.mkdir(mode=0o700, exist_ok=True)
             old = self._restore_dir.rename(Path(tempfile.mkdtemp(dir=root)) / "old")
             log.warning("the server runs with the restored data")
             threading.Thread(target=shutil.rmtree, args=(old, True), daemon=True).start()  # may take long

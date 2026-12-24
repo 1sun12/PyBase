@@ -6,7 +6,10 @@ import subprocess
 import sys
 
 import pytest
+from starlette.responses import Response
+from starlette.testclient import TestClient
 
+from pybase.apis import new_asgi, new_router
 from pybase.core import collection as C
 from pybase.core.app import App
 
@@ -94,6 +97,20 @@ def test_every_answer_has_the_headers_and_none_shares_logins(client, method, url
     r = client.request(method, url, headers=headers, **kwargs)
     assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "SAMEORIGIN"
     assert "access-control-allow-credentials" not in r.headers and "set-cookie" not in r.headers
+    if method != "OPTIONS":
+        assert r.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+        assert url == "/nope" or r.headers["cache-control"] == "no-store"
+
+
+def test_a_route_of_the_app_may_allow_caching(app):
+    router = new_router()
+
+    @router.get("/api/prices")
+    def prices(e):
+        return Response("[]", headers={"Cache-Control": "max-age=60"})
+
+    with TestClient(new_asgi(app, router)) as c:
+        assert c.get("/api/prices").headers.get_list("cache-control") == ["max-age=60"]
 
 
 CHILD = """

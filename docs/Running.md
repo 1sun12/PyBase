@@ -37,6 +37,7 @@ With [Caddy](https://caddyserver.com), HTTPS included:
 
 ```
 example.com {
+    header Strict-Transport-Security "max-age=31536000"
     reverse_proxy 127.0.0.1:8090
 }
 ```
@@ -53,7 +54,17 @@ location / {
     proxy_buffering off;
     proxy_read_timeout 360s;
     client_max_body_size 64m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
 }
+```
+
+`Strict-Transport-Security` tells browsers to use only HTTPS for this address, for a year. Leave it out until HTTPS works.
+
+With nginx, also stop one address from taking all connections:
+
+```nginx
+limit_conn_zone $binary_remote_addr zone=per_address:10m;  # in the http block
+limit_conn per_address 100;  # in the server block
 ```
 
 Then change the [settings](Settings.md):
@@ -105,12 +116,15 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 
 - **The last save wins, per field.** A save only writes the fields it changed. If two people change the same field of one record at nearly the same moment, the later save keeps its value.
 - **Files** are kept on the server's disk only.
+- **Open connections.** Each one counts as an open file. PyBase raises its own limit to 65,536 when it starts, or to what the system allows. If that is less, raise it with `LimitNOFILE` in systemd or `ulimit -n`.
 - **One process.** PyBase can't be spread over several servers.
-- **Slow connections.** PyBase doesn't close connections that send a request very slowly or never finish it, and doesn't limit how many one address opens. That's the proxy's job. nginx gives up on silent clients after 60 seconds, and [`limit_conn`](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html) limits the connections of an address. For Caddy, set [`timeouts`](https://caddyserver.com/docs/caddyfile/options#timeouts).
+- **Slow connections.** PyBase doesn't close connections that send a request very slowly or never finish it, and doesn't limit how many one address opens, except for [realtime connections](Realtime.md#connect). That's the proxy's job. nginx gives up on silent clients after 60 seconds, and [`limit_conn`](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html) limits the connections of an address. For Caddy, set [`timeouts`](https://caddyserver.com/docs/caddyfile/options#timeouts).
 
 ## Backups
 
 Everything is in the data folder: `data.db` with all records and settings, `storage` with the files, and `auxiliary.db` with the [logs](Settings.md#logs). It contains the password hashes and the secrets of your settings, so store backups safely.
+
+Other accounts on the machine can't read any of this. PyBase makes the folder for its own account only, and when it starts, it takes away the rights of others to the databases, `storage` and `backups` in an older one. A script that copies backups must run as the same account, or as one in the group of these files.
 
 The easiest way is a backup in the [dashboard](Dashboard.md) or [through the API](Backups.md). It works while the server runs, and makes one zip file in `pb_data/backups`. **Copy it to another machine:** a backup on the same disk doesn't survive the disk.
 

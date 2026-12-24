@@ -36,6 +36,8 @@ The stored names can also be sent in JSON, but only names the record already has
 | `validation_invalid_mime_type` | The type isn't in the field's `mimeTypes`. |
 | `validation_invalid_file` | A plain name was sent that the record doesn't have. |
 
+While the server's disk has less than 200 MB left, requests with new files get 507 `The server has no room left for files.`, so that uploads can't stop other records from being saved. New thumbnails aren't stored then either, and the original image is sent instead.
+
 `mimeTypes` is checked against the file's content, not its name or what the client claims. Common image, audio, video, document, archive and text formats are recognized. Any other file is `application/octet-stream`.
 
 ## Download
@@ -87,4 +89,6 @@ Requires a logged-in record. Returns a token that is valid for 3 minutes by defa
 { "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
 ```
 
-Add it to the file's URL as `?token=...`. A file token can't be used to log in, and a login token can't be used as a file token.
+Add it to the file's URL as `?token=...`. Browsers and proxies are told not to keep a copy of a protected file. Other files may be kept for 30 days.
+
+A file token can't be used to log in, and a login token can't be used as a file token.

@@ -15,12 +15,13 @@ from contextlib import nullcontext
 from typing import Any
 
 from starlette.responses import Response, StreamingResponse
+from starlette.types import Receive, Scope, Send
 
-from pybase.apis.errors import bad_request, forbidden, not_found, unauthorized
+from pybase.apis.errors import ApiError, bad_request, forbidden, not_found, unauthorized
 from pybase.apis.middlewares import SUPERUSERS, superuser_ip_allowed
-from pybase.apis.record_helpers import auth_export, enrich
-from pybase.apis.rate_limit import _client_key
-from pybase.apis.router import RequestEvent, Router, dumps, bind_body
+from pybase.apis.record_helpers import auth_export, enrich, request_info
+from pybase.apis.rate_limit import _client_key, _visitor
+from pybase.apis.router import LOG_KEY, RequestEvent, Router, bind_body, dumps, error_response
 from pybase.core import records
 from pybase.core.events import RecordEvent
 from pybase.core.record import Record
@@ -61,6 +62,29 @@ def _current(app: Any, rec: Record) -> Record | None:
         return None
 
 
+class _Stream(StreamingResponse):
+    """An event stream that takes one of the places for them, or answers 429."""
+
+    def __init__(self, app: Any, client: Client, content: Any) -> None:
+        super().__init__(content, media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+        self.app, self.client = app, client
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        broker, visitor = self.app.subscriptions, _visitor(self.client.ip)
+        places = broker.places
+        if not places.try_take(visitor):
+            if self.app.limiter.allow(("streams warning", _client_key(self.client.ip)), 1, 3600):
+                log.warning("refused a realtime connection of %s: too many are open", self.client.ip)
+            scope[LOG_KEY]["error"] = error = ApiError(429, "Too many open realtime connections.")
+            await error_response(error)(scope, receive, send)
+            return
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            broker.unregister(self.client.id)
+            places.give_back(visitor)
+
+
 def bind_realtime_api(router: Router) -> None:
     @router.get("/api/realtime")
     def connect(e: RequestEvent) -> Response:
@@ -71,22 +95,18 @@ def bind_realtime_api(router: Router) -> None:
             loop = asyncio.get_running_loop()
             client.loop = loop
             app.subscriptions.register(client)
-            try:
-                yield frame(client.id, "PB_CONNECT", dumps({"clientId": client.id}).decode())
-                deadline = loop.time() + MAX_TIMEOUT
-                while (left := deadline - loop.time()) > 0:
-                    try:
-                        message = await asyncio.wait_for(client.next(), min(IDLE_TIMEOUT, left))
-                    except TimeoutError:
-                        return  # idle or too old: the SDK reconnects on its own
-                    if message is None:
-                        return  # the server is stopping
-                    yield frame(client.id, *message)
-            finally:
-                app.subscriptions.unregister(client.id)
+            yield frame(client.id, "PB_CONNECT", dumps({"clientId": client.id}).decode())
+            deadline = loop.time() + MAX_TIMEOUT
+            while (left := deadline - loop.time()) > 0:
+                try:
+                    message = await asyncio.wait_for(client.next(), min(IDLE_TIMEOUT, left))
+                except TimeoutError:
+                    return  # idle or too old: the SDK reconnects on its own
+                if message is None:
+                    return  # the server is stopping
+                yield frame(client.id, *message)
 
-        headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
-        return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)  # pyright: ignore[reportArgumentType]
+        return _Stream(app, client, stream())
 
     @router.post("/api/realtime")
     def set_subscriptions(e: RequestEvent) -> Response:
@@ -117,6 +137,7 @@ def bind_realtime_api(router: Router) -> None:
             if e.auth is not None and (auth is None or _key(auth, "auth") != _key(e.auth, "auth")):
                 raise unauthorized("The request requires valid record authorization token.")
             client.auth = auth
+        client.headers = request_info(e).headers
         client.unsubscribe()
         client.subscribe(*subs)
         return e.no_content()
@@ -171,7 +192,7 @@ def messages_for(app: Any, action: str, rec: Record) -> list[tuple[Client, str, 
         matching = [(rule, sub, options) for prefix, rule in rules.items() for sub, options in client.subscriptions_with_prefix(prefix).items()]
         spent = 0.0
         for i, (rule, sub, options) in enumerate(matching):
-            info = RequestInfo("realtime", "GET", options["query"], options["headers"], {}, auth_export(client.auth))
+            info = RequestInfo("realtime", "GET", options["query"], options["headers"] | client.headers, {}, auth_export(client.auth))
             limited = not info.is_superuser() and (i >= FREE_CHECKS or bool(options["query"]))
             if limited and not app.subscriptions.budget.left(_client_key(client.ip)):
                 _disconnect(app, client)
