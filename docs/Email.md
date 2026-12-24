@@ -21,6 +21,7 @@ curl -X PATCH http://127.0.0.1:8090/api/settings \
 | `smtp.host`, `smtp.port` | `smtp.example.com`, `587` | The server. |
 | `smtp.username`, `smtp.password` | empty | The login. The password is never returned by the API. |
 | `smtp.tls` | `false` | `true` connects with TLS from the start (usually port 465). Otherwise the connection is upgraded with STARTTLS if the server supports it. |
+| `smtp.requireTLS` | `false` | `true` sends no email when the connection can't be encrypted. The emails hold links and codes that log people in, so turn it on unless the mail server is on the same machine. The dashboard doesn't show this setting yet. |
 | `smtp.authMethod` | empty | `PLAIN` or `LOGIN`. Empty means `PLAIN`. |
 | `smtp.localName` | empty | The name PyBase introduces itself with. Empty means `localhost`. Some relays require a real one. |
 

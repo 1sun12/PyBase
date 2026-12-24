@@ -96,6 +96,13 @@ def login(client, identity, password, agent="one"):
 # --- sending ---------------------------------------------------------------------------------
 
 
+def test_no_email_without_encryption_if_it_is_required(smtp):
+    message = Message(to=["to@example.com"], subject="a", html="b", sender="from@example.com")
+    with pytest.raises(MailError, match="requireTLS"):
+        send_smtp(smtp.config | {"requireTLS": True}, message)
+    assert smtp.messages == []
+
+
 def test_smtp(smtp):
     message = Message(
         to=["to@example.com"], bcc=["hidden@example.com"], subject="Héllo\r\nBcc: evil@example.com", html="<p>Hi <a href='http://x.co'>there</a></p>",
