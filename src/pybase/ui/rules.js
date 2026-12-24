@@ -1,5 +1,5 @@
 // API rules: who may do what. A rule is null (only superusers), "" (everyone) or a filter.
-import { el, field } from "./dom.js";
+import { addHint, el, field } from "./dom.js";
 import { select } from "./inputs.js";
 
 const RULES = {
@@ -35,7 +35,7 @@ export function ruleInput({ draft, opened, key, label, note, choices, locked = f
       input: (event) => { opened.add(key); draft[key] = event.target.value; changed(); },
     }));
   }
-  node.append(el("small", { class: "muted" }, note));
+  addHint(node, note);
   return node;
 }
 

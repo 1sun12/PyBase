@@ -1,5 +1,5 @@
 // The inputs of the larger forms. Each hands its value to `change`, in the shape that the API wants.
-import { el, field, message } from "./dom.js";
+import { addHint, el, field, message } from "./dom.js";
 
 /** An input for one option, which is [kind, label, hint]. `change(value)` gets the value in the shape of the API. */
 export function optionInput([kind, label, hint], name, value, change, { locked = false, collections = [] } = {}) {
@@ -29,7 +29,7 @@ export function optionInput([kind, label, hint], name, value, change, { locked =
   } else {
     node = field(label, { ...common, value, autocomplete: "off", spellcheck: "false", input: (event) => change(event.target.value) });
   }
-  if (hint) node.append(el("small", { class: "muted" }, hint));
+  if (hint) addHint(node, hint);
   return node;
 }
 
