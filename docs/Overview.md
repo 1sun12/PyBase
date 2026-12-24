@@ -90,3 +90,15 @@ GET /api/health
 ```json
 { "message": "API is healthy.", "code": 200, "data": {} }
 ```
+
+For a superuser, `data` also tells how the server sees the request:
+
+```json
+{ "message": "API is healthy.", "code": 200, "data": { "canBackup": true, "realIP": "203.0.113.9", "possibleProxyHeader": "X-Forwarded-For" } }
+```
+
+| Key | Meaning |
+|---|---|
+| `canBackup` | `false` while a [backup](Backups.md) is being made or restored, so that another one would be refused. |
+| `realIP` | The address that PyBase takes for the caller. If this is your proxy's address, set [`trustedProxy`](Settings.md#behind-a-proxy). |
+| `possibleProxyHeader` | The first header with a value out of `trustedProxy.headers`, `CF-Connecting-IP`, `Fly-Client-IP` and `X-Forwarded-For`, or empty. A header here doesn't mean that PyBase trusts it. |
