@@ -123,7 +123,6 @@ def test_a_slow_create_rule_ends(app, ask, endless, monkeypatch):
     assert ends_within(app, 5, lambda: ask("10.0.0.1", "POST", "/api/collections/slow/records", json={"title": "no"}))
 
 
-@pytest.mark.xfail(strict=True, reason="#143")
 def test_back_relations_in_expand_end(app, client, su, ask, targets, monkeypatch):
     """Each of 500 records looks through 20,000 others, again for each path."""
     monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
@@ -133,6 +132,42 @@ def test_back_relations_in_expand_end(app, client, su, ask, targets, monkeypatch
         tx.executemany("INSERT INTO `owned` (`id`, `title`) VALUES (?, '')", [(f"o{i:014}",) for i in range(500)])
     paths = ",".join(f"public_via_next.x{i}" for i in range(80))
     assert ends_within(app, 5, lambda: ask("10.0.0.1", "GET", f"{OWNED}?perPage=500&expand={paths}"))
+
+
+def test_all_lookups_of_expand_share_one_time_limit(app, client, su, ask, targets, monkeypatch):
+    """Each lookup is short, and slow Python (here a hook) counts too."""
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
+    for name in ("owned", "public"):
+        assert client.patch(f"/api/collections/{name}", headers=su, json={"listRule": "", "viewRule": ""}).status_code == 200
+
+    @app.on_record_enrich("owned", "public")
+    def slow(e):
+        time.sleep(0.03)
+        e.next()
+
+    with app.db.write() as tx:
+        tx.executemany("INSERT INTO `owned` (`id`, `title`) VALUES (?, '')", [(f"o{i:014}",) for i in range(20)])
+        tx.executemany("INSERT INTO `public` (`id`, `title`, `next`) VALUES (?, '', ?)", [(f"p{i:014}", f"o{i:014}") for i in range(20)])
+    status, seconds = ask("10.0.0.1", "GET", f"{OWNED}?expand={'public_via_next.next.' * 3}")
+    assert status == 200 and seconds < 3  # 0.6 for each of the 6 steps and for the page
+
+
+def test_many_ids_are_looked_up_quickly(app, client, su, ask, targets):
+    """SQLite takes quadratic time for many named parameters, and no time limit ends that."""
+    for name in ("owned", "public"):
+        assert client.patch(f"/api/collections/{name}", headers=su, json={"listRule": "", "viewRule": ""}).status_code == 200
+    r = client.post("/api/collections", headers=su, json={"name": "tagged", "createRule": "@request.body.many.title != 'x'", "fields": [
+        {"type": "relation", "name": "many", "maxSelect": 100_000, "collectionId": app.find_collection("public")["id"]}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    with app.db.write() as tx:
+        tx.executemany("INSERT INTO `owned` (`id`, `title`) VALUES (?, '')", [(f"o{i:014}",) for i in range(100)])
+        tx.executemany("INSERT INTO `public` (`id`, `title`, `next`) VALUES (?, '', ?)", [(f"p{i:014}", f"o{i % 100:014}") for i in range(40_000)])
+    status, seconds = ask("10.0.0.1", "GET", f"{OWNED}?perPage=200&expand=public_via_next")
+    assert status == 200 and seconds < 5
+    r = client.get(f"{OWNED}/o{0:014}?expand=public_via_next").json()
+    assert len(r["expand"]["public_via_next"]) == 400
+    status, seconds = ask("10.0.0.1", "POST", "/api/collections/tagged/records", json={"many": [f"p{i:014}" for i in range(20_000)]})
+    assert status == 200 and seconds < 5
 
 
 def test_slow_requests_from_a_few_addresses_leave_room_for_others(ask, endless, monkeypatch):
