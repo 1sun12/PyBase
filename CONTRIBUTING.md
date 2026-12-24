@@ -66,7 +66,7 @@ def test_a_stranger_cannot_read_an_owned_record(client, visitors, targets):
 
 ## Dashboard tests
 
-The dashboard's pages are tested in a real browser, in `tests/test_ui.py`. The `page` fixture is an empty tab for the `server`. Any error in the browser's console fails the test. If the test causes one on purpose, such as a refused login, take it off the `console` list:
+The dashboard's pages are tested in a real browser, in `tests/test_ui*.py`. The `page` fixture is an empty tab for the `server`. Any error in the browser's console fails the test. If the test causes one on purpose, such as a refused login, take it off the `console` list:
 
 ```python
 assert "status of 400" in console.pop()

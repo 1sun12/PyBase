@@ -88,6 +88,18 @@ def test_options_do_not_show_more(app, visitors, targets, listen):
         assert len(events) == 9, who  # none of those with a filter
 
 
+def test_a_filter_does_not_show_the_hash_of_a_password_field(app, client, visitors, listen):
+    r = client.post("/api/collections", headers=visitors["superuser"], json={"name": "doors", "listRule": "", "fields": [
+        {"type": "text", "name": "title"}, {"type": "password", "name": "pin"}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    door = app.records("doors").create({"title": "front", "pin": "12345678"})
+    right, wrong, open_field = ("doors/*" + opts(filter=f) for f in ('pin ~ "$2%"', 'pin ~ "$3%"', 'title = "front"'))
+    sent = {who: listen(who, right, wrong, open_field) for who in ("guest", "superuser")}
+    app.records("doors").update(door.id, {"title": "front"})
+    assert [topic for topic, _ in sent["guest"]] == [open_field]
+    assert {topic for topic, _ in sent["superuser"]} == {right, open_field}
+
+
 def test_odd_topics_match_nothing(app, targets, listen):
     odd = ["owned/%", "%", "*", "*/*", "/*", "OWNED/*", "owned /*", "owned/*/", "owned/**", "closed,owned/*", "owned/*#", "closed\0/*"]
     odd += [f"public/{targets['owned'].id}", "owned/*?", "owned/*?options=", "owned/*?options={", "owned/*?options=[]", "owned/*?options=null"]
