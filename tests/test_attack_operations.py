@@ -37,7 +37,7 @@ from test_restore import archive, ready, state_of  # noqa: F401 - ready is a fix
 from test_webhooks import add, idle, posts, received, receiver  # noqa: F401 - posts and receiver are fixtures
 
 BACKUPS = "/api/backups"
-OPERATIONS = ("/api/backups", "/api/crons", "/api/logs", "/api/settings/test", "/api/sql")
+OPERATIONS = ("/api/backups", "/api/crons", "/api/logs", "/api/settings/test", "/api/sql", "/api/webhooks")
 ROUTES = [(m, p.replace("{key}", "a.zip").replace("{id}", "job")) for m, p, _ in new_router().routes if p.startswith(OPERATIONS)]
 
 
