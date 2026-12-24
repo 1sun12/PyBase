@@ -378,3 +378,16 @@ def test_with_the_keyboard_on_a_phone(app, new_tab, visitors, make):
     expect(author.get_by_role("button", name="Change", exact=True)).to_be_focused()
     save(tab)
     assert app.records("posts").get(id).get("author") == ann
+
+
+@pytest.mark.parametrize("address", ["public/records/..", "public/records/.", "public/records/%2E%2E", "../new-record", "..", "../edit"])
+def test_dots_in_a_link_never_reach_the_api(app, tab, address):
+    """A browser shortens them: `DELETE .../records/..` would delete the whole collection."""
+    tab.goto("#/collections/owned")
+    expect(tab.get_by_role("heading", level=1)).to_have_text("owned")
+    sent = []
+    tab.on("request", lambda r: sent.append(r.url))
+    tab.goto(f"#/collections/{address}")
+    expect(tab.get_by_role("alert")).to_have_text("The requested resource wasn't found.")
+    expect(tab.get_by_role("button", name="Delete")).to_have_count(0)
+    assert not [url for url in sent if url.endswith(("/collections/", "/records/", "/collections/public/", "/api/"))]
