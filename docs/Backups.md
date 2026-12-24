@@ -27,6 +27,23 @@ Answers 204 once the backup is complete, which can take minutes if you have a lo
 
 From Python, for example in a [scheduled job](Jobs.md), use `app.backups.create()` or `app.backups.create("name.zip")`. It returns the name.
 
+## Make backups on a schedule
+
+Set a [schedule](Jobs.md#schedules) in the [settings](Settings.md). This one makes a backup every night at 02:00 UTC, and keeps the last 7:
+
+```sh
+curl -X PATCH http://127.0.0.1:8090/api/settings \
+  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"backups": {"cron": "0 2 * * *", "cronMaxKeep": 7}}'
+```
+
+- Their names start with `@auto_pb_backup_`. Only these are ever deleted by the schedule, and only after a new one has been made. Backups that you make yourself stay.
+- With `cronMaxKeep` `0`, all of them are kept.
+- An empty `cron` turns the schedule off. The backups that exist stay.
+- They only run while the server runs. A time that passes while it's down isn't made up.
+- **If one fails**, for example because the disk is full, every superuser gets an email, provided that [email is set up](Email.md#set-up-smtp). The reason is also in the [logs](Settings.md#logs), with the level `8` and starting with `the scheduled backup failed`. No old backup is deleted then.
+- They stay on the same disk as the data, so copy them to another machine.
+
 ## List the backups
 
 ```http
