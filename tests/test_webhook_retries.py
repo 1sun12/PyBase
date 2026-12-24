@@ -150,6 +150,9 @@ def test_a_waiting_request_survives_a_restart(tmp_path, receiver, monkeypatch, c
         app.records("users").create({"email": f"{name}@example.com", "password": secrets.token_hex(8)})
     app.close()
     release.set()
+    for thread in threading.enumerate():
+        if thread.name == "pybase-webhook":
+            thread.join(5)  # else it could note its late failure after the restart
     assert "2 webhook requests weren't delivered before the stop, and are sent after the next start" in caplog.text
     before = {message_id for message_id, _ in requests(receiver)}
     receiver.answer = 204
