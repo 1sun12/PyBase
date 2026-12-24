@@ -48,6 +48,10 @@ export function field(label, attributes) {
   return el("div", { class: "field" }, el("label", { for: id }, label), el("input", { id, ...attributes }));
 }
 
+/** Ask for the name of something before it, or what is in it, is gone for good. */
+export const confirmName = (title, action, name, text) => confirmDialog(title, action, "Cancel", el("p", {}, text),
+  field(`Type ${name} to confirm`, { required: true, pattern: name.replaceAll(".", "\\."), title: `Type ${name}`, autocomplete: "off", autocapitalize: "off", spellcheck: "false" }));
+
 /** Show an error of the API: next to the fields it names, and the rest above the buttons, which come last. */
 export function showErrors(form, error) {
   const rest = [];

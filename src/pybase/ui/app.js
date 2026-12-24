@@ -1,8 +1,10 @@
 // The addresses of the pages, and the frame around them.
 import { api, currentLogin, endLogin } from "./api.js";
+import { backupsPage } from "./backups.js";
 import { editCollectionPage, newCollectionPage, systemCollectionsPage } from "./collection.js";
 import { el } from "./dom.js";
 import { emailPage } from "./email.js";
+import { jobsPage } from "./jobs.js";
 import { loginPage } from "./login.js";
 import { logPage, logsPage } from "./logs.js";
 import { recordsPage } from "./records.js";
@@ -16,13 +18,15 @@ const PAGES = [
   [/^\/collections\/([^/]+)\/edit$/, editCollectionPage],
   [/^\/logs$/, logsPage],
   [/^\/logs\/([^/]+)$/, logPage],
+  [/^\/backups$/, backupsPage],
+  [/^\/jobs$/, jobsPage],
   [/^\/settings$/, settingsPage],
   [/^\/$/, home],
   [/^\/collections\/([^/]+)$/, recordsPage],
 ];
 
 // The pages of the server, below the collections in the menu.
-const SERVER = [["Logs", "#/logs"], ["Settings", "#/settings"]];
+const SERVER = [["Logs", "#/logs"], ["Backups", "#/backups"], ["Jobs", "#/jobs"], ["Settings", "#/settings"]];
 
 const root = document.getElementById("root");
 let frame = null; // a promise of {node, name, collections, links, menu, main}

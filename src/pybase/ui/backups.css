@@ -1,0 +1,7 @@
+/* The backups. */
+.table .links { display: flex; align-items: center; gap: 14px; }
+.table .links .error { white-space: normal; }
+.view > .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px; margin-top: 26px; }
+.columns section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.field[hidden] { display: none; }
+input[type="file"] { height: auto; padding: 6px; }
