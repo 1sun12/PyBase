@@ -1,6 +1,6 @@
 // The login options of an auth collection, as a part of the form in collection.js.
 import { api, currentLogin } from "./api.js";
-import { confirmDialog, el, field, message } from "./dom.js";
+import { addHint, confirmDialog, el, field, message } from "./dom.js";
 import { button, optionInput, select, textarea } from "./inputs.js";
 import { ruleInput } from "./rules.js";
 
@@ -162,7 +162,7 @@ export function authOptions({ state, providers, unique, names, changed, redraw }
             name: `${path}.${key}`, value: provider[key], autocomplete: "off", spellcheck: "false",
             input: (event) => { provider[key] = event.target.value.trim(); changed(); }, ...more,
           });
-          if (hint) node.append(el("small", { class: "muted" }, hint));
+          if (hint) addHint(node, hint);
           return node;
         };
         const custom = provider.name.startsWith("oidc");

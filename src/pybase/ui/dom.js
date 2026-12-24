@@ -48,6 +48,14 @@ export function field(label, attributes) {
   return el("div", { class: "field" }, el("label", { for: id }, label), el("input", { id, ...attributes }));
 }
 
+/** Add a hint below the input of a `field()`, and read it out with the input. */
+export function addHint(node, text) {
+  const input = node.querySelector("input, select, textarea");
+  const id = `hint-${input.id}`;
+  input.setAttribute("aria-describedby", id);
+  node.append(el("small", { id, class: "muted" }, text));
+}
+
 /** Ask for the name of something before it, or what is in it, is gone for good. */
 export const confirmName = (title, action, name, text) => confirmDialog(title, action, "Cancel", el("p", {}, text),
   field(`Type ${name} to confirm`, { required: true, pattern: name.replaceAll(".", "\\."), title: `Type ${name}`, autocomplete: "off", autocapitalize: "off", spellcheck: "false" }));
@@ -61,7 +69,7 @@ export function showErrors(form, error) {
       const id = `error-${++ids}`;
       input.after(el("span", { id, class: "error" }, problem.message));
       input.setAttribute("aria-invalid", "true");
-      input.setAttribute("aria-describedby", id);
+      input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), id].filter(Boolean).join(" ")); // after its hint
     } else {
       rest.push(problem?.message ? `${name}: ${problem.message}` : name);
     }
@@ -76,7 +84,9 @@ export function clearErrors(form) {
   for (const node of form.querySelectorAll(".error")) node.remove();
   for (const input of form.querySelectorAll("[aria-invalid]")) {
     input.removeAttribute("aria-invalid");
-    input.removeAttribute("aria-describedby");
+    const hints = input.getAttribute("aria-describedby")?.split(" ").filter((id) => !id.startsWith("error-")).join(" ");
+    if (hints) input.setAttribute("aria-describedby", hints);
+    else input.removeAttribute("aria-describedby");
   }
 }
 

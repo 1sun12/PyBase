@@ -7,6 +7,7 @@ import { emailPage } from "./email.js";
 import { jobsPage } from "./jobs.js";
 import { loginPage } from "./login.js";
 import { logPage, logsPage } from "./logs.js";
+import { mayLeave, newRecordPage, recordPage } from "./record.js";
 import { recordsPage } from "./records.js";
 import { settingsPage } from "./settings.js";
 import { sqlPage } from "./sql.js";
@@ -25,6 +26,8 @@ const PAGES = [
   [/^\/backups$/, backupsPage],
   [/^\/jobs$/, jobsPage],
   [/^\/settings$/, settingsPage],
+  [/^\/collections\/([^/]+)\/new-record$/, newRecordPage],
+  [/^\/collections\/([^/]+)\/records\/([^/]+)$/, recordPage],
   [/^\/$/, home],
   [/^\/collections\/([^/]+)$/, recordsPage],
 ];
@@ -81,7 +84,7 @@ async function openFrame() {
     el("a", { href: "#/new-collection" }, "New collection"),
     ...serverLinks(),
     el("div", { class: "account" }, el("span", { class: "muted" }, currentLogin().email),
-      el("button", { type: "button", class: "link", click: () => endLogin() }, "Log out")));
+      el("button", { type: "button", class: "link", click: async () => { if (await mayLeave()) endLogin(); } }, "Log out")));
   const menu = el("button", {
     type: "button", "aria-controls": "nav", "aria-expanded": "false",
     click: () => menu.setAttribute("aria-expanded", String(menu.ariaExpanded !== "true")),
@@ -158,7 +161,14 @@ async function show(note) {
   if (mine === turn) document.title = [view.querySelector("h1")?.textContent, opened.name].filter(Boolean).join(" - ");
 }
 
-window.addEventListener("hashchange", () => show());
+let asking = false;
+window.addEventListener("hashchange", async () => {
+  if (asking) return; // the question is still open, and its answer counts for this address too
+  asking = true;
+  const leave = await mayLeave();
+  asking = false;
+  if (leave) show();
+});
 window.addEventListener("login", (event) => show(event.detail));
 window.addEventListener("collections", () => { frame = null; show(); }); // one was created, changed or deleted
 show();

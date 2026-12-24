@@ -9,17 +9,19 @@ const IMAGE = /\.(png|jpe?g|gif|webp)$/i; // what the server makes thumbnails of
 const UNSORTABLE = ["json", "geoPoint"];
 const LABELS = ["name", "title", "email"]; // shown for a related record if none of its fields is `presentable`
 
-const listAddress = (name, query = {}) => `#/collections/${encodeURIComponent(name)}${toQuery(query)}`;
+export const listAddress = (name, query = {}) => `#/collections/${encodeURIComponent(name)}${toQuery(query)}`;
 
-function toQuery(values) {
+export const recordAddress = (name, id) => `#/collections/${encodeURIComponent(name)}/records/${encodeURIComponent(id)}`;
+
+export function toQuery(values) {
   const parts = Object.entries(values).filter(([, value]) => value).map(([key, value]) => `${key}=${encodeURIComponent(value)}`);
   return parts.length ? `?${parts.join("&")}` : "";
 }
 
 // --- values ---------------------------------------------------------------------------------
 
-const isMultiple = (f) => ["select", "relation", "file"].includes(f.type) && f.maxSelect > 1;
-const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
+export const isMultiple = (f) => ["select", "relation", "file"].includes(f.type) && f.maxSelect > 1;
+export const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
 const shorten = (text) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT).toWellFormed()}…` : text);
 const empty = () => el("span", { class: "muted" }, "–");
 
@@ -39,25 +41,30 @@ function urlCell(value) {
   return /^https?:\/\//i.test(value) ? el("a", { href: value, target: "_blank", rel: "noopener noreferrer" }, shorten(value)) : shorten(value);
 }
 
-const fileToken = async () => (await api("POST", "files/token")).token;
+export const fileToken = async () => (await api("POST", "files/token")).token;
 
-function fileCell(name, f, record, collection, token) {
-  const url = (query) => `../api/files/${[collection.name, record.id, name].map(encodeURIComponent).join("/")}${toQuery(query)}`;
-  const link = el("a", {
-    href: url({ token }), target: "_blank", rel: "noopener noreferrer", title: name,
+const fileUrl = (name, record, collection, query) => `../api/files/${[collection.name, record.id, name].map(encodeURIComponent).join("/")}${toQuery(query)}`;
+
+export function fileLink(text, name, f, record, collection, query) {
+  return el("a", {
+    href: fileUrl(name, record, collection, query), target: "_blank", rel: "noopener noreferrer", title: name,
     // a token only lasts a few minutes, so the link gets a new one when it's used
     click: f.protected && (async (event) => {
       event.preventDefault();
       try {
-        window.open(url({ token: await fileToken() }), "_blank", "noopener,noreferrer");
+        window.open(fileUrl(name, record, collection, { ...query, token: await fileToken() }), "_blank", "noopener,noreferrer");
       } catch (error) {
         message(error.message);
       }
     }),
-  }, name);
+  }, text);
+}
+
+function fileCell(name, f, record, collection, token) {
+  const link = fileLink(name, name, f, record, collection, { token });
   if (IMAGE.test(name)) {
     const image = el("img", {
-      src: url({ thumb: "100x100", token }), alt: name, width: 32, height: 32,
+      src: fileUrl(name, record, collection, { thumb: "100x100", token }), alt: name, width: 32, height: 32,
       loading: f.protected ? "eager" : "lazy", // later, the token would be too old
       error: () => link.replaceChildren(name),
     });
@@ -66,21 +73,28 @@ function fileCell(name, f, record, collection, token) {
   return link;
 }
 
-const labelFields = (collection) => {
+/** The collections that the relations among `fields` lead to, by id. */
+export async function relatedCollections(fields) {
+  const ids = new Set(fields.filter((f) => f.type === "relation").map((f) => f.collectionId));
+  return new Map(await Promise.all([...ids].map(async (id) => [id, await api("GET", `collections/${encodeURIComponent(id)}`)])));
+}
+
+export const labelFields = (collection) => {
   const chosen = collection.fields.filter((f) => f.presentable && !["password", "file", "json", "geoPoint"].includes(f.type));
   return (chosen.length ? chosen : collection.fields.filter((f) => f.name === LABELS.find((name) => collection.fields.some((o) => o.name === name)))).map((f) => f.name);
 };
+
+export const labelOf = (record, collection) => labelFields(collection).map((name) => record[name]).filter((v) => v || v === 0).join(" ") || record.id;
 
 function relationCell(id, f, record, related) {
   const target = related.get(f.collectionId);
   if (!target) return id;
   const linked = asList(record.expand?.[f.name]).find((r) => r.id === id);
-  const label = linked ? labelFields(target).map((name) => linked[name]).filter((v) => v || v === 0).join(" ") : "";
-  return el("a", { href: listAddress(target.name, { filter: `id = "${id}"` }), title: id }, shorten(label || id));
+  return el("a", { href: listAddress(target.name, { filter: `id = "${id}"` }), title: id }, shorten(linked ? labelOf(linked, target) : id));
 }
 
 /** What a cell shows: a list of nodes and texts. */
-function cell(f, record, { collection, related, token }) {
+export function cell(f, record, { collection, related, token }) {
   const value = record[f.name];
   if (f.type === "json") return [value == null ? empty() : el("code", {}, shorten(JSON.stringify(value)))];
   if (f.type === "bool") return [String(Boolean(value))];
@@ -128,8 +142,9 @@ export async function recordsPage(view, name, query) {
   const path = `collections/${encodeURIComponent(collection.name)}/records`;
   const columns = collection.fields.filter((f) => f.type !== "password" && !(collection.type === "auth" && f.name === "tokenKey"));
   const relations = columns.filter((f) => f.type === "relation");
-  const related = new Map(await Promise.all([...new Set(relations.map((f) => f.collectionId))].map(async (id) => [id, await api("GET", `collections/${encodeURIComponent(id)}`)])));
+  const related = await relatedCollections(columns);
   const readOnly = collection.type === "view";
+  const newRecord = () => el("a", { href: `#/collections/${encodeURIComponent(collection.name)}/new-record` }, "New record");
 
   // only what the table shows. The text of an editor field comes without its HTML
   const wanted = [
@@ -179,7 +194,8 @@ export async function recordsPage(view, name, query) {
 
   view.append(
     el("header", { class: "request" }, el("strong", {}, "GET"), " ", request),
-    el("div", { class: "heading" }, el("h1", {}, collection.name), el("a", { href: `#/collections/${encodeURIComponent(collection.name)}/edit` }, "Fields and indexes")), filterForm, selection, note, table,
+    el("div", { class: "heading" }, el("h1", {}, collection.name), el("div", { class: "links" },
+      ...(readOnly ? [] : [newRecord()]), el("a", { href: `#/collections/${encodeURIComponent(collection.name)}/edit` }, "Fields and indexes"))), filterForm, selection, note, table,
     el("div", { class: "pager" }, range, pages));
 
   function sortBy(column) {
@@ -220,7 +236,7 @@ export async function recordsPage(view, name, query) {
 
   function showNothing() {
     if (state.filter) note.append(el("p", {}, "No records match this filter."), el("button", { type: "button", click: () => { filterForm.elements.filter.value = ""; go({ filter: "", page: 1 }); } }, "Clear the filter"));
-    else if (state.page === 1) note.append(el("p", {}, readOnly ? "This view has no records." : "No records yet. Create one with the API."));
+    else if (state.page === 1) note.append(el("p", {}, readOnly ? "This view has no records." : "No records yet."), ...(readOnly ? [] : [newRecord()]));
   }
 
   async function load() {
@@ -255,7 +271,8 @@ export async function recordsPage(view, name, query) {
         event.target.checked ? selected.add(record.id) : selected.delete(record.id);
         showSelection();
       } }))]),
-      ...columns.map((f) => el("td", { class: f.type === "number" ? "number" : isMultiple(f) || f.type === "file" ? "items" : null }, el("div", {}, ...cell(f, record, { collection, related, token })))))));
+      ...columns.map((f) => el("td", { class: f.type === "number" ? "number" : isMultiple(f) || f.type === "file" ? "items" : null }, el("div", {},
+        ...(f.name === "id" ? [el("a", { href: recordAddress(collection.name, record.id) }, record.id)] : cell(f, record, { collection, related, token }))))))));
     note.replaceChildren();
     table.hidden = !items.length;
     table.ariaBusy = "false";

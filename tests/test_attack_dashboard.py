@@ -225,7 +225,7 @@ def test_an_unsafe_address_is_only_text(app, notes, tab):
     for i, link in enumerate(links):
         row = tab.locator("tbody tr", has_text=f"unsafe{i:09}")
         expect(row).to_contain_text(link[-8:])
-        assert row.locator("a").count() == 0, link
+        assert row.locator("a:not([href^='#/'])").count() == 0, link  # only the one of the id
     assert tab.locator("a[href^='https://example.com/']").count() == 1
 
 
