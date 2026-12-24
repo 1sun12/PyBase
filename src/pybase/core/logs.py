@@ -43,6 +43,13 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS `idx_logs_level` ON `_logs` (`level`)",
     "CREATE INDEX IF NOT EXISTS `idx_logs_message` ON `_logs` (`message`)",
     "CREATE INDEX IF NOT EXISTS `idx_logs_created_hour` ON `_logs` (strftime('%Y-%m-%d %H:00:00', `created`))",
+    # what core/webhooks.py has sent. `body` is only there while the state is waiting
+    "CREATE TABLE IF NOT EXISTS `_webhookDeliveries` ("
+    "`id` TEXT PRIMARY KEY NOT NULL, `webhook` TEXT NOT NULL, `event` TEXT NOT NULL, `state` TEXT DEFAULT 'waiting' NOT NULL, "
+    "`status` INTEGER DEFAULT 0 NOT NULL, `error` TEXT DEFAULT '' NOT NULL, `tries` INTEGER DEFAULT 0 NOT NULL, `body` BLOB, "
+    "`created` TEXT NOT NULL, `updated` TEXT NOT NULL, `nextTry` TEXT DEFAULT '' NOT NULL, `retries` INTEGER DEFAULT 0 NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS `idx_webhookDeliveries_state` ON `_webhookDeliveries` (`state`, `nextTry`)",
+    "CREATE INDEX IF NOT EXISTS `idx_webhookDeliveries_created` ON `_webhookDeliveries` (`created`)",
 )
 
 log = logging.getLogger("pybase.logs")  # about this module's own failures: printed, never stored

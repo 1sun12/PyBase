@@ -10,7 +10,7 @@ import pytest
 from pybase.core import cleanup
 from pybase.core import collection as C
 
-JOBS = {"__pbLogsCleanup__": "0 */6 * * *", "__pbOTPCleanup__": "0 * * * *", "__pbMFACleanup__": "0 * * * *", "__pbDBOptimize__": "0 */12 * * *"}
+JOBS = {"__pbLogsCleanup__": "0 */6 * * *", "__pbOTPCleanup__": "0 * * * *", "__pbMFACleanup__": "0 * * * *", "__pbDBOptimize__": "0 */12 * * *", "__pbWebhooks__": "* * * * *"}
 
 
 def age(**delta):

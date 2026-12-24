@@ -27,6 +27,7 @@ from pybase.apis.router import RequestEvent, Router, build_asgi
 from pybase.apis.settings import bind_settings_api
 from pybase.apis.sql import bind_sql_api
 from pybase.apis.ui import bind_ui
+from pybase.apis.webhooks import bind_webhooks_api
 
 __all__ = ["new_router", "new_asgi"]
 
@@ -48,6 +49,7 @@ def new_router() -> Router:
     bind_cron_api(router)
     bind_backup_api(router)
     bind_logs_api(router)
+    bind_webhooks_api(router)
     bind_sql_api(router)
     bind_ui(router)
     router.builtin = len(router.routes)
