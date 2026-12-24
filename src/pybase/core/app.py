@@ -51,6 +51,7 @@ class App:
         self.db: DB | None = None  # type: ignore[assignment]
         self.logs: Logs | None = None  # auxiliary.db
         self.settings: dict[str, Any] = {}  # loaded by bootstrap; change it with save_settings
+        self._settings_lock = threading.Lock()
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
         self.limiter = RateLimiter()  # in memory (one process only)
@@ -127,12 +128,14 @@ class App:
             if errors:
                 raise errors
             S.save(tx, new)
-            self.db.after_commit(lambda: self._use_settings(new))  # pyright: ignore[reportOptionalMemberAccess]
+            self.db.after_commit(self._use_settings)  # pyright: ignore[reportOptionalMemberAccess]
         return old, new
 
-    def _use_settings(self, new: dict[str, Any]) -> None:
-        old, self.settings = self.settings, new
-        cleanup.load_backup_job(self)
+    def _use_settings(self) -> None:
+        with self._settings_lock:  # loaded again: this runs after the commit, when another thread may have saved newer ones
+            old, self.settings = self.settings, S.load(self.db.reader())  # pyright: ignore[reportOptionalMemberAccess]
+            new = self.settings
+            cleanup.load_backup_job(self)
         if self.logs is None:
             return
         self.logs.refresh()
