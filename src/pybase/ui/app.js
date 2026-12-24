@@ -9,6 +9,7 @@ import { loginPage } from "./login.js";
 import { logPage, logsPage } from "./logs.js";
 import { recordsPage } from "./records.js";
 import { settingsPage } from "./settings.js";
+import { webhooksPage } from "./webhooks.js";
 
 // An address after the #, and the function that fills the page: (view, ...groups of the address, the query after ?).
 // It may return a promise. What it throws is shown on the page. The first h1 becomes the title of the tab.
@@ -18,6 +19,7 @@ const PAGES = [
   [/^\/collections\/([^/]+)\/edit$/, editCollectionPage],
   [/^\/logs$/, logsPage],
   [/^\/logs\/([^/]+)$/, logPage],
+  [/^\/webhooks$/, webhooksPage],
   [/^\/backups$/, backupsPage],
   [/^\/jobs$/, jobsPage],
   [/^\/settings$/, settingsPage],
@@ -26,7 +28,7 @@ const PAGES = [
 ];
 
 // The pages of the server, below the collections in the menu.
-const SERVER = [["Logs", "#/logs"], ["Backups", "#/backups"], ["Jobs", "#/jobs"], ["Settings", "#/settings"]];
+const SERVER = [["Logs", "#/logs"], ["Webhooks", "#/webhooks"], ["Backups", "#/backups"], ["Jobs", "#/jobs"], ["Settings", "#/settings"]];
 
 const root = document.getElementById("root");
 let frame = null; // a promise of {node, name, collections, links, menu, main}
