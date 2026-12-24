@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- The source of the images in this folder. Each section is 1280 x 640; take a screenshot of it at twice that size. -->
+<!-- The source of the images in this folder. Take a screenshot of each section at twice its size. -->
 <html lang="en">
 <meta charset="utf-8">
 <title>PyBase posters</title>
@@ -43,6 +43,36 @@
   #todo img { top: 138px; width: 578px; }
   #todo .ben { left: 50px; }
   #todo .ann { left: 652px; }
+
+  #how-it-works { height: 430px; background: var(--yellow); }
+  #how-it-works svg { inset: 0; }
+  #how-it-works text { font-size: 25px; font-weight: 700; letter-spacing: -.01em; fill: var(--ink); }
+  #how-it-works .small { font-size: 20px; font-weight: 500; letter-spacing: 0; }
+  #how-it-works .number { font-size: 26px; font-weight: 800; fill: #fff; text-anchor: middle; }
+
+  /* The small ones stand beside the text of the README, 420 pixels wide. */
+  .side { width: 420px; height: 420px; }
+  .side h2 { left: 26px; top: 24px; width: 376px; font-size: 36px; text-wrap: balance; }
+  .side .crop { overflow: hidden; }
+  .side .crop img { position: absolute; }
+  #game-side { background: #d5281e; color: #fff; }
+  #game-side .crop { left: 0; top: 124px; width: 420px; height: 296px; }
+  #game-side img { left: -110px; top: 0; width: 640px; }
+  #blog-side { background: #f7c5cf; color: #8c1745; }
+  #blog-side .crop { left: 26px; top: 124px; width: 394px; height: 296px; background: #fff; }
+  #blog-side img { left: 20px; bottom: 20px; width: 354px; height: 242px; object-fit: cover; object-position: bottom; }
+  #todo-side { background: #1a5f9e; color: #fff; }
+  #todo-side h2 { font-size: 32px; }
+  #todo-side b { left: 26px; font-size: 20px; }
+  #todo-side .crop { left: 84px; width: 336px; height: 124px; }
+  #todo-side img { left: -178px; top: -213px; width: 520px; }
+  #hook-side { height: 350px; background: var(--blue); color: #fff; }
+  #hook-side pre { left: 0; width: 420px; padding: 20px 26px; font-size: 15px; line-height: 1.7; }
+  #hook-side .before { top: 102px; }
+  #hook-side .after { bottom: 0; height: 142px; background: var(--yellow); color: var(--ink); }
+  #record-side { background: var(--yellow); }
+  #record-side .crop { left: 26px; top: 124px; width: 394px; height: 296px; }
+  #record-side img { left: -1194px; top: -84px; width: 1600px; }
 </style>
 
 <section id="hero">
@@ -95,5 +125,55 @@ def add_slug(e):
   <h2>Ben got the eggs. Ann’s list already knows.</h2>
   <img class="ben" src="shots/todo-ben.png" alt="">
   <img class="ann" src="shots/todo-ann.png" alt="">
+</section>
+
+<section id="how-it-works">
+  <svg viewBox="0 0 1280 430">
+    <path d="M80 190 H1140 a75 75 0 0 1 75 75 a75 75 0 0 1 -75 75 H150" fill="none" stroke="var(--ink)" stroke-width="12"/>
+    <path d="M160 312 L112 340 L160 368 Z" fill="var(--ink)"/>
+    <rect x="50" y="160" width="60" height="60" fill="var(--ink)"/>
+    <text x="50" y="78">Your app</text><text class="small" x="50" y="106">sends a request</text>
+    <circle cx="320" cy="190" r="30" fill="var(--ink)"/><text class="number" x="320" y="199">1</text>
+    <text x="290" y="78">Checks</text><text class="small" x="290" y="106">login, CORS,</text><text class="small" x="290" y="132">size limit</text>
+    <circle cx="560" cy="190" r="30" fill="var(--ink)"/><text class="number" x="560" y="199">2</text>
+    <text x="530" y="78">Access rules</text><text class="small" x="530" y="106">may this caller</text><text class="small" x="530" y="132">do this?</text>
+    <circle cx="800" cy="190" r="30" fill="var(--blue)"/><text class="number" x="800" y="199">3</text>
+    <text x="770" y="78">Your Python</text><text class="small" x="770" y="106">hooks can change</text><text class="small" x="770" y="132">or refuse it</text>
+    <circle cx="1040" cy="190" r="30" fill="var(--ink)"/><text class="number" x="1040" y="199">4</text>
+    <text x="1010" y="78">SQLite</text><text class="small" x="1010" y="106">saved in</text><text class="small" x="1010" y="132">one folder</text>
+    <text x="290" y="308">Realtime</text><text class="small" x="410" y="308">everyone who subscribed gets the change, if the rules let them</text>
+  </svg>
+</section>
+
+<section class="side" id="game-side">
+  <h2>The three best runs ski with you.</h2>
+  <div class="crop"><img src="shots/game.png" alt=""></div>
+</section>
+
+<section class="side" id="blog-side">
+  <h2>New comments show up while you read.</h2>
+  <div class="crop"><img src="shots/blog-comments-small.png" alt=""></div>
+</section>
+
+<section class="side" id="todo-side">
+  <h2>Ben got the eggs. Ann’s list already knows.</h2>
+  <b style="top: 124px">Ben</b><div class="crop" style="top: 124px"><img src="shots/todo-ben.png" alt=""></div>
+  <b style="top: 272px">Ann</b><div class="crop" style="top: 272px"><img src="shots/todo-ann.png" alt=""></div>
+</section>
+
+<section class="side" id="hook-side">
+  <h2>Your code runs in the middle of the save.</h2>
+<pre class="before">{
+  "title": "Hello from Python"
+}</pre>
+<pre class="after">{
+  "title": "Hello from Python",
+  "slug": "hello-from-python"
+}</pre>
+</section>
+
+<section class="side" id="record-side">
+  <h2>See the request before you send it.</h2>
+  <div class="crop"><img src="record.png" alt=""></div>
 </section>
 </html>
