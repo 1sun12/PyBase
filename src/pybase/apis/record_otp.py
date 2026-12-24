@@ -9,7 +9,7 @@ from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request, forbidden, not_found
 from pybase.apis.middlewares import require_superuser
-from pybase.apis.rate_limit import _client_key
+from pybase.apis.rate_limit import _client_key, client_may_mail, mail_owner
 from pybase.apis.record_auth import auth_collection, auth_response, known_device
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_email import check, check_email, form
@@ -66,8 +66,9 @@ def bind_record_otp_api(router: Router) -> None:
             newest_works = bool(active) and not e.app.limiter.spent(("otp", active[0]), ATTEMPTS, 86400)
             return not (
                 (len(active) >= MAX_ACTIVE and newest_works)
-                or not e.app.limiter.allow(("otp-mail-ip", _client_key(e.ip), rec.id), MAILS_PER_ADDRESS, 3600)
-                or not (known_device(e, rec) or e.app.limiter.allow(("otp-mail", rec.id), MAILS_PER_HOUR, 3600))
+                or not e.app.limiter.allow(("otp-mail-ip", _client_key(e.ip), mail_owner(rec)), MAILS_PER_ADDRESS, 3600)
+                or not (known_device(e, rec) or e.app.limiter.allow(("otp-mail", mail_owner(rec)), MAILS_PER_HOUR, 3600))
+                or not client_may_mail(e, rec, "otp")
             )
 
         return run_request_hook(e.app.hooks.record_request_otp_request, event, respond)

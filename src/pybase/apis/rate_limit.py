@@ -14,10 +14,12 @@ from pybase.apis.record_helpers import is_superuser
 from pybase.apis.router import RequestEvent
 from pybase.core import collection as C
 
-__all__ = ["check_rate_limit", "find_rule", "ip_in_list"]
+__all__ = ["check_rate_limit", "client_may_mail", "find_rule", "ip_in_list", "mail_owner", "mailbox", "may_mail"]
 
 log = logging.getLogger("pybase.ratelimit")
 
+MAILS_TO_UNVERIFIED = 5  # of each kind an hour, to one address that nobody has proved to own
+MAILS_PER_CLIENT = 100  # of each kind an hour, to such addresses, for one IP address
 _COLLECTION = "/api/collections/{collection}"
 # the action names a rule can use, as "posts:create" or "*:create"
 _TAGS = {
@@ -67,6 +69,35 @@ def _visitor(ip: str) -> tuple[str, str]:
     except ValueError:
         return ip, f"site {ip}"
     return _client_key(ip), f"site {ipaddress.ip_network((address, 48), strict=False) if address.version == 6 else ip}"
+
+
+def mailbox(email: str) -> str:
+    """Who gets the mail for ``email``. Many services ignore the case, what follows a "+", and dots."""
+    name, _, domain = email.lower().rpartition("@")
+    return f"{name.partition('+')[0].replace('.', '')}@{domain}"
+
+
+def mail_owner(rec: Any) -> str:
+    """What to count emails to ``rec`` by. Anyone can sign up with a stranger's address, again and again, so it's the
+    address until its owner has verified it. After that it's the account: strangers can't make one, or use up its emails."""
+    return rec.id if rec.get("verified") else mailbox(rec.get("email"))
+
+
+def client_may_mail(e: RequestEvent, rec: Any, kind: str) -> bool:
+    """Count an email that this client causes, if it goes to an unverified address, and say whether it may be sent."""
+    client, allow = _client_key(e.ip), e.app.limiter.allow
+    if rec.get("verified") or allow((f"{kind}-mail-client", client), MAILS_PER_CLIENT, 3600):
+        return True
+    if allow(("mail warning", client), 1, 3600):
+        log.warning("%s asked for too many emails to unverified accounts. If it's a proxy, set trustedProxy.headers in the settings", e.ip)
+    return False
+
+
+def may_mail(e: RequestEvent, rec: Any, kind: str) -> bool:
+    """Count an email to ``rec``, and say whether it may be sent. Only unverified addresses are limited here."""
+    if rec.get("verified"):
+        return True
+    return client_may_mail(e, rec, kind) and e.app.limiter.allow((f"{kind}-mail-to", mail_owner(rec)), MAILS_TO_UNVERIFIED, 3600)
 
 
 def find_rule(rules: list[dict[str, Any]], labels: list[str], audiences: tuple[str, str]) -> dict[str, Any] | None:

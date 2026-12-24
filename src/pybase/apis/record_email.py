@@ -10,7 +10,7 @@ from typing import Any
 from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request
-from pybase.apis.rate_limit import _client_key
+from pybase.apis.rate_limit import _client_key, mailbox, may_mail
 from pybase.apis.record_auth import auth_collection, require_same_collection
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.router import RequestEvent, Router, bind_body
@@ -51,12 +51,6 @@ def check_email(value: str) -> None:
     length(value, 1, 255)
     if not _EMAIL.match(value):
         raise ValidationError("validation_is_email", "must be a valid email address")
-
-
-def _mailbox(email: str) -> str:
-    """Who gets the mail for ``email``. Many services ignore the case, what follows a "+", and dots."""
-    name, _, domain = email.lower().rpartition("@")
-    return f"{name.partition('+')[0].replace('.', '')}@{domain}"
 
 
 def _claim(token: str, name: str) -> str:
@@ -104,7 +98,8 @@ def bind_record_email_api(router: Router) -> None:
             return e.no_content()
 
         def respond(ev: RecordRequestEvent) -> None:
-            e.app.send_in_background("passwordReset", ev.record, mails.send_password_reset, RESEND_SECONDS)
+            if may_mail(e, ev.record, "passwordReset"):
+                e.app.send_in_background("passwordReset", ev.record, mails.send_password_reset, RESEND_SECONDS)
             ev.response = e.no_content()
 
         return run_request_hook(e.app.hooks.record_request_password_reset_request, RecordRequestEvent(e, col, rec), respond)
@@ -149,7 +144,8 @@ def bind_record_email_api(router: Router) -> None:
             return e.no_content()
 
         def respond(ev: RecordRequestEvent) -> None:
-            e.app.send_in_background("verification", ev.record, mails.send_verification, RESEND_SECONDS)
+            if may_mail(e, ev.record, "verification"):
+                e.app.send_in_background("verification", ev.record, mails.send_verification, RESEND_SECONDS)
             ev.response = e.no_content()
 
         return run_request_hook(e.app.hooks.record_request_verification_request, RecordRequestEvent(e, col, rec), respond)
@@ -207,7 +203,7 @@ def bind_record_email_api(router: Router) -> None:
         limits = [
             (("emailChange", col["id"], e.auth.id), EMAIL_CHANGES_PER_HOUR),
             (("emailChange-ip", _client_key(e.ip)), EMAIL_CHANGES_PER_CLIENT),
-            (("emailChange-to", _mailbox(new_email)), EMAIL_CHANGES_PER_HOUR),  # last: a refused request doesn't count for the address
+            (("emailChange-to", mailbox(new_email)), EMAIL_CHANGES_PER_HOUR),  # last: a refused request doesn't count for the address
         ]
         if not all(e.app.limiter.allow(key, limit, 3600) for key, limit in limits):
             raise ApiError(429)

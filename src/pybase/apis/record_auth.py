@@ -12,7 +12,7 @@ from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request, forbidden, not_found
 from pybase.apis.middlewares import check_superuser_ip, require_auth, token_from_request
-from pybase.apis.rate_limit import _client_key
+from pybase.apis.rate_limit import _client_key, may_mail
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, enrich, request_info
 from pybase.apis.router import RequestEvent, Router, bind_body, json_response
@@ -88,7 +88,7 @@ def _remember_device(e: RequestEvent, rec: Record) -> None:
     for row in known[MAX_AUTH_ORIGINS - 1 :]:
         app.delete(records.find_by_id(app, origins, row["id"]))
     alert = (rec.collection["options"].get("authAlert") or {}).get("enabled")
-    if alert and known and rec.get("email") and app.settings["smtp"]["enabled"]:  # not for the first login
+    if alert and known and rec.get("email") and app.settings["smtp"]["enabled"] and may_mail(e, rec, "alert"):  # not for the first login
         info = f"{datetime_now()} - {e.ip} {agent}"
         app.send_in_background("auth alert", rec, lambda a, r: mails.send_auth_alert(a, r, info))
 
