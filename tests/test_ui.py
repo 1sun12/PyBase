@@ -11,6 +11,7 @@ from PIL import Image
 from playwright.sync_api import expect
 
 import pybase
+from pybase.cli import superuser_otp
 from pybase.core import records
 
 FILES = sorted((Path(pybase.__file__).parent / "ui").iterdir())
@@ -68,6 +69,32 @@ def test_login(app, page, console):
     expect(page.get_by_role("heading", level=1)).to_have_text("Log in to PyBase")
     page.reload()
     expect(page.get_by_role("heading", level=1)).to_have_text("Log in to PyBase")
+
+
+def test_two_step_login_with_a_code_from_the_server(app, su, page, console):
+    email, password = make_account(app, "_superusers")
+    # over the API of the `server`, which has its own process
+    change = {"otp": {"enabled": True}, "mfa": {"enabled": True}}
+    r = page.request.patch("/api/collections/_superusers", headers=su, data=change)
+    assert r.ok, r.text()
+    page.goto("/_/")
+    log_in(page, email, password)
+    expect(page.get_by_role("heading", level=1)).to_have_text("Enter your code")
+    assert "status of 401" in console.pop()  # the answer of the first step
+    page.get_by_text("No email?").click()
+    otp_id, code, _ = superuser_otp(app, email)  # what `pybase superuser otp` does
+    page.get_by_label("ID of the code").fill(otp_id)
+    page.get_by_label("Code", exact=True).fill(code)
+    page.get_by_role("button", name="Log in").click()
+    expect(page.locator("nav .account")).to_contain_text(email)
+
+
+def test_a_login_that_has_ended_leads_back_to_the_login(new_tab):
+    tab = new_tab("x.y.z")
+    tab.goto("")
+    expect(tab.get_by_role("alert")).to_have_text("Your login has ended. Log in again.")
+    assert all("status of 401" in e for e in tab.errors)
+    tab.errors.clear()
 
 
 @pytest.fixture
@@ -173,6 +200,54 @@ def test_oauth2_popup_closes_itself(page):
             break
         page.wait_for_timeout(100)
     assert popup.value.is_closed()
+
+
+# --- the frame -------------------------------------------------------------------------------
+
+
+def test_the_menu_marks_the_current_page(tab):
+    tab.goto("")
+    link = tab.get_by_role("link", name="public", exact=True)
+    link.click()
+    expect(link).to_have_attribute("aria-current", "page")
+    expect(tab).to_have_title(re.compile("^public - "))
+    expect(tab.get_by_role("main")).to_be_focused()
+
+
+def test_the_menu_opens_and_closes_on_a_phone(new_tab, su):
+    tab = new_tab(su["Authorization"], viewport={"width": 360, "height": 780})
+    tab.goto("#/collections/public")
+    menu, nav = tab.get_by_role("button", name="public, change"), tab.locator("nav")
+    expect(menu).to_have_attribute("aria-expanded", "false")
+    expect(nav).to_be_hidden()
+    menu.click()
+    expect(menu).to_have_attribute("aria-expanded", "true")
+    nav.get_by_role("link", name="owned", exact=True).click()
+    expect(tab.get_by_role("heading", level=1)).to_have_text("owned")
+    expect(nav).to_be_hidden()
+
+
+@pytest.mark.parametrize("address", ["#/nope", "#/collections/%E0%A4%A", "#/collections/a/b/c"])
+def test_an_unknown_address_says_so(tab, address):
+    tab.goto(address)
+    expect(tab.get_by_role("heading", level=1)).to_have_text("This page doesn't exist")
+
+
+def test_a_collection_that_is_gone_can_be_tried_again(tab):
+    tab.goto("#/collections/gone")
+    expect(tab.get_by_role("alert")).to_be_visible()
+    expect(tab.get_by_role("button", name="Try again")).to_be_visible()
+    assert all("status of 404" in e for e in tab.errors)
+    tab.errors.clear()
+
+
+def test_the_name_of_the_app_is_only_text(tab, su):
+    name = "<img src=x onerror=window.hacked=1>"
+    r = tab.request.patch("/api/settings", headers=su, data={"meta": {"appName": name}})
+    assert r.ok, r.text()
+    tab.goto("")
+    expect(tab.locator("nav .app-name")).to_have_text(name)
+    assert tab.locator("img").count() == 0 and tab.evaluate("window.hacked") is None
 
 
 # --- the records of a collection ---------------------------------------------------------------
