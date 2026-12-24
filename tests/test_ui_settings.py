@@ -1,11 +1,9 @@
-"""The dashboard's settings, in a real browser. Skipped without Playwright and its Chromium."""
+"""The dashboard's settings, in a real browser."""
 
 import json
 
-import pytest
-
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
+from conftest import make_auth, refused
+from playwright.sync_api import expect
 
 
 def token(tab):
@@ -64,8 +62,7 @@ def test_a_bad_value_is_shown_next_to_its_input(tab):
     tab.get_by_role("button", name="Save settings").click()
     expect(address).to_have_attribute("aria-invalid", "true")
     assert settings(tab)["meta"]["senderAddress"] != "not an address"
-    assert all("status of 400" in e for e in tab.errors)
-    tab.errors.clear()
+    refused(tab)
 
 
 def test_the_password_of_the_mail_server_is_never_shown(tab):
@@ -125,7 +122,7 @@ def test_enter_in_the_test_address_sends_the_test_and_saves_nothing(tab):
     with tab.expect_response(lambda r: "test/email" in r.url):
         to.press("Enter")
     assert settings(tab)["meta"]["appName"] != "Unsaved"
-    tab.errors.clear()  # without a mail server the request is refused
+    refused(tab)  # without a mail server the request is refused
 
 
 def test_rate_limit_rules(tab):
@@ -153,7 +150,7 @@ def test_a_bad_rule_is_shown_at_that_rule(tab):
     limits.get_by_label("What it covers").first.fill("no spaces allowed here")
     tab.get_by_role("button", name="Save settings").click()
     expect(limits.get_by_label("What it covers").first).to_have_attribute("aria-invalid", "true")
-    tab.errors.clear()
+    refused(tab)
 
 
 def test_logs_and_batch(tab):
@@ -165,8 +162,6 @@ def test_logs_and_batch(tab):
 
 
 def test_a_proxy_header_is_pointed_out_until_it_is_named(new_tab, app):
-    from conftest import make_auth
-
     tab = new_tab(make_auth(app, "_superusers")["Authorization"], extra_http_headers={"X-Forwarded-For": "203.0.113.9"})
     opened(tab)
     proxy = part(tab, "Behind a proxy")
@@ -186,9 +181,42 @@ def test_a_test_email_says_how_it_went(tab):
     expect(email.locator(".test [role=status]")).not_to_have_text("Sending...")
     expect(email.get_by_role("button", name="Send a test email")).to_be_enabled()
     assert email.locator(".test [role=status]").inner_text()
-    tab.errors.clear()  # without a mail server the request is refused
+    refused(tab)  # without a mail server the request is refused
 
 
-def test_superuser_ips_are_not_offered_yet(tab):
+def test_superuser_ips_warn_before_they_lock_you_out(tab):
     opened(tab)
-    expect(tab.get_by_text("Superuser", exact=False).filter(has_text="IP")).to_have_count(0)
+    own, addresses = "127.0.0.1", part(tab, "Superuser addresses").get_by_label("Allowed addresses")
+    warning = tab.get_by_role("alert")
+    for inside in ("127.0.0.1", "127.0.0.0/8", "0.0.0.0/0", "198.51.100.0/24\n127.0.0.1"):
+        addresses.fill(inside)
+        expect(warning).to_have_count(0)
+    addresses.fill("198.51.100.0/24")
+    expect(warning).to_contain_text(f"Your address, {own}, isn't in the list.")
+    expect(warning).to_contain_text("pybase superuser ips")
+    tab.get_by_role("button", name="Save settings").click()  # the server refuses it too
+    expect(addresses).to_have_attribute("aria-invalid", "true")
+    refused(tab)
+    tab.get_by_role("button", name=f"Add {own}").click()
+    expect(addresses).to_have_value(f"198.51.100.0/24\n{own}")
+    assert save(tab) == {"superuserIPs": ["198.51.100.0/24", own]}
+
+
+def test_a_bad_line_of_a_list_is_named_next_to_it(tab):
+    opened(tab)
+    limits = part(tab, "Rate limits")
+    limits.get_by_label("Addresses that aren't limited").fill("10.0.0.0/8\nnonsense")
+    tab.get_by_role("button", name="Save settings").click()
+    expect(limits.locator(".error")).to_have_text("nonsense: Invalid IP or subnet.")
+    refused(tab)
+
+
+def test_the_page_shows_what_it_will_send_without_the_password(tab):
+    opened(tab)
+    sent = tab.get_by_role("complementary", name="What will be sent")
+    expect(sent).to_contain_text("Nothing yet.")
+    part(tab, "Email").get_by_label("Password").fill("the-mail-password")
+    expect(sent.locator("pre")).to_contain_text("(hidden)")
+    expect(sent).not_to_contain_text("the-mail-password")
+    tab.get_by_role("button", name="Discard").click()
+    expect(tab.get_by_role("complementary", name="What will be sent")).to_contain_text("Nothing yet.")
