@@ -15,7 +15,7 @@ from pybase.apis.middlewares import check_superuser_ip, require_auth, token_from
 from pybase.apis.rate_limit import _client_key
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, enrich, request_info
-from pybase.apis.router import RequestEvent, Router, bind_body, json_response
+from pybase.apis.router import RequestEvent, Router, bind_body, json_response, log_account
 from pybase.core import collection as C
 from pybase.core import mails, records
 from pybase.core.events import RecordAuthRequestEvent, RecordAuthWithPasswordRequestEvent, RecordRequestEvent
@@ -127,6 +127,7 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
     ``auth_method`` names how the user logged in. Leave it empty to skip MFA and login alerts.
     """
     col = rec.collection
+    log_account(e, rec)
     check_superuser_ip(e, col)  # again, for an app's own login routes
     info = request_info(e)
     if not can_access_record(e.app.db.conn(), col, rec.id, info, col["options"].get("authRule")):
@@ -184,6 +185,7 @@ def check_password(e: RequestEvent, col: dict[str, Any], rec: Record | None, ide
 
     They are counted by the identity as sent and not by record, so the answer doesn't show which accounts exist.
     """
+    log_account(e, rec)
     limiter, key, device = e.app.limiter, (col["id"], identity.lower()), _device(e)[1]
     counts = [(("failed-login-ip", _client_key(e.ip), *key), FAILED_LOGINS_PER_ADDRESS, 3600), (("failed-login", *key), FAILED_LOGINS, 3600)]
     if rec is not None and known_device(e, rec):  # strangers can't use up its limit, unless they share the address
@@ -276,6 +278,14 @@ def bind_record_auth_api(router: Router) -> None:
             return ev.response
 
         return run_request_hook(e.app.hooks.record_auth_with_password_request, event, respond)
+
+    @router.post(base + "/logout-everywhere")
+    def logout_everywhere(e: RequestEvent) -> Response:
+        require_same_collection(e, auth_collection(e))
+        rec = records.find_by_id(e.app, e.auth.collection, e.auth.id)
+        rec.refresh_token_key()
+        records.save(e.app, rec, validate_fields=False)  # nothing else changes, and a value that is no longer allowed must not stop it
+        return e.no_content()
 
     @router.post(base + "/auth-refresh")
     def auth_refresh(e: RequestEvent) -> Response:

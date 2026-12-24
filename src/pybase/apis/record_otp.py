@@ -13,7 +13,7 @@ from pybase.apis.rate_limit import _client_key
 from pybase.apis.record_auth import auth_collection, auth_response, known_device
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_email import check, check_email, form
-from pybase.apis.router import RequestEvent, Router, bind_body
+from pybase.apis.router import RequestEvent, Router, bind_body, log_account
 from pybase.core import mails, records
 from pybase.core.events import RecordOTPRequestEvent
 from pybase.core.otps import create_otp, new_code, recent_otps
@@ -88,6 +88,7 @@ def bind_record_otp_api(router: Router) -> None:
             rec = records.find_by_id(e.app, col, otp.get("recordRef"))
         except LookupError:
             raise bad_request(_INVALID) from None
+        log_account(e, rec)
         if otp.get("collectionRef") != col["id"] or otp.id not in recent_otps(e.app, rec):
             raise bad_request(_INVALID)
         # counted per code and not per address, so guessing from many places doesn't help

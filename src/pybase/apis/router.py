@@ -388,6 +388,11 @@ def skip_success_log(e: RequestEvent) -> None:
     e.request.scope[LOG_KEY]["quiet"] = True
 
 
+def log_account(e: RequestEvent, rec: Any) -> None:
+    """Remember for the log which account this request tries to log in to."""
+    e.request.scope.setdefault(LOG_KEY, {})["account"] = rec  # an app may call `auth_response` with a request of its own
+
+
 def log_request(app: Any, scope: Scope, headers: dict[bytes, bytes], status: int, seconds: float) -> None:
     """Queue the log entry of an answered request. Its keys are the reference server's (``logRequest``)."""
     if app.logs is None or (status < 400 and scope[LOG_KEY].get("quiet")):
@@ -402,8 +407,12 @@ def log_request(app: Any, scope: Scope, headers: dict[bytes, bytes], status: int
         "execTime": round(seconds * 1000, 3),  # milliseconds
         "auth": e.auth.collection["name"] if e and e.auth else "",
     }
-    if config["logAuthId"] and e and e.auth:
+    # for ordinary visitors only if `logAuthId` is on, but what superusers do and who is under attack must be known
+    if e and e.auth and (config["logAuthId"] or e.auth.collection["name"] == "_superusers"):
         data["authId"] = e.auth.id
+    account = scope[LOG_KEY].get("account")
+    if account and (config["logAuthId"] or status >= 400 or account.collection["name"] == "_superusers"):
+        data["loginId"] = account.id
     if config["logIP"]:
         data["userIP"] = (e or RequestEvent(app, Request(scope), b"")).ip
         data["remoteIP"] = scope["client"][0] if scope.get("client") else ""

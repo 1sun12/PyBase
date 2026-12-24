@@ -38,7 +38,7 @@ Returns the updated settings. A value of the wrong type returns 400 `An error oc
 | `meta.senderName`, `meta.senderAddress` | `Support`, `support@example.com` | The sender of emails. |
 | `logs.maxDays` | `5` | How many days of [logs](#logs) to keep. `0` stores none. |
 | `logs.minLevel` | `0` | The lowest level to store: `-4` debug, `0` info, `4` warning, `8` error. |
-| `logs.logIP`, `logs.logAuthId` | `true`, `false` | Store the visitor's IP address, and the id of the logged-in account. |
+| `logs.logIP`, `logs.logAuthId` | `true`, `false` | Store the visitor's IP address, and the id of the logged-in account. The id of [some accounts](#logs) is always stored. |
 | `logs.maxDataSize` | `0` | The largest `data` of an entry in bytes. `0` means 16 KiB. |
 | `backups.cron` | empty | When to make [scheduled backups](Backups.md#make-backups-on-a-schedule), as a [cron expression](Jobs.md#schedules). Empty means never. |
 | `backups.cronMaxKeep` | `3` | How many scheduled backups to keep. `0` keeps all. |
@@ -100,6 +100,7 @@ PyBase stores every request in `pb_data/auxiliary.db`, in the table `_logs`, tog
 ```
 
 - `execTime` is in milliseconds. `auth` is the collection of the logged-in account, and empty for guests. Answers from 400 on have the level `8`, others `0`. Browser preflight requests (`OPTIONS`) aren't stored, and neither are successful requests to `/api/logs`.
+- `authId` is the id of the logged-in account, and `loginId` the one of the account that a request tried to log in to, or whose password it had to give. The ids of superusers are always stored, and so is `loginId` when the request failed. Everything else needs `logs.logAuthId`. A failed login without `loginId` was for an account that doesn't exist.
 - `userIP` is the visitor's address and `remoteIP` the one of the connection. They differ [behind a proxy](#behind-a-proxy).
 - Login tokens and passwords are replaced by `***`: the parameters `token`, `password`, `passwordConfirm` and `oldPassword`, everything that looks like a PyBase token, and the code of an OAuth2 login. The `Authorization` header is never stored. Other parameters are, so don't put secrets of your own in a URL.
 - Your own messages are stored too if their logger's name starts with `pybase.`: `logging.getLogger("pybase.shop").info("sold %s", name)`. If you set a level on the `pybase` logger yourself, lower messages aren't stored.

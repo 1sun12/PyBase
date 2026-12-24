@@ -245,3 +245,27 @@ def test_no_answer_or_log_shows_a_secret(client, app, su, visitors, account, oth
              for r in caplog.records if r.name.startswith("pybase")]  # fmt: skip
     assert [(where, name) for where, text in seen for name, value in hidden.items() if value in text] == []
     assert len(seen) > 300
+
+
+@pytest.mark.parametrize("name", ["users", "_superusers"])
+def test_logging_out_everywhere_ends_all_tokens_of_one_account(app, client, name):
+    new = lambda: app.records(name).create({"email": f"{secrets.token_hex(6)}@example.com", "password": secrets.token_hex(8)})  # noqa: E731
+    rec, other = new(), new()
+    tokens = [new_auth_token(rec), new_auth_token(rec, refreshable=False), new_auth_token(other)]
+    status = lambda: [client.post(f"/api/collections/{name}/auth-refresh", headers={"Authorization": t}).status_code for t in tokens]  # noqa: E731
+    out = f"/api/collections/{name}/logout-everywhere"
+    assert client.post(out).status_code == 401
+    assert status() == [200, 200, 200]
+    assert client.post(out, headers={"Authorization": tokens[0]}).status_code == 204
+    assert status() == [401, 401, 200]
+
+
+def test_a_token_of_another_collection_logs_nobody_out(client, su):
+    assert client.post(f"{URL}/logout-everywhere", headers=su).status_code == 403
+
+
+def test_a_superuser_can_end_the_logins_of_an_account(client, su, account):
+    rec, _ = account
+    token = {"Authorization": new_auth_token(rec)}
+    assert client.patch(f"{URL}/records/{rec.id}", headers=su, json={"tokenKey:autogenerate": ""}).status_code == 200
+    assert client.post(f"{URL}/auth-refresh", headers=token).status_code == 401
