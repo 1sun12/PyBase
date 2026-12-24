@@ -59,7 +59,7 @@ const EMPTY = { check: false, text: "", int: 0, number: null, date: "", lines: [
 const optionsOf = (type) => (type === "autodate"
   ? { ...OPTIONS.autodate, hidden: COMMON.hidden, presentable: COMMON.presentable }
   : { ...OPTIONS[type], ...COMMON });
-const plural = (count, one) => `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
+export const plural = (count, one) => `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
 const isList = (f) => (f.maxSelect ?? 0) > 1;
 const editAddress = (name) => `#/collections/${encodeURIComponent(name)}/edit`;
 
@@ -113,6 +113,10 @@ function renameColumn(sql, from, to) {
 // The forms with changes that aren't saved, so that they survive a look at another page or a login that has ended.
 const kept = new Map(); // the id of the collection, or "" for a new one -> its state
 window.addEventListener("login", (event) => { if (event.detail === "") kept.clear(); }); // logged out on purpose
+window.addEventListener("beforeunload", (event) => {
+  // a new collection is kept from the start, also if nobody has typed anything
+  if ([...kept.values()].some((state) => !state.isNew || state.touched)) event.preventDefault();
+});
 
 /** One line of the table. `known` is the name that the indexes use, which differs from the field's while it's typed. */
 const newRow = (f, stored = null, more = {}) => ({ field: f, known: f.name, stored, removed: false, open: false, ...more });
@@ -283,10 +287,14 @@ export async function newCollectionPage(view) {
   openForm(view, kept.get("") ?? start("base"), {
     collections, providers, records: 0,
     // another type keeps the name and what was added by hand
-    changeType: (old, type) => {
+    changeType: ({ draft, touched, before, ...rest }, type) => {
       const state = start(type);
-      state.draft.name = old.draft.name;
-      if (type !== "view") {
+      state.draft.name = draft.name;
+      state.touched = touched;
+      const old = before ?? rest; // a view has no fields and indexes of its own, so it remembers those from before
+      if (type === "view") {
+        state.before = old;
+      } else {
         state.rows.splice(-2, 0, ...old.rows.filter((r) => !r.field.system && !r.preset));
         state.indexes.push(...old.indexes.filter((i) => i.added));
       }
@@ -301,8 +309,8 @@ export async function editCollectionPage(view, name) {
   try {
     ({ totalItems: records } = await api("GET", `collections/${encodeURIComponent(name)}/records?perPage=1&fields=id`));
   } catch { /* the query of a view may be broken, and this is the page to repair it */ }
-  const old = kept.get(stored.id);
-  const state = old?.stored.updated === stored.updated ? old : newState(stored, false);
+  // if someone else has changed the collection meanwhile, saving says so
+  const state = kept.get(stored.id) ?? newState(stored, false);
   openForm(view, state, { collections, providers, records });
 }
 
@@ -323,8 +331,9 @@ function openForm(view, state, { collections, providers, records, changeType }) 
   const authNode = el("div", { class: "auth" });
   const changesNode = el("aside", { "aria-label": "What changes" });
   const saveNode = el("div", { class: "buttons save" });
+  const parts = el("div", { class: "parts", input: () => { state.touched = true; } }, top, fieldsNode, rulesNode, indexesNode, authNode);
   const node = form(save,
-    el("div", { class: "parts" }, top, fieldsNode, rulesNode, indexesNode, authNode),
+    parts,
     el("div", { class: "side" }, changesNode, saveNode));
   node.classList.add("collection");
 
@@ -509,8 +518,8 @@ function openForm(view, state, { collections, providers, records, changeType }) 
       el("div", { class: "buttons" }, move("up", -1), move("down", 1),
         ...(system ? [] : [button("Remove", () => {
           if (row.stored) {
-            row.field = structuredClone(row.stored);
-            followRename(state, row);
+            // it keeps a new name, as another field may have its old one by now, and would get its indexes
+            row.field = { ...structuredClone(row.stored), name: row.known };
             row.removed = true;
           } else {
             rows.splice(rows.indexOf(row), 1);
@@ -593,9 +602,9 @@ function openForm(view, state, { collections, providers, records, changeType }) 
     const dirty = isNew || Object.keys(patch).length > 0;
     if (dirty) kept.set(key, state);
     else kept.delete(key);
-    const shown = { ...patch, ...(patch.fields ? { fields: "FIELDS" } : {}) };
-    const json = jsonView(shown);
-    for (const span of json.querySelectorAll("span")) if (span.textContent === '"FIELDS"') span.replaceWith(`[ ${plural(patch.fields.length, "field")} ]`);
+    const json = jsonView({ ...patch, ...(patch.fields ? { fields: "" } : {}) });
+    const fieldsKey = [...json.querySelectorAll("span")].find((span) => span.textContent === '"fields":');
+    fieldsKey?.nextElementSibling.replaceWith(`[ ${plural(patch.fields.length, "field")} ]`);
     changesNode.replaceChildren(
       el("h2", {}, isNew ? "What will be sent" : "What changes"),
       ...changesOf(state, records).map(changeCard),
@@ -645,15 +654,19 @@ function openForm(view, state, { collections, providers, records, changeType }) 
     const title = risky.some((change) => change.lost) ? "Save and lose data?" : "Open this to everyone?";
     if (risky.length && !await confirmDialog(title, "Save anyway", "Cancel", ...risky.map(changeCard))) return;
     let saved;
+    const focused = document.activeElement;
+    parts.inert = true; // the page is loaded again after saving, so what is typed until then would be lost
     try {
       if (!isNew) {
         // the whole list of fields is sent, so a field that someone else has just added would be deleted
-        const { updated } = await api("GET", `${path}?fields=updated`);
+        const { updated } = await api("GET", `collections/${encodeURIComponent(stored.id)}?fields=updated`); // someone may have renamed it
         if (updated !== stored.updated) throw new Error("Someone else has changed this collection in the meantime. Note your changes, then discard them to load the new version.");
       }
       saved = await api(isNew ? "POST" : "PATCH", path, patch);
     } catch (error) {
+      parts.inert = false;
       showProblems(error, patch);
+      (focused.isConnected ? focused : input(focused.name))?.focus(); // form() moves it to the first error, if there is one
       throw error;
     }
     kept.delete(key);
