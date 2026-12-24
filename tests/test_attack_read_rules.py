@@ -294,6 +294,35 @@ def test_a_broken_body_does_not_show_which_records_exist(client, targets, body):
     assert (closed.status_code, closed.text) == (missing.status_code, missing.text)
 
 
+def test_a_repeated_query_parameter_counts_once(client, app, su, targets, visitors):
+    """The first value counts, for the rules as well as for what the request does."""
+    rule = "@request.query.key = 'right' && @request.query.filter:isset = false"
+    assert client.patch(f"{URL}/public", headers=su, json={"viewRule": rule, "listRule": "@request.query.filter !~ 'secret'"}).status_code == 200
+    one, many = f"{URL}/public/records/{targets['public'].id}", f"{URL}/public/records"
+    assert client.get(f"{one}?key=right&key=wrong").status_code == 200
+    assert client.get(f"{one}?key=wrong&key=right").status_code == 404
+    assert client.get(f"{one}?key=&key=right").status_code == 404  # an empty value counts too
+
+    ask = f"{many}?filter=title='public'&filter="
+    assert client.get(ask + "secret='x'").json()["totalItems"] == 1  # the rule and the filter use the first one
+    assert client.get(f"{many}?filter=secret='x'&filter=title='public'").status_code == 400
+    assert client.get(f"{many}?filter=@collection.closed.id!=''&filter=").status_code == 403
+    assert client.get(ask + "@collection.closed.id!=''").status_code == 200
+    shown = client.get(f"{many}?perPage=1&perPage=7&fields=id&fields=*", headers=su).json()
+    assert shown["perPage"] == 1 and shown["items"] == [{"id": targets["public"].id}]
+
+
+def test_a_repeated_file_token_counts_once(client, app, su, visitors, targets):
+    r = client.post(URL, headers=su, json={"name": "papers", "viewRule": "@request.auth.id != ''", "fields": [
+        {"type": "file", "name": "doc", "protected": True}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    rec = client.post(f"{URL}/papers/records", headers=su, files={"doc": ("a.txt", b"hello")}).json()
+    token = client.post("/api/files/token", headers=visitors["owner"]).json()["token"]
+    url = f"/api/files/papers/{rec['id']}/{rec['doc']}"
+    assert client.get(f"{url}?token={token}&token=x").status_code == 200
+    assert client.get(f"{url}?token=x&token={token}").status_code == 404
+
+
 @pytest.mark.parametrize("hidden", [False, True])
 def test_expand_does_not_show_that_something_is_there(client, app, su, posts, hidden):
     # a closed collection, or an open one with a hidden relation

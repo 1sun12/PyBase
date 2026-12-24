@@ -7,6 +7,7 @@ thread pool, because the database is synchronous. A handler returns a ``Response
 
 from __future__ import annotations
 
+import functools
 import ipaddress
 import json
 import logging
@@ -133,6 +134,11 @@ class RequestEvent:
                     continue
         return ""
 
+    @functools.cached_property
+    def query(self) -> dict[str, str]:
+        """The query parameters. Of a repeated one, the first value counts, so that the rules check the value that is used."""
+        return dict(reversed(self.request.query_params.multi_items()))
+
     @property
     def files(self) -> dict[str, list[File]]:
         """The uploaded files of a multipart body, by form key."""
@@ -154,7 +160,7 @@ class RequestEvent:
 
     def json(self, status: int, data: Any) -> Response:
         """A JSON response. On success, the ``fields`` query param picks which keys are sent."""
-        raw = self.request.query_params.get("fields", "")
+        raw = self.query.get("fields", "")
         if raw and 200 <= status < 300:
             from pybase.tools.picker import pick  # local import keeps the router free of search deps
 

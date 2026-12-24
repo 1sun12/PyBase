@@ -98,7 +98,7 @@ def bind_record_crud_api(router: Router) -> None:
             raise forbidden(_SUPERUSERS_ONLY)
         if not superuser:
             for key in ("filter", "sort"):
-                value = e.request.query_params.get(key, "")
+                value = e.query.get(key, "")
                 for prefix in ("@collection.", "@request."):
                     if prefix in value:
                         raise forbidden(f"Only superusers can filter by {prefix}")
@@ -114,7 +114,7 @@ def bind_record_crud_api(router: Router) -> None:
         # joins of its own (the suffix), because the rule sees records that the filter must not see
         resolver = RecordFieldResolver(conn, col, info, superuser, alias_suffix=pseudorandom(8))
         try:
-            rows, meta = Provider(resolver, q).parse(e.request.query_params).exec(conn)
+            rows, meta = Provider(resolver, q).parse(e.query).exec(conn)
         except Exception:
             raise bad_request() from None
         items = [Record.from_row(col, row) for row in rows]

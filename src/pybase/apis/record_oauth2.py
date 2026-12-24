@@ -190,7 +190,7 @@ def bind_record_oauth2_api(router: Router) -> None:
             body = bind_body(e, "")
             values = body if isinstance(body, dict) else {}
         else:
-            values = dict(e.request.query_params)
+            values = e.query
         state, code, error = (str(values.get(k) or "") for k in ("state", "code", "error"))
         client = waiting(e, state)
         if client is None:

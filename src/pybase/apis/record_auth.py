@@ -103,7 +103,7 @@ def _check_mfa(e: RequestEvent, rec: Record, info: RequestInfo, method: str) -> 
             return ""  # this record doesn't need it
     except Exception as err:
         raise bad_request("Failed to authenticate.") from err  # a broken rule must not switch MFA off
-    mfa_id = e.request.query_params.get("mfaId") or (e.body_data or {}).get("mfaId") or ""
+    mfa_id = e.query.get("mfaId") or (e.body_data or {}).get("mfaId") or ""
     if not mfa_id:
         return create_mfa(e.app, rec, method).id
     if not isinstance(mfa_id, str):

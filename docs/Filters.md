@@ -66,7 +66,7 @@ The plain operators require **every** item to match, and the `?` operators requi
 |---|---|
 | `@request.auth.*` | The logged-in record, e.g. `@request.auth.id`, `@request.auth.collectionName`, `@request.auth.verified`. Empty for guests: `@request.auth.id != ""` means "logged in". |
 | `@request.body.*` | A value from the submitted body (create, update and login). An uploaded file has `name`, `originalName` and `size`, e.g. `@request.body.avatar.size < 100000`. |
-| `@request.query.*` | A query parameter. |
+| `@request.query.*` | A query parameter. If it's sent more than once, the first value counts, here and everywhere else. |
 | `@request.headers.*` | A request header, name lowercased with `-` replaced by `_`, e.g. `@request.headers.x_token`. |
 | `@request.method` | `GET`, `POST`, ... |
 | `@request.context` | `default` for normal requests, `realtime` for realtime events, `expand` while loading expanded records, `password`, `otp` or `oauth2` in the `authRule` of that kind of login, `oauth2` in the `createRule` of an OAuth2 sign-up, `batch` inside a batch, `protectedFile` when a protected file is downloaded. |
