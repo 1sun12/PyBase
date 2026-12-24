@@ -10,30 +10,48 @@ Security fixes. Please update if other people can reach your PyBase.
 
 **If PyBase runs behind a proxy such as nginx, Caddy or Cloudflare, set [`trustedProxy`](https://github.com/1sun12/PyBase/blob/main/docs/Settings.md#behind-a-proxy) in the settings.** The proxy also has to send the visitor's address in a header. Caddy and Cloudflare do that on their own, but nginx only if you configure it as in [Running](https://github.com/1sun12/PyBase/blob/main/docs/Running.md). Without these two steps:
 
-- All visitors seem to have the same address, so they share the new email limits below.
+- All visitors seem to have the same address, so they share the new limits for emails and realtime connections below.
 - OAuth2 logins in a popup ask for a confirmation each time, if the proxy adds a header such as `X-Forwarded-For`. **If it adds none, PyBase can't notice the proxy, and these logins aren't protected** (see Security).
+
+**If a backup script or web server reads `pb_data` as another account of the machine, put it in the group of these files, or run it as PyBase's own account.** When PyBase starts, it now takes away everyone else's rights to the databases, `storage` and `backups`. A new data folder is only for the account that runs PyBase.
 
 These things behave differently:
 
 - **Filters and rules** with half a comparison before a bracket are refused, such as `a = (b = 1)` or `a = 1 (b = 2)`. Before, the first one was read as `b = 1` and the second one as `a = 1 && b = 2`. A rule that was saved like that now lets nobody in but superusers. The server still starts, and its log names the rule at every start until you correct it.
 - **Rules for creating, changing and deleting** are checked a second time right before the record is saved. This second check sees what your hooks have saved in the meantime. If it takes longer than 3 seconds, the request is refused as if the rule forbade it.
 - **Repeated query parameters and headers:** the first value counts, as on the reference server. Before, it was the last one. For query parameters this is so in rules and in everything PyBase reads itself, for headers in rules. In your own routes, `e.query` is new and has these values.
-- **Batch:** the `headers` of a request in a batch can only add headers. They no longer replace those of the batch request itself.
+- **Batch:** the `headers` of a request in a batch can only add headers. They no longer replace those of the batch request itself. The client still chooses the ones it adds, there and in the options of a realtime subscription. So a rule shouldn't trust a header that your proxy only sets sometimes: let it always set or remove that header.
+- **Realtime:** the real headers of a subscription request win over the `headers` in its options. One IP address can have 1000 connections open, and all together 10,000, or fewer if the system allows PyBase few open files. Further ones get 429.
 - **`expand`** stops after 30 seconds in total. Paths that aren't loaded by then are left out, and the log says so. An `on_record_enrich` hook runs once for a related record, not once for each path that leads to it.
 - **Thumbnails** are only made of images with at most 25 million pixels, 12.5 million for WebP and 50 million for JPEG. For thumbnails larger than half of a JPEG, its limit is 25 million too. Before, it was 100 million for all of them. Of a larger image, you get the original. Thumbnails that exist already stay.
-- **One-time codes:** a code whose 5 attempts are used up gives 400 `Invalid or expired OTP.`, like a wrong one. Before, it was a 429.
+- **Uploads** get 507 while the disk has less than 200 MB left.
+- **Protected files and API answers** aren't kept by browsers and proxies any more. A route of your own can still set its own `Cache-Control`.
+- **Wrong passwords:** a device that an account has logged in from before now has a limit too, 50 an hour. A wrong password when changing the password or confirming a new email address counts as a failed login. All of these can now give 429.
+- **Superusers** can't set one of the most common passwords any more, such as `password123`. One that is in use keeps working.
+- **One-time codes:** a code whose 5 attempts are used up gives 400 `Invalid or expired OTP.`, like a wrong one. Before, it was a 429. Codes need at least 6 digits. A collection with shorter ones keeps working, but its code settings can only be changed together with the length, and it can't be imported as a new one.
 - **Emails** have new limits per hour. For all of them, `ann.lee+shop@example.com` and `annlee@example.com` count as the same address, and an IPv6 address counts as its /64 network.
   - Email changes: 5 for one new address and 20 from one IP address, on top of the 5 for one user. Further requests get 429.
   - Accounts that aren't verified: 5 verification emails, 5 password resets and 5 login alerts for one address, and 20 one-time codes. One IP address can cause 100 of each kind. Emails past these limits aren't sent, and the answer stays the same.
+- **The request log** always stores the ids of superusers, and the id of the account that a failed login was for, also while `logs.logAuthId` is off.
+- **Minimum versions:** pillow 13.0, pyjwt 2.15 and python-multipart 0.0.31.
+
+### New
+
+- `POST /api/collections/{collection}/logout-everywhere` ends all logins of the account that sends it.
+- With `smtp.requireTLS`, no email is sent over a connection that isn't encrypted. It's off by default, and the dashboard doesn't show it yet.
+- [SECURITY.md](https://github.com/1sun12/PyBase/blob/main/SECURITY.md) says how to report a security hole privately.
 
 ### Security
 
 - **OAuth2:** behind a proxy that `trustedProxy` doesn't cover, a login could be passed on to someone else without a warning. The popup now asks for a confirmation there, if the proxy adds a header such as `X-Forwarded-For`. Behind an nginx that adds none, logins are only protected once it sends the header and `trustedProxy` is set.
 - **API rules** such as "one vote for each user" or `stock > 0` could be passed by several requests at the same moment.
 - **A mistyped API rule** could let in more people than it seemed to, because half a comparison before a bracket was ignored.
-- **Rules that check a header** set by a proxy could be misled from inside a batch.
+- **Rules that check a header** set by a proxy could be misled from inside a batch, and by the options of a realtime subscription.
 - **Emails:** PyBase could be made to send many emails to someone who never asked for them.
 - **One-time codes:** the answer could show whether an account exists.
+- **Passwords** could be guessed without a limit in some places.
+- **Realtime connections** of one address could use up all connections of the server, and uploads could fill its disk.
+- **The data folder** could be read by other accounts of the same machine, and a protected file could stay in the cache of a browser or proxy.
 - **Thumbnails** of small files with very many pixels could use up the server's memory.
 - **`expand`** with many back relations could keep a worker busy for minutes ([#143](https://github.com/1sun12/PyBase/issues/143)).
 - PyBase's own build uses fixed versions of every GitHub Action, and gives them fewer permissions.
