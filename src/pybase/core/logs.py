@@ -240,6 +240,24 @@ class Logs:
                 tx.execute("DELETE FROM `_logs`")
         self.vacuum()
 
+    def delete_before(self, created: str) -> int:
+        """Delete the entries made before this time. Returns how many, and 0 if the database can't be written."""
+        return self._delete("`created` <= ?", created)
+
+    def delete_below(self, level: int) -> int:
+        """Delete the entries under this level. Returns how many, and 0 if the database can't be written."""
+        return self._delete("`level` < ?", level)
+
+    def _delete(self, where: str, value: Any) -> int:
+        try:
+            if self.db is None:
+                return 0
+            with self.db.write() as tx:
+                return tx.execute(f"DELETE FROM `_logs` WHERE {where}", (value,)).rowcount
+        except sqlite3.Error as err:
+            log.warning("can't delete old entries of %s: %s", self.path, err)
+            return 0
+
     def vacuum(self) -> None:
         """Make the file smaller after many entries were deleted. A failure only means that it stays large."""
         try:

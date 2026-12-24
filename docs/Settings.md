@@ -104,7 +104,8 @@ PyBase stores every request in `pb_data/auxiliary.db`, in the table `_logs`, tog
 - Entries are written in groups, up to 3 seconds later, and when the server stops. If the log database can't be written, requests still work, and the reason is printed once.
 - While the disk has less than 200 MB left, nothing is logged, so that the logs can't stop records from being saved.
 - Entries larger than `logs.maxDataSize` are shortened, and get `"__pb_truncated__": true`.
-- Old entries aren't deleted on their own yet, `logs.maxDays` only turns the logs on or off. To clear them, use [`DELETE /api/logs`](Logs.md#clear-the-logs).
+- A [scheduled job](Jobs.md#pybases-own-jobs) deletes entries older than `logs.maxDays` every 6 hours, while the server runs. To clear all of them, use [`DELETE /api/logs`](Logs.md#clear-the-logs).
+- Changing `logs.maxDays` or `logs.minLevel` deletes at once what the new values wouldn't store. `logs.maxDays` `0` deletes everything.
 
 ## Superuser addresses
 

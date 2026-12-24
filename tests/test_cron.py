@@ -90,7 +90,7 @@ def test_a_running_job_is_not_started_twice_and_stop_waits_for_it(caplog):
 def test_the_api(client, app, su, user_auth):
     ran = threading.Event()
     app.cron.add("cleanup", "@daily", ran.set)
-    assert client.get("/api/crons", headers=su).json() == [{"id": "cleanup", "expression": "0 0 * * *"}]
+    assert client.get("/api/crons", headers=su).json()[0] == {"id": "cleanup", "expression": "0 0 * * *"}
     for headers, status in (({}, 401), (user_auth, 403)):
         assert client.get("/api/crons", headers=headers).status_code == status
         assert client.post("/api/crons/cleanup", headers=headers).status_code == status
