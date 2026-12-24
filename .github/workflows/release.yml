@@ -1,12 +1,12 @@
-# Publishes on a v* tag using Trusted Publishing (no API tokens): TestPyPI first, then PyPI.
+# Publishes a v* tag using Trusted Publishing (no API tokens): TestPyPI first, then PyPI.
+# Only starts by hand, so a tag alone uploads nothing: gh workflow run release.yml --ref v1.2.3
 # One-time setup: a pending publisher for project "pybase-io", repo 1sun12/PyBase, workflow "release.yml",
 # on test.pypi.org with environment "testpypi" and on pypi.org with environment "pypi".
 # Give the "pypi" environment a required reviewer in the repo settings, so the real upload waits for a click.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 jobs:
   version:
