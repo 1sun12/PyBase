@@ -59,7 +59,7 @@ const EMPTY = { check: false, text: "", int: 0, number: null, date: "", lines: [
 const optionsOf = (type) => (type === "autodate"
   ? { ...OPTIONS.autodate, hidden: COMMON.hidden, presentable: COMMON.presentable }
   : { ...OPTIONS[type], ...COMMON });
-const plural = (count, one) => `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
+export const plural = (count, one) => `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
 const isList = (f) => (f.maxSelect ?? 0) > 1;
 const editAddress = (name) => `#/collections/${encodeURIComponent(name)}/edit`;
 
