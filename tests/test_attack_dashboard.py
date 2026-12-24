@@ -309,10 +309,13 @@ def test_an_email_link_waits_for_a_click_and_never_sends_the_login(tab):
                 field.fill("a-long-password")
             tab.locator("form button").click()
             expect(tab.get_by_role("alert")).to_be_visible()
+            if collection != "users":  # a slash in a name is refused before anything is sent
+                assert sent == []
+                assert tab.get_by_role("alert").inner_text() == "The requested resource wasn't found."
+                continue
             request = sent.pop()
-            assert "authorization" not in request.headers and request.url.endswith(
-                f"/api/collections/{quote(collection, safe='')}/{action}"
-            )
+            assert sent == [] and "authorization" not in request.headers
+            assert request.url.endswith(f"/api/collections/users/{action}")
     assert all("status of 40" in e for e in tab.errors), tab.errors
     tab.errors.clear()
 

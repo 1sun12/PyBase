@@ -89,7 +89,8 @@ async function refresh(user) {
  */
 export async function api(method, path, body, { anonymous = false } = {}) {
   // the browser would shorten the address, and "records/.." would become the whole collection
-  if (path.split("?")[0].split("/").some((part) => /^(\.|%2e){1,2}$/i.test(part))) throw new ApiError(404, { message: "The requested resource wasn't found." });
+  // an encoded slash counts too: the server redirects "..%2F" to ".."
+  if (path.split("?")[0].split("/").some((part) => /^(\.|%2e){1,2}$|%2f|%5c/i.test(part))) throw new ApiError(404, { message: "The requested resource wasn't found." });
   if (anonymous || !login) return send(method, path, body);
   if (Date.now() - login.time > REFRESH_AFTER) {
     await (refreshing ??= refresh(login).finally(() => { refreshing = null; }));
