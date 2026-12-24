@@ -136,7 +136,8 @@ class Cron:
         minute = int(time.time() // 60)
         while not self._halted.wait(60 - time.time() % 60):
             now = time.time()
-            if int(now // 60) > minute:  # a wait can end a moment early
+            # a wait can end a moment early, and a clock is often set back a little. After a larger step back, go on from there
+            if not minute - 1 <= int(now // 60) <= minute:
                 minute = int(now // 60)
                 self.tick(datetime.fromtimestamp(now, UTC))
 
