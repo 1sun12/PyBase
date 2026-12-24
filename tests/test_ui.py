@@ -209,7 +209,7 @@ def column(page, name):
 
 def test_collections_can_be_searched(page, dashboard):
     dashboard("#/collections/public")
-    links = page.get_by_role("navigation").get_by_role("link")
+    links = page.locator("nav a[href*=collection]")
     expect(links).to_have_text(["closed", "owned", "public", "staff", "users", "_authOrigins", "_externalAuths", "_mfas", "_otps", "_superusers", "System collections", "New collection"])
     search = page.get_by_label("Search collections")
     search.fill("USERS")
