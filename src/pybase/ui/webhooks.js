@@ -23,6 +23,12 @@ async function changeList(change) {
   }
 }
 
+/** Put `item` in the place of the webhook with its id. */
+const changeOne = (item) => changeList((all) => {
+  if (!all.some(({ id }) => id === item.id)) throw new Error("This webhook was deleted in the meantime. Nothing was saved.");
+  return all.map((w) => (w.id === item.id ? item : w));
+});
+
 function checkboxes(legend, name, options, chosen) {
   return el("fieldset", { class: "choices", name, tabindex: "-1" }, el("legend", {}, legend),
     ...options.map(([value, label]) => el("label", {}, el("input", { type: "checkbox", name, value, checked: chosen.includes(value) }), ` ${label}`)));
@@ -117,7 +123,7 @@ export async function webhooksPage(view) {
       save: async (values) => {
         const item = { id: webhook.id, ...values };
         try {
-          await changeList((all) => all.map((w) => (w.id === webhook.id ? item : w)));
+          await changeOne(item);
         } catch (error) {
           error.webhookData = errorsOf(error, error.positions?.indexOf(item) ?? -1);
           throw error;
@@ -132,7 +138,7 @@ export async function webhooksPage(view) {
       el("p", { class: "muted" }, `${webhook.events.join(", ")} in ${webhook.collections.map(nameOf).join(", ")}. The secret is set.`),
       el("div", { class: "buttons" },
         button(webhook.enabled ? "Switch off" : "Switch on", act(async () => {
-          await changeList((all) => all.map((w) => (w.id === webhook.id ? { ...w, enabled: !webhook.enabled } : w)));
+          await changeOne({ id: webhook.id, enabled: !webhook.enabled });
           reload();
         }), { "aria-label": `Switch ${webhook.name} ${webhook.enabled ? "off" : "on"}` }),
         button("Send a test", act(async () => {

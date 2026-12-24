@@ -18,7 +18,8 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * If the accounts of the backup don't include this login, api() leads to the login page. `since` is the time of the server.
  */
 async function restored(since) {
-  const filter = `created >= "${since}" && (message ~ "runs with the restored data" || message ~ "the backup wasn't restored")`;
+  // the entry of a request has the address in its message, where a visitor can write anything
+  const filter = `created >= "${since}" && data.type != "request" && (message ~ "runs with the restored data" || message ~ "the backup wasn't restored")`;
   let wasDown = false, quiet = 0;
   for (let i = 0; i < 240; i++) {
     await sleep(500);

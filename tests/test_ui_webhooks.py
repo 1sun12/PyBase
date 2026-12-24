@@ -83,6 +83,23 @@ def test_a_page_that_is_out_of_date_deletes_nothing(tab):
     assert [(w["name"], w["enabled"]) for w in stored(tab)] == [("One", False), ("Elsewhere", True)]
 
 
+def test_a_webhook_that_was_deleted_elsewhere_is_not_saved(tab):
+    opened(tab)
+    add(tab, "One")
+    tab.get_by_role("button", name="I have saved it").click()
+    tab.get_by_text("Edit One").click()
+    token = tab.evaluate("JSON.parse(sessionStorage.getItem('pybase-login')).token")
+    assert tab.request.patch("../api/settings", headers={"Authorization": token}, data={"webhooks": []}).ok
+    card = tab.locator(".webhook")
+    card.get_by_label("Name").fill("Mine")
+    card.get_by_role("button", name="Save the webhook").click()
+    expect(card.get_by_role("alert")).to_contain_text("This webhook was deleted in the meantime. Nothing was saved.")
+    expect(card.get_by_label("Name")).to_have_value("Mine")
+    tab.get_by_role("button", name="Switch One off").click()
+    expect(card.locator("p.error").first).to_contain_text("This webhook was deleted")
+    assert stored(tab) == []
+
+
 def test_a_bad_address_is_shown_next_to_its_input(tab):
     opened(tab)
     add(tab, url="http://127.0.0.1:9/hook")

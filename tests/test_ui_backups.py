@@ -1,7 +1,9 @@
 """The dashboard's backups and jobs, in a real browser."""
 
+import logging
 import zipfile
 
+import pytest
 from conftest import refused
 from playwright.sync_api import expect
 
@@ -173,12 +175,12 @@ def test_a_backup_that_ends_later_leaves_another_page_alone(tab, app):
     expect(name).to_have_value("Typed but not saved")
 
 
-def answer_after_restore(tab, app, logs):
+def answer_after_restore(tab, app, logs, restore=lambda route: route.fulfill(status=204)):
     """Pretend that a restore has happened. `logs` handles the requests for the logs, which the page waits for."""
     app.backups.create("snap.zip")
-    tab.add_init_script("const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, Math.min(ms, 1), ...a)")
+    tab.add_init_script("const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 500 ? 1 : ms, ...a)")
     opened(tab)
-    tab.route("**/api/backups/snap.zip/restore", lambda route: route.fulfill(status=204))
+    tab.route("**/api/backups/snap.zip/restore", restore)
     tab.route("**/api/logs?*", logs)
     tab.get_by_role("button", name="Restore snap.zip").click()
     confirm(tab, "Replace all data", "snap.zip")
@@ -195,6 +197,22 @@ def test_a_restore_that_failed_says_so(tab, app):
     message = "the backup wasn't restored, the old data is back: RuntimeError: broken"
     answer_after_restore(tab, app, lambda route: route.fulfill(json={"items": [{"message": message}]}))
     expect(tab.locator(".links .error")).to_contain_text("The restore failed, and the old data is back.")
+
+
+@pytest.mark.parametrize("worked", [True, False])
+def test_addresses_that_visitors_ask_for_dont_change_the_result(tab, app, client, worked):
+    said = ["the server runs with the restored data", "the backup wasn't restored, the old data is back: RuntimeError: broken"]
+
+    def restore(route):
+        logging.getLogger("pybase").warning(said[0] if worked else said[1])
+        client.get(f"/api/{said[1] if worked else said[0]}")
+        route.fulfill(status=204)
+
+    answer_after_restore(tab, app, lambda route: route.fallback(), restore)
+    if worked:
+        expect(tab.locator("#message")).to_contain_text("The backup is restored")
+    else:
+        expect(tab.locator(".links .error")).to_contain_text("The restore failed, and the old data is back.")
 
 
 def test_the_jobs_are_listed_and_can_be_started(tab):
