@@ -29,7 +29,8 @@ log = logging.getLogger("pybase.files")
 
 _ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 THUMB_SIZE = re.compile(r"(\d+)x(\d+)([tbf]?)")
-MAX_THUMB_PIXELS = 25_000_000  # decoded source and result; WebP needs the most memory, about 20 bytes each
+MAX_THUMB_PIXELS = 25_000_000  # decoded source and result; they need up to 10 bytes each
+MAX_WEBP_PIXELS = 12_500_000  # a WebP needs up to 20 bytes each. A photo of 4032x3024 still fits
 MAX_JPEG_PIXELS = 50_000_000  # a JPEG can be decoded at a half, a quarter or an eighth of its size
 # one thread for all thumbs: they need much memory, and C libraries keep some of it for every thread that has used them
 _thumb_thread = ThreadPoolExecutor(1, "pybase-thumb")
@@ -270,7 +271,7 @@ class LocalStorage:
             kind, full = source.format, source.size
             if kind in ("JPEG", "MPO") and full[0] * full[1] <= MAX_JPEG_PIXELS:
                 source.draft(None, (max(w, h), max(w, h)))  # both sides, because the picture may be stored on its side
-            if source.width * source.height > MAX_THUMB_PIXELS:
+            if source.width * source.height > (MAX_WEBP_PIXELS if kind == "WEBP" else MAX_THUMB_PIXELS):
                 raise ValueError(f"the image is too large ({full[0]}x{full[1]})")
             ImageOps.exif_transpose(source, in_place=True)  # it would copy the whole image otherwise
             source.load()
