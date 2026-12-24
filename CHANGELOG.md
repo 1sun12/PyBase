@@ -8,7 +8,10 @@ Security fixes. Please update if other people can reach your PyBase.
 
 ### Before you upgrade
 
-**If PyBase runs behind a proxy such as nginx, Caddy or Cloudflare, set [`trustedProxy`](https://github.com/1sun12/PyBase/blob/main/docs/Settings.md#behind-a-proxy) in the settings.** Without it, all visitors seem to have the same address. They then share the new email limits below, and every OAuth2 login in a popup asks for a confirmation.
+**If PyBase runs behind a proxy such as nginx, Caddy or Cloudflare, set [`trustedProxy`](https://github.com/1sun12/PyBase/blob/main/docs/Settings.md#behind-a-proxy) in the settings.** The proxy also has to send the visitor's address in a header. Caddy and Cloudflare do that on their own, but nginx only if you configure it as in [Running](https://github.com/1sun12/PyBase/blob/main/docs/Running.md). Without these two steps:
+
+- All visitors seem to have the same address, so they share the new email limits below.
+- OAuth2 logins in a popup ask for a confirmation each time, if the proxy adds a header such as `X-Forwarded-For`. **If it adds none, PyBase can't notice the proxy, and these logins aren't protected** (see Security).
 
 These things behave differently:
 
@@ -25,7 +28,7 @@ These things behave differently:
 
 ### Security
 
-- **OAuth2:** behind a proxy that `trustedProxy` doesn't cover, a login could be passed on to someone else without a warning. The popup now always asks there.
+- **OAuth2:** behind a proxy that `trustedProxy` doesn't cover, a login could be passed on to someone else without a warning. The popup now asks for a confirmation there, if the proxy adds a header such as `X-Forwarded-For`. Behind an nginx that adds none, logins are only protected once it sends the header and `trustedProxy` is set.
 - **API rules** such as "one vote for each user" or `stock > 0` could be passed by several requests at the same moment.
 - **A mistyped API rule** could let in more people than it seemed to, because half a comparison before a bracket was ignored.
 - **Rules that check a header** set by a proxy could be misled from inside a batch.
