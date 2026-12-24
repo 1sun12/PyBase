@@ -35,7 +35,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#24](https://github.com/1sun12/PyBase/issues/24) | Two outdated comments | 0.2.8 | `docs/0012-stale-comments` | CodeDemon | done |  | #2, #8 |
 | [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | 0.3.0 | `test/0019-oauth-providers` |  | open | test accounts |  |
 | [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | 0.3.0 | `test/0019-smtp-and-mfa` |  | open | test accounts | #12 |
-| [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | 0.3.0 | `test/0019-proxies` | Mango | in review |  | #23 |
+| [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | 0.3.0 | `test/0019-proxies` | Mango | done |  | #23 |
 | [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | 0.2.8 | `test/0019-ci-followups` | Mango | done |  |  |
 | [#54](https://github.com/1sun12/PyBase/issues/54) | Saving a view with a slow query blocks all writes for 10 seconds | 0.2.8 | `fix/0031-view-save-lock` | CodeDemon | done |  | #10, #15 |
 | [#55](https://github.com/1sun12/PyBase/issues/55) | Searching json fields for letters like é finds nothing | 0.2.8 | `fix/0032-json-field-search` | CodeDemon | done |  |  |
