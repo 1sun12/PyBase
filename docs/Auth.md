@@ -108,7 +108,7 @@ POST /api/collections/{collection}/auth-with-otp
 
 Returns the same shape as a password login.
 
-- A code is valid for `otp.duration` seconds (180 by default) and works once. It has `otp.length` digits (8 by default).
+- A code is valid for `otp.duration` seconds (180 by default) and works once. It has `otp.length` digits (8 by default, and at least 6).
 - After 5 attempts, a code is refused with 429, and a new one is needed.
 - A record can have 10 valid codes. After that, no more mail is sent, unless the newest one's attempts are used up: then a new code is sent.
 - At most 5 codes an hour are emailed for requests from one IP address (for IPv6, one /64 network), and at most 20 per account. Requests from the last 5 devices that the account logged in from don't count towards those 20, so a stranger can't use them up for the owner.
@@ -162,6 +162,8 @@ Superusers log in like any other record, through `/api/collections/_superusers/a
 ```sh
 pybase superuser upsert EMAIL PASSWORD
 ```
+
+The most common passwords, such as `password123`, are refused for superusers.
 
 If no superuser exists, `pybase serve` prints this hint when it starts.
 

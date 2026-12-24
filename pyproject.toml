@@ -9,9 +9,9 @@ authors = [{ name = "1sun12" }]
 requires-python = ">=3.12"
 dependencies = [
     "bcrypt>=5.1.0",
-    "pillow>=11",
-    "pyjwt>=2.10",
-    "python-multipart>=0.0.20",
+    "pillow>=13.0",
+    "pyjwt>=2.15",
+    "python-multipart>=0.0.31",
     "starlette>=1.10.0",
     "uvicorn>=0.56.0",
 ]

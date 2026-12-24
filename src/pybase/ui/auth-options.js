@@ -227,7 +227,7 @@ export function authOptions({ state, providers, unique, names, changed, redraw }
       ? "This also turns on two-step login: every superuser then needs the password and a code. If emails don't arrive, run `pybase superuser otp EMAIL` on the server."
       : "People log in with a code from an email. It needs a mail server in the settings.", () => [
       grid(seconds("Valid for", "otp.duration", draft.otp),
-        optionInput(["int", "Digits", "4 to 71"], "otp.length", draft.otp.length, (value) => { draft.otp.length = value; changed(); })),
+        optionInput(["int", "Digits", "6 to 71"], "otp.length", draft.otp.length, (value) => { draft.otp.length = value; changed(); })),
       email("Email with the code", "otp.emailTemplate", draft.otp.emailTemplate, "otp", "{OTP}, {OTP_ID}"),
     ]),
     part("Two-step login", "mfa", superusers ? "It follows the one-time codes." : "A login needs two of the ways that are turned on here: password, one-time code and OAuth2.", () => [

@@ -2,6 +2,8 @@
 
 Thank you for helping. Every open ticket is an [issue](https://github.com/1sun12/PyBase/issues), and each one has its own branch.
 
+Found a security hole? Don't open an issue, [report it privately](SECURITY.md).
+
 ## Pick a ticket
 
 1. Choose an open issue that nobody is assigned to. `good first issue` marks the easiest ones.

@@ -22,6 +22,13 @@ def test_superuser_upsert(tmp_path, capsys):
     assert len(found) == 1 and found[0].validate_password(second)
 
 
+def test_superusers_cannot_have_a_common_password(tmp_path, capsys, app):
+    for password in ("password", "Password123"):
+        assert main(["--dir", str(tmp_path / "new"), "superuser", "upsert", "admin@example.com", password]) == 1
+        assert "most common passwords" in capsys.readouterr().err
+    app.records("users").create({"email": "user@example.com", "password": "password"})  # other accounts choose for themselves
+
+
 def test_superuser_upsert_errors(tmp_path, capsys):
     args = ["--dir", str(tmp_path / "pb_data"), "superuser", "upsert"]
     assert main([*args, "not-an-email", secrets.token_hex(8)]) == 1

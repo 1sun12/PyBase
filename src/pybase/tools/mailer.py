@@ -79,6 +79,8 @@ def send_smtp(config: dict[str, Any], message: Message) -> None:
                 client.starttls(context=context)
                 client.ehlo()
                 secure = True
+            if not secure and config.get("requireTLS"):
+                raise MailError("the mail server offers no encryption, and smtp.requireTLS doesn't allow to send without it")
             if config["username"] or config["password"]:
                 if not secure and host not in ("localhost", "127.0.0.1", "::1"):
                     raise MailError("refusing to send the SMTP password over an unencrypted connection")

@@ -682,7 +682,7 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             template_errs = collect({"subject": lambda: required(t.get("subject")), "body": lambda: required(t.get("body"))})
             errs = collect({} if not o.get("enabled") else {
                 "duration": lambda: duration(o.get("duration")),
-                "length": lambda: (required(o.get("length")), min_value(o.get("length"), 4), max_value(o.get("length"), 71)),
+                "length": lambda: (required(o.get("length")), o != old["options"].get("otp") and min_value(o.get("length"), 6), max_value(o.get("length"), 71)),
             })  # fmt: skip
             if template_errs:
                 errs.errors["emailTemplate"] = template_errs
