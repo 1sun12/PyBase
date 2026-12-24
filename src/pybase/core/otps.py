@@ -12,9 +12,12 @@ __all__ = ["create_mfa", "create_otp", "cutoff", "new_code", "recent_otps"]
 
 
 def cutoff(seconds: int) -> str:
-    """The ``created`` value of something that is exactly ``seconds`` old."""
-    t = datetime.now(UTC) - timedelta(seconds=seconds)
-    return t.strftime("%Y-%m-%d %H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
+    """The ``created`` value of something that is exactly ``seconds`` old. Empty if no date goes that far, because nothing is older."""
+    try:
+        t = datetime.now(UTC) - timedelta(seconds=seconds)
+    except OverflowError:
+        return ""
+    return t.replace(tzinfo=None).isoformat(" ", "milliseconds") + "Z"  # strftime writes the year 27 as "27", which sorts after 2026
 
 
 def new_code(collection: dict[str, Any]) -> str:
