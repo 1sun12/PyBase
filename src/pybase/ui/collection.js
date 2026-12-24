@@ -663,8 +663,9 @@ function openForm(view, state, { collections, providers, records, changeType }) 
   async function save() {
     const patch = patchOf(state);
     if (!isNew && !Object.keys(patch).length) return message("There is nothing to save.");
-    const lost = changesOf(state, records).filter((change) => change.lost);
-    if (lost.length && !await confirmDialog("Save and lose data?", "Save anyway", "Cancel", ...lost.map(changeCard))) return;
+    const risky = isNew ? [] : changesOf(state, records).filter((change) => change.lost || change.opens);
+    const title = risky.some((change) => change.lost) ? "Save and lose data?" : "Open this to everyone?";
+    if (risky.length && !await confirmDialog(title, "Save anyway", "Cancel", ...risky.map(changeCard))) return;
     let saved;
     try {
       if (!isNew) {

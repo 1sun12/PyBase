@@ -49,9 +49,13 @@ export function apiRules({ state, changed, redraw }) {
     el("p", { class: "muted" }, locked
       ? "Only superusers can use this collection. This can't be changed."
       : "They decide what the API allows for everyone but superusers, who may always do everything. A filter is written like a search, for example owner = @request.auth.id."),
-    ...(draft.type === "view" ? VIEW_RULES : Object.keys(RULES)).map((key) => ruleInput({
-      draft, opened, key, label: RULES[key][0], note: RULES[key][1], choices: CHOICES, locked, changed, redraw, placeholder: "owner = @request.auth.id",
-    })),
+    ...(draft.type === "view" ? VIEW_RULES : Object.keys(RULES)).map((key) => {
+      const node = ruleInput({
+        draft, opened, key, label: RULES[key][0], note: RULES[key][1], choices: CHOICES, locked, changed, redraw, placeholder: "owner = @request.auth.id",
+      });
+      node.classList.toggle("everyone", draft[key] === "" && !opened.has(key));
+      return node;
+    }),
   ];
 }
 
@@ -61,7 +65,7 @@ export function ruleChanges(draft, stored) {
   for (const [key, [label]] of Object.entries(RULES)) {
     if (draft[key] === stored[key] || !(key in draft)) continue;
     const open = draft[key] === "";
-    changes.push({ title: `${label}: ${open ? "everyone" : draft[key] === null ? "only superusers" : "a filter"}`, text: open ? "Anyone on the internet can do this, without a login." : "" });
+    changes.push({ title: `${label}: ${open ? "everyone" : draft[key] === null ? "only superusers" : "a filter"}`, text: open ? "Anyone on the internet can do this, without a login." : "", opens: open });
   }
   return changes;
 }
