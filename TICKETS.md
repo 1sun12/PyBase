@@ -131,6 +131,6 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#104](https://github.com/1sun12/PyBase/issues/104) | Dashboard: webhooks | 0.3.0 | `feat/0079-dashboard-webhooks` | Mango | done | #86, #87, #103, sketch approved (#85) |  |
 | [#105](https://github.com/1sun12/PyBase/issues/105) | Attack suite: backups, logs, jobs, migrations, webhooks and SQL | 0.3.0 | `test/0080-attack-operations` | CodeDemon | done | #60, all of 0.2.9 |  |
 | [#106](https://github.com/1sun12/PyBase/issues/106) | Attack suite: the dashboard | 0.3.0 | `test/0081-attack-dashboard` | CodeDemon | done | #60, #87, all dashboard pages |  |
-| [#96](https://github.com/1sun12/PyBase/issues/96) | Docs for 0.3.0 | 0.3.0 | `docs/0072-docs-0.3.0` | Mango | claimed | all dashboard pages | #97 |
+| [#96](https://github.com/1sun12/PyBase/issues/96) | Docs for 0.3.0 | 0.3.0 | `docs/0072-docs-0.3.0` | Mango | done | all dashboard pages | #97 |
 | [#97](https://github.com/1sun12/PyBase/issues/97) | Get the package ready for PyPI | 0.3.0 | `chore/0073-pypi-package` | CodeDemon | in review | #28 | #87, #96 |
 | [#98](https://github.com/1sun12/PyBase/issues/98) | Bring the wiki up to date | 0.3.0 |  | CodeDemon | claimed | #96, OK for the wiki push |  |
