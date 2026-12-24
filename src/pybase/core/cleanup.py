@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pybase.core import collection as C
@@ -68,11 +67,7 @@ def delete_old_logs(app: Any) -> int:
     """Delete the entries older than ``logs.maxDays``. Returns how many."""
     if app.logs is None:
         return 0
-    try:
-        before = datetime.now(UTC) - timedelta(days=app.settings["logs"]["maxDays"])
-    except OverflowError:  # further back than dates go, so nothing is that old
-        return 0
-    return app.logs.delete_before(before.strftime("%Y-%m-%d %H:%M:%S.") + f"{before.microsecond // 1000:03d}Z")
+    return app.logs.delete_before(cutoff(app.settings["logs"]["maxDays"] * 86400))
 
 
 def delete_expired(app: Any, table: str, option: str) -> None:

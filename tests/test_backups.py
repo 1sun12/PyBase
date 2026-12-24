@@ -11,10 +11,12 @@ import sqlite3
 import threading
 import time
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
 from pybase.core.backups import TEMP_DIR, Backups
+from pybase.core.logs import MIN_FREE
 from pybase.core.tokens import new_auth_token, new_token
 
 from test_files import URL, docs, get, up  # noqa: F401 - docs is a fixture
@@ -276,3 +278,17 @@ def test_a_backup_of_a_busy_database_is_whole(client, app, su, docs, tmp_path):
     _, db = opened(app, "a.zip", tmp_path)
     count = db.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
     assert count and count % 2 == 0 and db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+
+def test_a_backup_that_could_fill_the_disk_is_refused(client, app, su, monkeypatch):
+    """Else no record could be saved until it ends."""
+    folder = app.storage.root / "a" / "b"
+    folder.mkdir(parents=True)
+    (folder / "large").write_bytes(bytes(30 << 20))
+    free = MIN_FREE + (30 << 20)
+    monkeypatch.setattr("shutil.disk_usage", lambda path: SimpleNamespace(free=free))
+    r = client.post(BACKUPS, headers=su, json={"name": "a.zip"})
+    assert r.status_code == 400 and "200 MB of them stay free" in r.json()["message"]
+    assert app.backups.list() == [] and app.backups.busy is None
+    free += 10 << 20
+    assert client.post(BACKUPS, headers=su, json={"name": "a.zip"}).status_code == 204
