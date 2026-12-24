@@ -3,7 +3,9 @@
 import io
 import json
 import os
+import threading
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from PIL import Image
@@ -305,3 +307,49 @@ def test_thumbs_of_16_bit_images_keep_their_brightness(tmp_path):
     s.write("c/r/a.png", out, "image/png")
     s.create_thumb("c/r/a.png", "c/r/thumb.png", "10x10")
     assert Image.open(tmp_path / "c/r/thumb.png").convert("L").getpixel((5, 5)) == 20000 // 256
+
+
+def at_the_same_time(app, client, *requests):
+    """Send the requests so that each has read the record before the first one saves."""
+    all_loaded = threading.Barrier(len(requests))
+    app.on_record_update_request("docs")(lambda e: (all_loaded.wait(5), e.next())[1])
+    with ThreadPoolExecutor(len(requests)) as pool:
+        return list(pool.map(lambda send: send(), requests))
+
+
+def test_uploads_at_the_same_time_are_all_kept(app, client, docs):
+    rec = up(client, ("many", ("old.txt", b"old"))).json()
+    url = f"{URL}/{rec['id']}"
+    answers = at_the_same_time(app, client,
+        lambda: up(client, ("many+", ("a.txt", b"a")), url=url, method="PATCH"),
+        lambda: up(client, ("+many", ("b.txt", b"b")), url=url, method="PATCH"),
+        lambda: client.patch(url, json={"many-": rec["many"]}))  # fmt: skip
+    assert [r.status_code for r in answers] == [200] * 3
+    names = client.get(url).json()["many"]
+    assert sorted(n[0] for n in names) == ["a", "b"]
+    assert {f.rpartition("/")[2] for f in stored(app)} == set(names)
+
+
+def test_uploads_at_the_same_time_respect_the_limit(app, client, docs):
+    rec = up(client, *[("many", (f"{i}.txt", b"x")) for i in range(2)]).json()
+    url = f"{URL}/{rec['id']}"
+    answers = at_the_same_time(app, client, *[lambda: up(client, ("many+", ("new.txt", b"new")), url=url, method="PATCH")] * 2)
+    assert sorted(r.status_code for r in answers) == [200, 400]
+    names = client.get(url).json()["many"]
+    assert len(names) == 3 and {f.rpartition("/")[2] for f in stored(app)} == set(names)
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_a_rolled_back_save_keeps_its_uploads(app, docs, validate):
+    rec = app.records("docs").new({"one": File.from_bytes(b"one", "one.txt"), "many": [File.from_bytes(b"a", "a.txt")]})
+    with pytest.raises(RuntimeError), app.db.write():
+        app.save(rec)
+        rec.set("many+", File.from_bytes(b"b", "b.txt"))
+        app.save(rec)
+        raise RuntimeError("the outer transaction fails")
+    assert stored(app) == set()
+    records.save(app, rec, validate_fields=validate)
+    saved = app.records("docs").get(rec.id)
+    names = [saved.get("one"), *saved.get("many")]
+    assert [n[0] for n in names] == ["o", "a", "b"]
+    assert [(app.storage.root / saved.files_path / n).read_bytes() for n in names] == [b"one", b"a", b"b"]

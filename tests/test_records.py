@@ -473,3 +473,29 @@ def test_numbers_and_dates_out_of_range(app, client, su):
     assert client.get(url).json()["n"] == 5
     assert client.patch(url, json={"d": "0999-05-05 00:00:00Z"}).json()["d"] == "0999-05-05 00:00:00.000Z"
     assert client.patch(url, json={"d": "0001-01-01T00:00:00+14:00"}).json()["d"] == ""  # before year 1 in UTC
+
+
+def test_a_step_back_to_the_old_value_is_saved(app, client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "counters", "updateRule": "", "fields": [{"type": "number", "name": "n"}]})
+    assert r.status_code == 200, r.text
+    c = app.records("counters").create({"n": 5})
+
+    @app.on_record_update_request("counters")
+    def another_request_is_faster(e):
+        app.records("counters").update(c.id, {"n-": 1})
+        return e.next()
+
+    assert client.patch(f"/api/collections/counters/records/{c.id}", json={"n+": 1}).json()["n"] == 5
+    assert app.records("counters").get(c.id).get("n") == 5  # 5 - 1 + 1, not 4
+
+
+def test_wrong_fields_are_refused_before_anything_is_saved(app, client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "notes", "createRule": "", "updateRule": "", "fields": [{"type": "text", "name": "t"}]})
+    assert r.status_code == 200, r.text
+    url = "/api/collections/notes/records"
+    assert client.post(f"{url}?fields=t:bogus(1)", json={"t": "a"}).status_code == 400
+    assert app.records("notes").all() == []
+    rec = client.post(f"{url}?fields=id", json={"t": "a"}).json()
+    assert list(rec) == ["id"]
+    assert client.patch(f"{url}/{rec['id']}?fields=t:excerpt", json={"t": "b"}).status_code == 400
+    assert app.records("notes").get(rec["id"]).get("t") == "a"
