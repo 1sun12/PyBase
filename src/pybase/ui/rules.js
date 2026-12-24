@@ -4,10 +4,10 @@ import { select } from "./inputs.js";
 
 const RULES = {
   listRule: ["Who can list records", "Records that don't match a filter are left out of the list."],
-  viewRule: ["Who can view a record", "Others get a 404, as if the record didn't exist."],
-  createRule: ["Who can create records", "Others get a 400. @request.body has what is being sent."],
-  updateRule: ["Who can change records", "Others get a 404. @request.body has what is being sent."],
-  deleteRule: ["Who can delete records", "Others get a 404."],
+  viewRule: ["Who can view a record", "If a filter doesn't match, the answer is 404, as if the record didn't exist."],
+  createRule: ["Who can create records", "If a filter doesn't match, the answer is 400. @request.body has what is being sent."],
+  updateRule: ["Who can change records", "If a filter doesn't match, the answer is 404. @request.body has what is being sent."],
+  deleteRule: ["Who can delete records", "If a filter doesn't match, the answer is 404."],
 };
 const CHOICES = [["null", "Only superusers"], ["", "Everyone, also guests"]];
 
