@@ -27,5 +27,3 @@ def bind_health_api(router: Router) -> None:
                 "possibleProxyHeader": next((name for name in names if e.request.headers.get(name)), ""),
             }
         return e.json(200, {"message": "API is healthy.", "code": 200, "data": data})
-
-    router.add("HEAD", "/api/health", health)
