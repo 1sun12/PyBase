@@ -23,7 +23,7 @@ Answers 204 once the backup is complete, which can take minutes if you have a lo
 - `name` may have lowercase letters, digits, `_` and `-`, ends with `.zip` and has at most 150 characters. A name that exists is refused. Without a name, it's made from the app's name and the time in UTC, such as `pb_backup_acme_20260131120000.zip`.
 - Other requests can read and save while a backup is made. It has the state from its start: records that are saved later aren't in it, and files that are deleted later still are.
 - Only one backup is made at a time. A second request gets 400.
-- It needs free disk space for a second copy of the databases and for the zip file. If it fails, nothing is left behind, and the reason is in the answer and in the log.
+- It needs free disk space for a second copy of the databases and for the zip file. If that could leave less than 200 MB, the backup is refused, because records can't be saved on a full disk. If it fails, nothing is left behind, and the reason is in the answer and in the log.
 
 From Python, for example in a [scheduled job](Jobs.md), use `app.backups.create()` or `app.backups.create("name.zip")`. It returns the name.
 
