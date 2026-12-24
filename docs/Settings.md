@@ -140,6 +140,8 @@ If PyBase runs behind a reverse proxy, every request seems to come from the prox
 
 Only do this when PyBase can't be reached except through the proxy, and the proxy sets the header itself. Otherwise visitors can fake their address. If the header holds several addresses, the last one is used, or the first with `trustedProxy.useLeftmostIP`.
 
+While it isn't set, the popup of an [OAuth2 login](OAuth2.md#redirect-urls) always asks for a confirmation.
+
 ## Not available yet
 
 The other keys are stored for compatibility, and their features don't exist yet. Turning one on returns 400 with the code `validation_not_supported`, so you can't rely on something that isn't there: `s3.enabled` and `backups.s3.enabled`.

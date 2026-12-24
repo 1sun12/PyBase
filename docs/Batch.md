@@ -38,6 +38,7 @@ Only these requests are allowed:
 - The URL may have the `expand` and `fields` query parameters.
 - Each request follows the collection's [API rules](Overview.md#api-rules), where `@request.context` is `batch`.
 - The whole batch runs as the caller of `/api/batch`. A request may have a `headers` object, but an `Authorization` header in it is ignored, and so are the `trustedProxy` headers.
+- The `headers` of a request can only add headers that the batch request itself doesn't have. The client chooses them, so a rule shouldn't trust a header that your proxy only sets sometimes. Let the proxy always set it, or remove it.
 - The requests run in order, and a later one sees the changes of the earlier ones.
 
 Returns one result per request, in the same order:

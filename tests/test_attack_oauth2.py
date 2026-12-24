@@ -254,6 +254,33 @@ def test_a_code_never_reaches_someone_who_sent_the_login_link(client, app):
     assert [m["code"] for m in attacker.sent + other.sent] == ["", ""]
 
 
+PROXY = {"X-Forwarded-For": "10.0.0.7"}
+
+
+@pytest.mark.parametrize("trusted, headers, asks", [
+    ([], PROXY, True),
+    ([], {"X-Forwarded-Proto": "https"}, True),
+    (["X-Real-IP"], PROXY, True),  # the settings name another header than the proxy sends
+    (["X-Real-IP"], PROXY | {"X-Real-IP": "unknown"}, True),
+    (["X-Forwarded-For"], PROXY, False),
+    ([], {}, False),
+], ids=["not-set-up", "no-address", "wrong-header", "no-valid-address", "set-up", "no-proxy"])  # fmt: skip
+def test_behind_an_unknown_proxy_equal_addresses_prove_nothing(client, app, caplog, trusted, headers, asks):
+    """Whoever sent the login link seems to have the victim's address, because both have the proxy's."""
+    app.save_settings({"trustedProxy": {"headers": trusted}})
+    waiting = listen(app, "10.0.0.7" if trusted == ["X-Forwarded-For"] else "testclient")
+    page = client.get("/api/oauth2-redirect", params={"state": waiting.id, "code": "c"}, headers=headers, follow_redirects=False)
+    assert ("set trustedProxy.headers" in caplog.text) is asks
+    if not asks:
+        assert page.status_code == 307 and [m["code"] for m in waiting.sent] == ["c"]
+        return
+    assert page.status_code == 200 and waiting.sent == []
+    assert "If you came here through a link" in page.text and "testclient" not in page.text
+    key = re.search(r'name="key" value="([^"]+)"', page.text)[1]
+    client.post("/api/oauth2-redirect/confirm", data={"state": waiting.id, "key": key}, headers=headers, follow_redirects=False)
+    assert [m["code"] for m in waiting.sent] == ["c"]
+
+
 def test_a_missing_or_wrong_state_gives_the_code_to_nobody(client, app):
     waiting = listen(app, "testclient")
     done = listen(app, "testclient")

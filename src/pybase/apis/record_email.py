@@ -10,6 +10,7 @@ from typing import Any
 from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request
+from pybase.apis.rate_limit import _client_key, mailbox, may_mail
 from pybase.apis.record_auth import auth_collection, check_own_password, require_same_collection
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.router import RequestEvent, Router, bind_body
@@ -25,7 +26,8 @@ from pybase.tools.validation import ValidationError, ValidationErrors, collect, 
 __all__ = ["bind_record_email_api"]
 
 RESEND_SECONDS = 120
-EMAIL_CHANGES_PER_HOUR = 5
+EMAIL_CHANGES_PER_HOUR = 5  # for one account, and for one new address
+EMAIL_CHANGES_PER_CLIENT = 20  # an hour, for one IP address
 _SUPERUSERS = "_superusers"
 
 
@@ -96,7 +98,8 @@ def bind_record_email_api(router: Router) -> None:
             return e.no_content()
 
         def respond(ev: RecordRequestEvent) -> None:
-            e.app.send_in_background("passwordReset", ev.record, mails.send_password_reset, RESEND_SECONDS)
+            if may_mail(e, ev.record, "passwordReset"):
+                e.app.send_in_background("passwordReset", ev.record, mails.send_password_reset, RESEND_SECONDS)
             ev.response = e.no_content()
 
         return run_request_hook(e.app.hooks.record_request_password_reset_request, RecordRequestEvent(e, col, rec), respond)
@@ -141,7 +144,8 @@ def bind_record_email_api(router: Router) -> None:
             return e.no_content()
 
         def respond(ev: RecordRequestEvent) -> None:
-            e.app.send_in_background("verification", ev.record, mails.send_verification, RESEND_SECONDS)
+            if may_mail(e, ev.record, "verification"):
+                e.app.send_in_background("verification", ev.record, mails.send_verification, RESEND_SECONDS)
             ev.response = e.no_content()
 
         return run_request_hook(e.app.hooks.record_request_verification_request, RecordRequestEvent(e, col, rec), respond)
@@ -196,7 +200,12 @@ def bind_record_email_api(router: Router) -> None:
 
         check({"newEmail": check_new})
         # always on: this sends mail to an address the caller picks, so it must not be usable for spam
-        if not e.app.limiter.allow(("emailChange", col["id"], e.auth.id), EMAIL_CHANGES_PER_HOUR, 3600):
+        limits = [
+            (("emailChange", col["id"], e.auth.id), EMAIL_CHANGES_PER_HOUR),
+            (("emailChange-ip", _client_key(e.ip)), EMAIL_CHANGES_PER_CLIENT),
+            (("emailChange-to", mailbox(new_email)), EMAIL_CHANGES_PER_HOUR),  # last: a refused request doesn't count for the address
+        ]
+        if not all(e.app.limiter.allow(key, limit, 3600) for key, limit in limits):
             raise ApiError(429)
 
         def respond(ev: RecordEmailChangeRequestEvent) -> None:

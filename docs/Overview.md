@@ -75,6 +75,8 @@ When a filter rule doesn't match:
 
 Rules use the [filter syntax](Filters.md), including `@request.auth.*` for the logged-in record. Superusers bypass all rules.
 
+A write is checked twice: when the request comes in, after which your [hooks](Python.md) run, and again right before it's saved, while nobody else can write. So several requests at the same moment can't get past a rule such as `stock > 0`. The second check sees what your hooks have saved in the meantime. It may take at most 3 seconds, or the write is refused like one that the rule forbids.
+
 ## Record shape
 
 Every record has `id` (15 lowercase letters and digits), `collectionId` and `collectionName`, plus its fields. Timestamps are not automatic: add `autodate` fields named `created` and `updated` to a collection to get them ([example](Collections.md#create-a-collection)). The built-in `users` and `_superusers` collections have both. Dates are UTC strings in the format `2026-01-31 13:45:00.000Z`.
