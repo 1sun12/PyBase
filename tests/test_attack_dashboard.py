@@ -398,7 +398,7 @@ def test_the_policy_stops_an_uploaded_script(client, notes, tab):
 # --- the form of a record ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("dots", ["..", "%2E%2E", "."])
+@pytest.mark.parametrize("dots", ["..", "%2E%2E", ".", "..%2F"])
 def test_a_link_cannot_make_the_record_form_delete_a_collection(app, notes, tab, dots):
     """A browser shortens `records/..` in an address, so a request about a "record" could reach the collection."""
     sent = []
