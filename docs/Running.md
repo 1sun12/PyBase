@@ -23,12 +23,7 @@ A password on the command line can end up in your shell's history. Most shells s
 
 ## Dashboard
 
-`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can create, change, empty and delete collections with their fields, indexes, API rules and login options, look through, filter and sort their records, create, edit and delete them, read the [logs](Logs.md), run [SQL](SQL.md), make and restore [backups](Backups.md), start [jobs](Jobs.md), set up [webhooks](Webhooks.md), and change the [settings](Settings.md).
-
-- You log in with the email and password of a superuser. If [two-step login](Auth.md#superusers) is on, a code from your email comes next. If the email doesn't arrive, run `pybase superuser otp EMAIL` on the server, and enter the code and its ID under "No email?".
-- The form of a record only sends the fields you changed, and shows the request before you save. Dates are in the time zone of your browser.
-- A collection's form has its [API rules](Overview.md#api-rules). Opening a rule to everyone asks you first. For a [view](Views.md), "Try the query" shows the fields and some records without saving.
-- The login belongs to the browser tab. It ends when you close the tab, and is renewed while you use the dashboard.
+`pybase serve` also serves a [dashboard](Dashboard.md) for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`.
 
 ## On a server
 
@@ -102,7 +97,7 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 - [ ] [Views](Views.md) select only what their readers may see.
 - [ ] Superusers have long passwords, and two-step login if you can. If you always use the same addresses, [allow only those](Settings.md#superuser-addresses).
 - [ ] You have read the [known limits](#known-limits).
-- [ ] You have a backup, and have tried to restore it.
+- [ ] Backups are made [on a schedule](Backups.md#make-backups-on-a-schedule) and copied to another machine, and you have tried to restore one.
 
 ## Known limits
 
@@ -115,7 +110,7 @@ systemd usually allows 90 seconds for all of this, which is enough unless many e
 
 Everything is in the data folder: `data.db` with all records and settings, `storage` with the files, and `auxiliary.db` with the [logs](Settings.md#logs). It contains the password hashes and the secrets of your settings, so store backups safely.
 
-The easiest way is a backup [through the API](Backups.md). It works while the server runs, and makes one zip file in `pb_data/backups`. **Copy it to another machine:** a backup on the same disk doesn't survive the disk.
+The easiest way is a backup in the [dashboard](Dashboard.md) or [through the API](Backups.md). It works while the server runs, and makes one zip file in `pb_data/backups`. **Copy it to another machine:** a backup on the same disk doesn't survive the disk.
 
 You can also stop the server and copy the folder:
 
@@ -125,7 +120,7 @@ cp -a pb_data backup-2026-01-31
 
 **Don't copy `data.db` while the server runs.** The copy can be broken, because recent changes are in a second file.
 
-To go back to a copied folder, stop the server and put it back in its place. A backup made through the API can be [restored through it](Backups.md#restore-a-backup) too.
+To go back to a copied folder, stop the server and put it back in its place. A backup made in the dashboard or through the API can be [restored there](Backups.md#restore-a-backup) too.
 
 ## Upgrades
 
