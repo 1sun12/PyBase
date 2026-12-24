@@ -88,7 +88,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#194](https://github.com/1sun12/PyBase/issues/194) | Passwords and line breaks from URLs end up in the logs | 0.2.9 | `fix/0110-log-urls` | CodeDemon | done |  | #74, #195 |
 | [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | done |  | #77, #194 |
 | [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | done |  | #103 |
-| [#250](https://github.com/1sun12/PyBase/issues/250) | test_realtime_options fails on slow machines | 0.2.9 | `test/0125-realtime-options` | 1sun12 | in review |  |  |
+| [#250](https://github.com/1sun12/PyBase/issues/250) | test_realtime_options fails on slow machines | 0.2.9 | `test/0125-realtime-options` | 1sun12 | done |  |  |
 | [#248](https://github.com/1sun12/PyBase/issues/248) | Dashboard: wrong result of a restore, and a deleted webhook is "Saved." | 0.2.9 | `fix/0124-restore-and-webhook-messages` | 1sun12 | in review |  |  |
 | [#238](https://github.com/1sun12/PyBase/issues/238) | Lowest pytest version is too low, and SMTP defaults in the docs are wrong | 0.2.9 | `chore/0123-pytest-and-email-docs` | 1sun12 | done |  |  |
 | [#236](https://github.com/1sun12/PyBase/issues/236) | Dashboard: unsaved edits of a collection can get lost | 0.2.9 | `fix/0122-dashboard-edits` | 1sun12 | done | #91 | #91 |
@@ -129,7 +129,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#100](https://github.com/1sun12/PyBase/issues/100) | Dashboard: SQL console | 0.3.0 | `feat/0076-dashboard-sql` | Mango | done | #86, #87, #99, sketch approved (#85) |  |
 | [#104](https://github.com/1sun12/PyBase/issues/104) | Dashboard: webhooks | 0.3.0 | `feat/0079-dashboard-webhooks` | Mango | done | #86, #87, #103, sketch approved (#85) |  |
 | [#105](https://github.com/1sun12/PyBase/issues/105) | Attack suite: backups, logs, jobs, migrations, webhooks and SQL | 0.3.0 | `test/0080-attack-operations` | CodeDemon | done | #60, all of 0.2.9 |  |
-| [#106](https://github.com/1sun12/PyBase/issues/106) | Attack suite: the dashboard | 0.3.0 | `test/0081-attack-dashboard` | CodeDemon | in review | #60, #87, all dashboard pages |  |
+| [#106](https://github.com/1sun12/PyBase/issues/106) | Attack suite: the dashboard | 0.3.0 | `test/0081-attack-dashboard` | CodeDemon | done | #60, #87, all dashboard pages |  |
 | [#96](https://github.com/1sun12/PyBase/issues/96) | Docs for 0.3.0 | 0.3.0 | `docs/0072-docs-0.3.0` | Mango | claimed | all dashboard pages | #97 |
 | [#97](https://github.com/1sun12/PyBase/issues/97) | Get the package ready for PyPI | 0.3.0 | `chore/0073-pypi-package` | CodeDemon | in review | #28 | #87, #96 |
 | [#98](https://github.com/1sun12/PyBase/issues/98) | Bring the wiki up to date | 0.3.0 |  | CodeDemon | claimed | #96, OK for the wiki push |  |
