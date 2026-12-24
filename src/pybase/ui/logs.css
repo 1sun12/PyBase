@@ -18,6 +18,7 @@
 .chart .ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; }
 
 @media (max-width: 760px) {
+  .table td.time { white-space: normal; } /* in two lines, so that there's room for the message */
   .view > .check input { width: 22px; height: 22px; }
   .chart [role="group"] { gap: 1px; }
 }

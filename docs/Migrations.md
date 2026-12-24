@@ -32,7 +32,23 @@ def up(app):
         tx.execute("UPDATE posts SET status = 'draft' WHERE status = ''")
 ```
 
-A migration can change records and settings, for example with `app.save_settings({"meta": {"appName": "My app"}})`. It can't create or change collections yet. Do that over the [API](Collections.md) first, and never with SQL.
+A migration can change records and settings, for example with `app.save_settings({"meta": {"appName": "My app"}})`. To create or change collections, use a [snapshot](#copy-the-collections) or `app.import_collections(...)`, and never SQL.
+
+## Copy the collections
+
+To bring the collections of another server in line with your computer, write them into a migration file:
+
+```sh
+pybase migrate collections
+```
+
+This writes `migrations/<time>_collections_snapshot.py` with your collections, their fields, indexes, rules and options as they are now. Ship it like any other file. Here it counts as run already, so it doesn't undo what you change later. Each other server imports it when it starts, in the same way as [`PUT /api/collections/import`](Collections.md#import-collections).
+
+- **Nothing is deleted.** Collections and fields that aren't in the file stay. To delete them too, change the call in the file to `app.import_collections(COLLECTIONS, delete_missing=True)`, and read what the [import](Collections.md#import-collections) says about it first.
+- **No secrets and no records.** Token secrets and OAuth2 providers aren't in the file, so each server keeps its own. A new auth collection gets new secrets. Set up its OAuth2 providers on each server.
+- **No system collections.** `_superusers` and the other system collections stay as they are on each server, including two-step login for superusers.
+- **It's a copy of one moment.** A later change needs a new file. Check your rules before you commit the file: it has them all.
+- It has no `down`, because an import can't be undone. `pybase migrate down` refuses to pass it, so make a [backup](Running.md#backups) first.
 
 ## Run them
 

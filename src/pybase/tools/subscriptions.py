@@ -133,3 +133,11 @@ class Broker:
     def clients(self) -> list[Client]:
         with self._lock:
             return list(self._clients.values())
+
+    def unset_auth(self, collection_id: str, record_id: str | None = None) -> None:
+        """Drop the auth of clients bound to a deleted or rotated auth record (or a whole collection)."""
+        with self.auth_lock:
+            for client in self.clients():
+                auth = client.auth
+                if auth is not None and auth.collection["id"] == collection_id and record_id in (None, auth.id):
+                    client.auth = None
