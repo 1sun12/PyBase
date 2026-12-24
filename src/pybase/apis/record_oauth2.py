@@ -196,8 +196,12 @@ def bind_record_oauth2_api(router: Router) -> None:
         if client is None:
             return failure(e, "../")  # relative to /api/, so it also works below a path prefix
         data = {"state": state, "code": code} | ({"error": error} if error else {})
-        if code and not error and client.ip and client.ip != e.ip:
+        proxy = e.unknown_proxy
+        if proxy and e.app.limiter.allow("oauth2 proxy warning", 1, 86400):
+            log.warning("OAuth2 logins need a confirmation, because of the header %s from an unknown proxy: set trustedProxy.headers in the settings", proxy)
+        if code and not error and (proxy or client.ip and client.ip != e.ip):
             # another address finished the login: a network change, or someone else's browser. The user decides.
+            # Behind an unknown proxy, everyone seems to have the same address, so the user is always asked.
             key = random_string(50)
             client.pending_oauth2 = {key: data}
             return HTMLResponse(_confirm_page(state, key, client.ip, e.ip))
@@ -226,13 +230,18 @@ def bind_record_oauth2_api(router: Router) -> None:
 
 def _confirm_page(state: str, key: str, started: str, finished: str) -> str:
     q = html.escape
+    if started == finished:  # an unknown proxy's address, which says nothing
+        reason = """<p>Did you just start this login yourself, on this device?</p>
+<p><strong>If you came here through a link that someone sent you, cancel.</strong> Otherwise they could log in as you.</p>"""
+    else:
+        reason = f"""<p>The login was started from <strong>{q(started)}</strong> and finished from <strong>{q(finished)}</strong>.</p>
+<p>This happens when a device changes networks. <strong>If you don't recognize these addresses, cancel.</strong></p>"""
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Confirm authentication</title></head>
 <body style="font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; text-align: center">
 <h1>Confirm authentication</h1>
-<p>The login was started from <strong>{q(started)}</strong> and finished from <strong>{q(finished)}</strong>.</p>
-<p>This happens when a device changes networks. <strong>If you don't recognize these addresses, cancel.</strong></p>
+{reason}
 <form action="oauth2-redirect/confirm" method="POST">
 <input type="hidden" name="state" value="{q(state)}">
 <p><button type="submit" name="key" value="{q(key)}">Confirm authentication</button></p>
