@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to PyBase (the package `pybase-io`) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
+All notable changes to PyBase (`pybase-io` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
 ## 0.3.0
 
-The first version with a release on GitHub. It isn't on PyPI yet: `pip install git+https://github.com/1sun12/PyBase@v0.3.0`. It adds a dashboard, logs, backups, scheduled jobs, webhooks, migrations and an SQL console. It also fixes what PyBase's own attack tests and two reviews of the whole code found. It includes the work planned as 0.2.8 and 0.2.9, which were never released on their own.
+The first version on PyPI: `pip install pybase-io`. It adds a dashboard, logs, backups, scheduled jobs, webhooks, migrations and an SQL console. It also fixes what PyBase's own attack tests and two reviews of the whole code found. It includes the work planned as 0.2.8 and 0.2.9, which were never released on their own.
 
 ### Before you upgrade
 
