@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import sqlite3
+from contextlib import nullcontext
 from typing import Any
 
 from starlette.responses import Response
@@ -25,7 +26,7 @@ _LIST_KEYS = ("id", "created", "updated", "name", "system", "type")
 
 
 def _find(e: RequestEvent, id_or_name: str) -> dict[str, Any]:
-    col = C.find(e.app.db.reader(), id_or_name)
+    col = C.find(e.app.db.conn(), id_or_name)
     if col is None:
         raise not_found()
     return col
@@ -126,16 +127,19 @@ def bind_collection_api(router: Router) -> None:
     @router.patch("/api/collections/{collection}")
     def update(e: RequestEvent) -> Response:
         require_superuser(e)
-        col = _find(e, e.request.path_params["collection"])
-        old_name, old_secret = col["name"], _secret(col)
         body = bind_body(e, "Failed to load the submitted data due to invalid formatting.")
-        try:
-            C.bind(col, body)
-        except C.BindError:
-            raise bad_request("Failed to load the submitted data due to invalid formatting.") from None
-        except ValidationErrors as err:
-            raise bad_request("Failed to update collection.", err) from None
-        response = _save(e, col, "update")
+        is_view = _find(e, e.request.path_params["collection"])["type"] == "view"
+        # read and saved under one lock, or it would undo a change saved in between. A view has no data to lose, and its query may be slow
+        with nullcontext() if is_view else e.app.db.write():
+            col = _find(e, e.request.path_params["collection"])
+            old_name, old_secret = col["name"], _secret(col)
+            try:
+                C.bind(col, body)
+            except C.BindError:
+                raise bad_request("Failed to load the submitted data due to invalid formatting.") from None
+            except ValidationErrors as err:
+                raise bad_request("Failed to update collection.", err) from None
+            response = _save(e, col, "update")
         e.app.rename_in_rate_limits({old_name: col["name"]})
         if old_secret is not None and _secret(col) != old_secret:
             e.app.subscriptions.unset_auth(col["id"])  # rotated secret: realtime clients must re-authenticate
