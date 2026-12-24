@@ -33,7 +33,7 @@ from pybase.tools.search.filter import build_filter
 from pybase.tools.subscriptions import Client, frame
 from pybase.tools.validation import collect, length, required
 
-__all__ = ["bind_realtime_api", "bind_realtime_events", "unset_clients_auth"]
+__all__ = ["bind_realtime_api", "bind_realtime_events"]
 
 log = logging.getLogger("pybase.realtime")
 
@@ -223,15 +223,6 @@ def _disconnect(app: Any, client: Client) -> None:
         log.warning("disconnected a realtime client of %s: checking its subscriptions takes too long", client.ip)
 
 
-def unset_clients_auth(app: Any, collection_id: str, record_id: str | None = None) -> None:
-    """Drop the auth of clients bound to a deleted or rotated auth record (or a whole collection)."""
-    with app.subscriptions.auth_lock:
-        for client in app.subscriptions.clients():
-            auth = client.auth
-            if auth is not None and auth.collection["id"] == collection_id and record_id in (None, auth.id):
-                client.auth = None
-
-
 def bind_realtime_events(app: Any) -> None:
     """Broadcast record changes and keep client auth in sync. Safe to call more than once."""
     hooks = app.hooks
@@ -272,7 +263,7 @@ def bind_realtime_events(app: Any) -> None:
 
     def on_auth_delete(e: RecordEvent) -> Any:
         if e.record.collection["type"] == "auth":
-            unset_clients_auth(e.app, e.record.collection["id"], e.record.id)
+            e.app.subscriptions.unset_auth(e.record.collection["id"], e.record.id)
         return e.next()
 
     bindings = [

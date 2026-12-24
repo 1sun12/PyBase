@@ -213,7 +213,7 @@ Any other exception in your route is a bug: the client gets a 500, and the trace
 
 ## Migrations
 
-A migration file changes the data once on every server, for example to fill a new field. See [Migrations](Migrations.md).
+`app.import_collections(collections, delete_missing=False)` creates and changes collections, like the [import endpoint](Collections.md#import-collections). A migration file runs once on every server, for example to do that or to fill a new field. See [Migrations](Migrations.md).
 
 ## Scripts
 

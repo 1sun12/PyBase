@@ -80,6 +80,9 @@ def migrate(app: App, args: argparse.Namespace) -> None:
         return
     app.bootstrap()
     try:
+        if args.action == "collections":
+            print(f"Created {migrations.snapshot(app)}")
+            return
         if args.action == "up":
             names = migrations.up(app)
         else:
@@ -118,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     migrate_ = commands.add_parser("migrate", help="run or undo migration files").add_subparsers(dest="action")
     create = migrate_.add_parser("create", help="write an empty migration file", parents=[data])
     create.add_argument("name")
+    migrate_.add_parser("collections", help="write a migration file with all collections as they are now", parents=[data])
     migrate_.add_parser("up", help="run the new migration files, as serve does when it starts", parents=[data])
     down = migrate_.add_parser("down", help="undo the last migration files", parents=[data])
     down.add_argument("count", nargs="?", type=positive, default=1, help="how many (default: 1)")
