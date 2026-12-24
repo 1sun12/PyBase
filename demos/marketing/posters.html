@@ -26,6 +26,23 @@
   #hook .code { left: 62px; bottom: 58px; }
   #hook .code b { font-weight: 400; color: var(--yellow); }
   #hook .answer { left: 850px; top: 0; width: 430px; height: 640px; padding: 62px 40px; background: var(--yellow); color: var(--ink); font-size: 15px; }
+
+  #game { background: #d5281e; color: #fff; }
+  #game h2, #blog h2 { font-size: 58px; text-wrap: balance; }
+  #game h2 { left: 50px; top: 50px; width: 340px; }
+  #game .slope { right: 0; top: -20px; height: 690px; }
+  #game .board { left: 50px; bottom: 50px; width: 256px; }
+
+  #blog { background: #f7c5cf; color: #8c1745; }
+  #blog h2 { left: 694px; top: 50px; width: 560px; }
+  #blog .home { left: 0; top: 0; width: 640px; }
+  #blog .comments { left: 694px; bottom: 50px; width: 586px; padding: 6px 24px 0; background: #fff; }
+
+  #todo { background: #1a5f9e; color: #fff; }
+  #todo h2 { left: 50px; top: 42px; font-size: 58px; }
+  #todo img { top: 138px; width: 578px; }
+  #todo .ben { left: 50px; }
+  #todo .ann { left: 652px; }
 </style>
 
 <section id="hero">
@@ -60,5 +77,23 @@ def add_slug(e):
   "slug":
     "hello-from-python"
 }</pre>
+</section>
+
+<section id="game">
+  <img class="slope" src="shots/game.png" alt="">
+  <h2>The three best runs ski with you.</h2>
+  <img class="board" src="shots/game-board.png" alt="">
+</section>
+
+<section id="blog">
+  <img class="home" src="shots/blog.png" alt="">
+  <h2>New comments show up while you read.</h2>
+  <img class="comments" src="shots/blog-comments.png" alt="">
+</section>
+
+<section id="todo">
+  <h2>Ben got the eggs. Ann’s list already knows.</h2>
+  <img class="ben" src="shots/todo-ben.png" alt="">
+  <img class="ann" src="shots/todo-ann.png" alt="">
 </section>
 </html>

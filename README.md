@@ -17,6 +17,23 @@ Everything is stored in SQLite, in one folder. PyBase implements an existing, wi
 
 > PyBase is pre-alpha (0.2.7). Expect breaking changes before 1.0. It hasn't had an independent security review, so early use is at your own risk. [What has been tested](https://github.com/1sun12/PyBase/blob/main/docs/Running.md)
 
+## Three apps built with it
+
+These demos are in the repository, with sample data included. [Try them](https://github.com/1sun12/PyBase/blob/main/demos/README.md)
+
+<a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#fall-line-a-game"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/game.png" width="100%" alt="The three best runs ski with you. Four skiers on a slalom course, next to a list of the best times."></a>
+
+**[Fall Line](https://github.com/1sun12/PyBase/blob/main/demos/README.md#fall-line-a-game)**, a ski game. PyBase keeps the leaderboard and the path of every run, so you race the three best ones. A Python hook refuses runs that nobody can have skied.
+
+<p>
+  <a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#plot-14-a-blog"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/blog.png" width="49%" alt="New comments show up while you read. The front page of a gardening blog, and four comments, the newest one highlighted."></a>
+  <a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#fridge-door-a-to-do-list-for-the-desktop"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/todo.png" width="49%" alt="Ben got the eggs. Ann’s list already knows. The same shopping list in two windows, with the eggs ticked off in both."></a>
+</p>
+
+**[Plot 14](https://github.com/1sun12/PyBase/blob/main/demos/README.md#plot-14-a-blog)**, a blog. The dashboard is its editor, and comments appear without reloading.
+
+**[Fridge Door](https://github.com/1sun12/PyBase/blob/main/demos/README.md#fridge-door-a-to-do-list-for-the-desktop)**, a to-do list for the desktop. People log in, share lists and see each other's changes live.
+
 ## Install
 
 PyBase is not on PyPI yet. Install it from source:
