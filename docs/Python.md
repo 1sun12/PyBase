@@ -132,6 +132,8 @@ record.set("views+", 1)            # the same modifiers as in the API
 record.collection["name"]
 ```
 
+A `json` field comes back as text, so read it with `json.loads(record.get("options"))`. If nothing was saved in it, it's `None`. `set` takes the list or dict itself.
+
 `app.records("posts")` gives you a collection. It runs the same checks and hooks as the API, but **no API rules**: your code may do everything.
 
 ```python
