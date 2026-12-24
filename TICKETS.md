@@ -122,9 +122,9 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#92](https://github.com/1sun12/PyBase/issues/92) | Dashboard: login options of a collection | 0.3.0 | `feat/0068-dashboard-auth-options` | CodeDemon | done | #90, sketch approved (#85) | #90, #91 |
 | [#93](https://github.com/1sun12/PyBase/issues/93) | Dashboard: settings | 0.3.0 | `feat/0069-dashboard-settings` | Mango | done | #86, #81, sketch approved (#85) |  |
 | [#94](https://github.com/1sun12/PyBase/issues/94) | Dashboard: logs | 0.3.0 | `feat/0070-dashboard-logs` | Mango | done | #86, #74, sketch approved (#85) |  |
-| [#95](https://github.com/1sun12/PyBase/issues/95) | Dashboard: backups and jobs | 0.3.0 | `feat/0071-dashboard-backups` | Mango | in review | #86, #79, #80, sketch approved (#85) |  |
-| [#100](https://github.com/1sun12/PyBase/issues/100) | Dashboard: SQL console | 0.3.0 | `feat/0076-dashboard-sql` | Mango | in review | #86, #87, #99, sketch approved (#85) |  |
-| [#104](https://github.com/1sun12/PyBase/issues/104) | Dashboard: webhooks | 0.3.0 | `feat/0079-dashboard-webhooks` | Mango | in review | #86, #87, #103, sketch approved (#85) |  |
+| [#95](https://github.com/1sun12/PyBase/issues/95) | Dashboard: backups and jobs | 0.3.0 | `feat/0071-dashboard-backups` | Mango | done | #86, #79, #80, sketch approved (#85) |  |
+| [#100](https://github.com/1sun12/PyBase/issues/100) | Dashboard: SQL console | 0.3.0 | `feat/0076-dashboard-sql` | Mango | done | #86, #87, #99, sketch approved (#85) |  |
+| [#104](https://github.com/1sun12/PyBase/issues/104) | Dashboard: webhooks | 0.3.0 | `feat/0079-dashboard-webhooks` | Mango | done | #86, #87, #103, sketch approved (#85) |  |
 | [#105](https://github.com/1sun12/PyBase/issues/105) | Attack suite: backups, logs, jobs, migrations, webhooks and SQL | 0.3.0 | `test/0080-attack-operations` | CodeDemon | done | #60, all of 0.2.9 |  |
 | [#106](https://github.com/1sun12/PyBase/issues/106) | Attack suite: the dashboard | 0.3.0 | `test/0081-attack-dashboard` | CodeDemon | claimed | #60, #87, all dashboard pages |  |
 | [#96](https://github.com/1sun12/PyBase/issues/96) | Docs for 0.3.0 | 0.3.0 | `docs/0072-docs-0.3.0` | Mango | claimed | all dashboard pages | #97 |
