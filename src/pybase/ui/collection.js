@@ -2,7 +2,7 @@
 import { api } from "./api.js";
 import { authChanges, authOptions } from "./auth-options.js";
 import { confirmDialog, el, field, form, message } from "./dom.js";
-import { button, optionInput, select, textarea } from "./inputs.js";
+import { button, difference, jsonView, optionInput, same, select, textarea } from "./inputs.js";
 import { apiRules, ruleChanges } from "./rules.js";
 
 const TYPES = {
@@ -59,7 +59,6 @@ const EMPTY = { check: false, text: "", int: 0, number: null, date: "", lines: [
 const optionsOf = (type) => (type === "autodate"
   ? { ...OPTIONS.autodate, hidden: COMMON.hidden, presentable: COMMON.presentable }
   : { ...OPTIONS[type], ...COMMON });
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const plural = (count, one) => `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
 const isList = (f) => (f.maxSelect ?? 0) > 1;
 const editAddress = (name) => `#/collections/${encodeURIComponent(name)}/edit`;
@@ -134,17 +133,6 @@ function liveIndexes({ rows, indexes }) {
   const live = new Set(rows.filter((r) => !r.removed).map((r) => r.field.name.toLowerCase()));
   const gone = rows.filter((r) => r.removed && !live.has(r.field.name.toLowerCase())).map((r) => r.field.name);
   return indexes.filter(({ sql }) => !gone.some((name) => usesColumn(sql, name)));
-}
-
-/** The parts of `value` that differ from `old`. The API merges objects, and replaces lists and everything else. */
-function difference(value, old) {
-  const out = {};
-  for (const [key, now] of Object.entries(value)) {
-    if (same(now, old?.[key])) continue;
-    const isObject = now && old?.[key] && typeof now === "object" && !Array.isArray(now);
-    out[key] = isObject ? difference(now, old[key]) : now;
-  }
-  return out;
 }
 
 /** What a save sends: the changes, and always the name, type, fields and indexes of a new collection. */
@@ -239,12 +227,6 @@ function describe(f, nameOf) {
   else if (f.onUpdate) words.push("set when changed");
   for (const key of ["protected", "required", "hidden"]) if (f[key]) words.push(key);
   return words.join(", ");
-}
-
-/** JSON with colours for the keys and texts, and without the secrets. */
-function jsonView(value) {
-  const parts = JSON.stringify(value, (key, inner) => (["secret", "clientSecret"].includes(key) ? "(hidden)" : inner), 2).split(/("(?:[^"\\]|\\.)*"(?::)?)/);
-  return el("pre", {}, ...parts.map((part, i) => (i % 2 ? el("span", { class: part.endsWith(":") ? "json-key" : "json-text" }, part) : part)));
 }
 
 /** The errors of the API as {name of the input: {message}}. `ids` turns the position of a field or index into its name. */

@@ -55,3 +55,22 @@ export const textarea = (label, value, change, attributes = {}) => labelled(labe
   el("textarea", { rows: 4, spellcheck: "false", ...attributes, input: (event) => change(event.target.value) }, value));
 
 export const button = (text, click, attributes = {}) => el("button", { type: "button", ...attributes, click }, text);
+
+export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The parts of `value` that differ from `old`. The API merges objects, and replaces lists and everything else. */
+export function difference(value, old) {
+  const out = {};
+  for (const [key, now] of Object.entries(value)) {
+    if (same(now, old?.[key])) continue;
+    const isObject = now && old?.[key] && typeof now === "object" && !Array.isArray(now);
+    out[key] = isObject ? difference(now, old[key]) : now;
+  }
+  return out;
+}
+
+/** JSON with colours for the keys and texts, and without the secrets. */
+export function jsonView(value) {
+  const parts = JSON.stringify(value, (key, inner) => (["secret", "clientSecret", "password"].includes(key) ? "(hidden)" : inner), 2).split(/("(?:[^"\\]|\\.)*"(?::)?)/);
+  return el("pre", {}, ...parts.map((part, i) => (i % 2 ? el("span", { class: part.endsWith(":") ? "json-key" : "json-text" }, part) : part)));
+}
