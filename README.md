@@ -31,21 +31,46 @@ Three small apps in this repository use PyBase as their backend, with sample dat
 
 ### Fall Line, a ski game
 
-<a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#fall-line-a-game"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/game.png" width="100%" alt="The three best runs ski with you. Four skiers on a slalom course, next to a list of the best times."></a>
+<a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#fall-line-a-game"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/game-side.png" width="420" align="right" alt="The three best runs ski with you. Four skiers on a slalom course."></a>
 
-PyBase keeps the leaderboard and the path of every run, so you race the three best ones. A Python hook refuses runs that nobody can have skied.
+Ski between the flags with the arrow keys, against the three best runs so far.
+
+- PyBase stores every run with its path, so the others ski exactly as they did.
+- Everyone shares one leaderboard, and new times appear on it while you watch.
+- A Python hook works out the time itself and refuses runs that nobody can have skied.
+
+[Play it](https://github.com/1sun12/PyBase/blob/main/demos/README.md#fall-line-a-game) or [read its `main.py`](https://github.com/1sun12/PyBase/blob/main/demos/game/main.py)
+
+<br clear="both">
 
 ### Plot 14, a blog
 
-<a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#plot-14-a-blog"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/blog.png" width="100%" alt="New comments show up while you read. The front page of a gardening blog, and four comments, the newest one highlighted."></a>
+<a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#plot-14-a-blog"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/blog-side.png" width="420" align="left" alt="New comments show up while you read. Three comments on a gardening blog, the newest one highlighted."></a>
 
-The dashboard is its editor, and comments appear without reloading.
+A gardening blog whose editor is the PyBase dashboard. Write a post, add a picture, and it's online.
+
+Comments appear without reloading the page, and a hook refuses links in them.
+
+A post without a date is a draft. One with a future date appears at that time.
+
+The server resizes the pictures, and Python renders the pages and an RSS feed.
+
+[Open it](https://github.com/1sun12/PyBase/blob/main/demos/README.md#plot-14-a-blog) or [read its `main.py`](https://github.com/1sun12/PyBase/blob/main/demos/blog/main.py)
+
+<br clear="both">
 
 ### Fridge Door, a to-do list for the desktop
 
-<a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#fridge-door-a-to-do-list-for-the-desktop"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/todo.png" width="100%" alt="Ben got the eggs. Ann’s list already knows. The same shopping list in two windows, with the eggs ticked off in both."></a>
+<a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#fridge-door-a-to-do-list-for-the-desktop"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/todo-side.png" width="420" align="right" alt="Ben got the eggs. Ann’s list already knows. The same shopping list for Ben and Ann, with the eggs ticked off in both."></a>
 
-People log in, share lists and see each other's changes live.
+A desktop app for the lists a shared flat needs. What Ben ticks off is ticked off in Ann's window at the same moment.
+
+- People log in and see only their own lists. Access rules take care of that.
+- The server notes who ticked something off, so nobody can do it in someone else's name.
+
+[Start it](https://github.com/1sun12/PyBase/blob/main/demos/README.md#fridge-door-a-to-do-list-for-the-desktop) or [read its access rules](https://github.com/1sun12/PyBase/blob/main/demos/todo/migrations/1_setup.py)
+
+<br clear="both">
 
 ## Features
 
@@ -128,7 +153,20 @@ Anyone can now read `posts`, because its list and view rules are empty (`""`). O
 
 ### 4. Add your own Python
 
-Put a `main.py` next to your data and restart the server. `pybase serve` loads it and uses the `app` it defines:
+<img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/hook-side.png" width="420" align="right" alt="Your code runs in the middle of the save. A post goes in with only a title, and comes out with a slug.">
+
+Put a `main.py` next to your data and restart the server. `pybase serve` loads it and uses the `app` it defines.
+
+The example does two things:
+
+- A hook gives every new post a slug, whether it comes from the API, the dashboard or your own code.
+- A route of its own, `/api/stats`, counts the posts.
+
+There are hooks around records, logins, files and emails, and `app.cron` runs functions on a schedule. [Python](https://github.com/1sun12/PyBase/blob/main/docs/Python.md) lists them all.
+
+<br clear="both">
+
+This is the whole `main.py`:
 
 ```python
 from pybase import PyBase
@@ -148,7 +186,7 @@ def stats(e):
     return e.json(200, {"posts": len(app.records("posts").all())})
 ```
 
-Every new post now gets a slug, whether it comes from the API, the dashboard or your own code:
+Create a post with only a title, and the slug is there:
 
 ```sh
 curl -X POST http://127.0.0.1:8090/api/collections/posts/records -H "Authorization: $TOKEN" \
@@ -165,13 +203,17 @@ curl -X POST http://127.0.0.1:8090/api/collections/posts/records -H "Authorizati
 }
 ```
 
-There are hooks around records, logins, files and emails, and `app.cron` runs functions on a schedule. [Python](https://github.com/1sun12/PyBase/blob/main/docs/Python.md) lists them all.
-
 ## The dashboard
 
-<img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/record.png" width="100%" alt="The form of a record in the dashboard. Two changed fields are marked, and the side shows the JSON that will be sent">
+<img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/record-side.png" width="420" align="left" alt="See the request before you send it. The dashboard shows the JSON with the two fields that changed.">
 
-Manage collections, records, access rules, logs, backups, webhooks and settings in the browser. The top of each page shows the main API request behind it, and a form shows what it will send before you save, so you can do the same from your own code. [Dashboard guide](https://github.com/1sun12/PyBase/blob/main/docs/Dashboard.md)
+Manage collections, records, access rules, logs, backups, webhooks and settings in the browser.
+
+The top of each page shows the main API request behind it, and a form shows what it will send before you save, so you can do the same from your own code.
+
+[Dashboard guide](https://github.com/1sun12/PyBase/blob/main/docs/Dashboard.md)
+
+<br clear="both">
 
 ## How it works
 
@@ -180,18 +222,7 @@ Manage collections, records, access rules, logs, backups, webhooks and settings 
 3. A change runs through your Python hooks and is saved in SQLite, in one folder.
 4. Once it's committed, everyone who is subscribed gets it.
 
-```mermaid
-flowchart LR
-    client["Client app or JS SDK"] -->|HTTP| router["Router and middleware<br/>auth, CORS, body limit"]
-    client <-->|SSE| realtime["Realtime broker"]
-    router --> api["Record, auth and<br/>collection APIs"]
-    api --> rules["Filters and API rules"]
-    api --> hooks["Your Python hooks"]
-    hooks --> core["Record pipeline"]
-    rules --> db[("SQLite<br/>pb_data/data.db")]
-    core --> db
-    core -->|after commit| realtime
-```
+<img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/how-it-works.png" width="100%" alt="The path of a request: your app, checks, access rules, your Python, SQLite. After the save, realtime sends the change back to everyone who subscribed, if the rules let them.">
 
 ### Works with existing clients
 
@@ -234,9 +265,9 @@ MIT. See [LICENSE](https://github.com/1sun12/PyBase/blob/main/LICENSE). Notices 
 
 ## Star history
 
-<a href="https://www.star-history.com/1sun12/pybase#history">
+<a href="https://www.star-history.com/#1sun12/pybase&type=date">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=1sun12/pybase&type=date&theme=dark&legend=top-left">
-    <img src="https://api.star-history.com/chart?repos=1sun12/pybase&type=date&legend=top-left" width="100%" alt="Chart of PyBase's GitHub stars over time">
+    <img src="https://api.star-history.com/chart?repos=1sun12/pybase&type=date&legend=top-left" width="600" alt="Chart of PyBase's GitHub stars over time">
   </picture>
 </a>
