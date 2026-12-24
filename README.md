@@ -126,7 +126,7 @@ PyBase is [`pybase-io`](https://pypi.org/project/pybase-io/) on PyPI, and needs 
 2. Make a virtual environment and activate it:
 
    ```sh
-   uv venv
+   uv venv --python 3.12
    source .venv/bin/activate
    ```
 
@@ -152,7 +152,7 @@ PyBase is [`pybase-io`](https://pypi.org/project/pybase-io/) on PyPI, and needs 
 
 The dashboard is now at `http://127.0.0.1:8090/_/`, and the API at `http://127.0.0.1:8090/api/`. Data is kept in `./pb_data`. Change it with `--dir`, and the address with `--http`.
 
-**Without uv**, use `python3 -m venv .venv` instead of `uv venv` in step 2, and `pip install pybase-io` in step 3.
+**Without uv**, use `python3 -m venv .venv` instead of `uv venv --python 3.12` in step 2, and `pip install pybase-io` in step 3.
 
 ### Create a collection
 
