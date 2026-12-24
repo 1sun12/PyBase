@@ -7,6 +7,7 @@ Everything you need to use PyBase 0.2.7. New here? Start with [Getting started](
 | Page | What it covers |
 |---|---|
 | [Getting started](GettingStarted.md) | From nothing to a small app |
+| [Dashboard](Dashboard.md) | Collections, records and settings in the browser |
 | [Python](Python.md) | Hooks, your own routes, and using the data from Python |
 | [Scheduled jobs](Jobs.md) | Run Python functions on a schedule |
 | [Migrations](Migrations.md) | Repeat a change to the data on every server |
