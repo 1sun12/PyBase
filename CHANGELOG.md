@@ -7,7 +7,8 @@ All notable changes to PyBase (`pybase-io` on PyPI) are recorded here. The proje
 ### Before you upgrade
 
 - **A filter or rule with half a comparison before a bracket is refused**, such as `a = (b = 1)` or `a = 1 (b = 2)`. Before, the first one was read as `b = 1` and the second one as `a = 1 && b = 2`, so a mistyped rule could let in more people than it seemed to. A rule that was saved like that now lets nobody in but superusers. The server still starts, and its log names the rule until you correct it.
-- **If a query parameter is sent more than once, its first value counts**, as on the reference server. Before, it was the last one. This is the same for `@request.query.*` in rules and for everything PyBase reads itself. In your own routes, `e.query` has these values.
+- **If a query parameter is sent more than once, its first value counts**, as on the reference server. Before, it was the last one. This is the same for `@request.query.*` in rules and for everything PyBase reads itself. In your own routes, `e.query` has these values. A header that is sent more than once now counts with its first value in rules, too.
+- **The `headers` of a request in a batch can only add headers.** They no longer replace those of the batch request itself, which a proxy may have set.
 - **`expand` stops after 30 seconds in total.** Paths that aren't loaded by then are left out, and the log says so.
 
 ### Security
