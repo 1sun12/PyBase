@@ -1,12 +1,10 @@
 // Webhooks: where record changes are sent. They are part of the settings, and sending the list replaces it.
 import { api } from "./api.js";
 import { confirmDialog, el, field, form, message } from "./dom.js";
-import { button, copyButton } from "./inputs.js";
+import { button, copyButton, same } from "./inputs.js";
 
 const EVENTS = ["create", "update", "delete"];
 const HISTORY = 20; // deliveries that are shown for a webhook
-
-const reload = () => window.dispatchEvent(new CustomEvent("collections"));
 
 /**
  * Change the list. Sending it replaces it, and a webhook that is left out is deleted, so `change` gets the list as it is
@@ -88,10 +86,29 @@ function deliveries(items, again) {
 }
 
 export async function webhooksPage(view) {
-  const [{ webhooks }, { items: collections }] = await Promise.all([
-    api("GET", "settings?fields=webhooks"),
-    api("GET", "collections?perPage=1000&skipTotal=1&sort=name&fields=id,name,type,system"),
-  ]);
+  const list = el("ul", { class: "webhooks" });
+  const none = el("p", {}, "No webhooks yet.");
+  let collections;
+  let cards = []; // {webhook, node, showState}
+
+  /** Show the webhooks as they are now. A card stays if only its switch changed, because someone may be typing in it. */
+  async function load() {
+    const [{ webhooks }, { items }] = await Promise.all([
+      api("GET", "settings?fields=webhooks"),
+      api("GET", "collections?perPage=1000&skipTotal=1&sort=name&fields=id,name,type,system"),
+    ]);
+    collections = items;
+    cards = webhooks.map((webhook) => {
+      const old = cards.find((c) => c.webhook.id === webhook.id);
+      if (!old || !same({ ...old.webhook, enabled: webhook.enabled }, webhook)) return card(webhook);
+      old.webhook.enabled = webhook.enabled;
+      old.showState();
+      return old;
+    });
+    list.replaceChildren(...cards.map(({ node }) => node));
+    none.hidden = cards.length > 0;
+  }
+
   const nameOf = (id) => collections.find((c) => c.id === id)?.name ?? "a deleted collection";
 
   const card = (webhook) => {
@@ -129,18 +146,28 @@ export async function webhooksPage(view) {
           throw error;
         }
         message("Saved.");
-        reload();
+        await load();
+        cards.find((c) => c.webhook.id === webhook.id)?.node.querySelector("summary").focus();
       },
     }));
-    return el("li", { class: "webhook" },
-      el("div", { class: "title" }, el("h2", {}, webhook.name), el("span", { class: webhook.enabled ? "" : "muted" }, webhook.enabled ? "On" : "Off")),
+    const state = el("span", {});
+    const toggle = button("", act(async () => {
+      await changeOne({ id: webhook.id, enabled: !webhook.enabled });
+      await load();
+    }));
+    const showState = () => {
+      state.textContent = webhook.enabled ? "On" : "Off";
+      state.className = webhook.enabled ? "" : "muted";
+      toggle.textContent = webhook.enabled ? "Switch off" : "Switch on";
+      toggle.ariaLabel = `Switch ${webhook.name} ${webhook.enabled ? "off" : "on"}`;
+    };
+    showState();
+    const node = el("li", { class: "webhook" },
+      el("div", { class: "title" }, el("h2", {}, webhook.name), state),
       el("p", {}, el("code", {}, webhook.url)),
       el("p", { class: "muted" }, `${webhook.events.join(", ")} in ${webhook.collections.map(nameOf).join(", ")}. The secret is set.`),
       el("div", { class: "buttons" },
-        button(webhook.enabled ? "Switch off" : "Switch on", act(async () => {
-          await changeOne({ id: webhook.id, enabled: !webhook.enabled });
-          reload();
-        }), { "aria-label": `Switch ${webhook.name} ${webhook.enabled ? "off" : "on"}` }),
+        toggle,
         button("Send a test", act(async () => {
           const { status } = await api("POST", "settings/test/webhook", { id: webhook.id });
           result.textContent = `The receiver answered with ${status}.`;
@@ -152,11 +179,14 @@ export async function webhooksPage(view) {
           if (!sure) return;
           await changeList((all) => all.filter(({ id }) => id !== webhook.id));
           message(`${webhook.name} is deleted.`);
-          reload();
+          await load();
+          view.parentElement?.focus();
         }), { class: "risky", "aria-label": `Delete ${webhook.name}` })),
       problem, result, history, editing);
+    return { webhook, node, showState };
   };
 
+  await load();
   // a new webhook shows its secret once, in the answer that adds it
   const secretNode = el("div", {});
   const adding = editor({
@@ -175,8 +205,12 @@ export async function webhooksPage(view) {
         el("h2", {}, `${added.name} is added`),
         el("p", {}, "Save its secret now. The receiver needs it to check the requests, and it won't be shown again."),
         el("pre", {}, added.secret),
-        el("div", { class: "buttons" }, copyButton("Copy", () => added.secret), button("I have saved it", reload))));
+        el("div", { class: "buttons" }, copyButton("Copy", () => added.secret), button("I have saved it", () => {
+          secretNode.replaceChildren();
+          view.parentElement?.focus();
+        }))));
       adding.reset();
+      await load();
     },
   });
 
@@ -185,6 +219,6 @@ export async function webhooksPage(view) {
     el("h1", {}, "Webhooks"),
     el("p", { class: "muted" }, "PyBase sends every change that fits, with the whole record, to these addresses, whatever the API rules of the collection are. Hidden fields and passwords are never sent."),
     secretNode,
-    webhooks.length ? el("ul", { class: "webhooks" }, ...webhooks.map((webhook) => card(webhook))) : el("p", {}, "No webhooks yet."),
+    list, none,
     el("section", { "aria-label": "Add a webhook" }, el("h2", {}, "Add a webhook"), adding));
 }
