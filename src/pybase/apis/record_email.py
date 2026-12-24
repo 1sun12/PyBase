@@ -10,6 +10,7 @@ from typing import Any
 from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request
+from pybase.apis.rate_limit import _client_key
 from pybase.apis.record_auth import auth_collection, require_same_collection
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.router import RequestEvent, Router, bind_body
@@ -25,7 +26,8 @@ from pybase.tools.validation import ValidationError, ValidationErrors, collect, 
 __all__ = ["bind_record_email_api"]
 
 RESEND_SECONDS = 120
-EMAIL_CHANGES_PER_HOUR = 5
+EMAIL_CHANGES_PER_HOUR = 5  # for one account, and for one new address
+EMAIL_CHANGES_PER_CLIENT = 20  # an hour, for one IP address
 _SUPERUSERS = "_superusers"
 
 
@@ -49,6 +51,12 @@ def check_email(value: str) -> None:
     length(value, 1, 255)
     if not _EMAIL.match(value):
         raise ValidationError("validation_is_email", "must be a valid email address")
+
+
+def _mailbox(email: str) -> str:
+    """Who gets the mail for ``email``. Many services ignore the case, what follows a "+", and dots."""
+    name, _, domain = email.lower().rpartition("@")
+    return f"{name.partition('+')[0].replace('.', '')}@{domain}"
 
 
 def _claim(token: str, name: str) -> str:
@@ -196,7 +204,12 @@ def bind_record_email_api(router: Router) -> None:
 
         check({"newEmail": check_new})
         # always on: this sends mail to an address the caller picks, so it must not be usable for spam
-        if not e.app.limiter.allow(("emailChange", col["id"], e.auth.id), EMAIL_CHANGES_PER_HOUR, 3600):
+        limits = [
+            (("emailChange", col["id"], e.auth.id), EMAIL_CHANGES_PER_HOUR),
+            (("emailChange-ip", _client_key(e.ip)), EMAIL_CHANGES_PER_CLIENT),
+            (("emailChange-to", _mailbox(new_email)), EMAIL_CHANGES_PER_HOUR),  # last: a refused request doesn't count for the address
+        ]
+        if not all(e.app.limiter.allow(key, limit, 3600) for key, limit in limits):
             raise ApiError(429)
 
         def respond(ev: RecordEmailChangeRequestEvent) -> None:

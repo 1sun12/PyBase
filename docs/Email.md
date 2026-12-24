@@ -100,7 +100,9 @@ POST /api/collections/{collection}/request-email-change
 { "newEmail": "new@example.com" }
 ```
 
-The link is sent to the **new** address. Unlike the other two requests, this one waits for the email and returns 400 if it can't be sent. Each user can ask 5 times per hour, then gets 429. To confirm, the password is needed too:
+The link is sent to the **new** address. Unlike the other two requests, this one waits for the email and returns 400 if it can't be sent. Per hour, it can be asked for 5 times by one user, 5 times for one new address, and 20 times from one IP address (for IPv6, one /64 network). Further requests get 429. For these limits, `ann.lee+shop@example.com` and `annlee@example.com` are the same address. Behind a proxy, set [`trustedProxy`](Settings.md#behind-a-proxy), or all visitors together count as one IP address.
+
+To confirm, the password is needed too:
 
 ```http
 POST /api/collections/{collection}/confirm-email-change
