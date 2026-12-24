@@ -19,7 +19,7 @@ Everything is stored in SQLite, in one folder. PyBase implements an existing, wi
 
 ## Three apps built with it
 
-Each demo starts with one command and brings its own sample data. [Try them](https://github.com/1sun12/PyBase/blob/main/demos/README.md)
+These demos are in the repository, with sample data included. [Try them](https://github.com/1sun12/PyBase/blob/main/demos/README.md)
 
 <a href="https://github.com/1sun12/PyBase/blob/main/demos/README.md#fall-line-a-game"><img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/game.png" width="100%" alt="The three best runs ski with you. Four skiers on a slalom course, next to a list of the best times."></a>
 
