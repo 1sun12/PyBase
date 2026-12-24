@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fall Line</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="game.js"></script>
+
+<canvas id="slope" aria-label="The ski slope"></canvas>
+
+<div id="clock" hidden><span id="time">0.00</span><span id="split"></span></div>
+
+<form id="start">
+  <h1>Fall Line</h1>
+  <p id="message">Steer with the arrow keys, or hold the left or right half of the screen. Ski between the flags: each gate you miss costs two seconds.</p>
+  <label>Your name <input id="name" maxlength="16" required autocomplete="nickname" placeholder="Name on the board"></label>
+  <button>Ski</button>
+</form>
+
+<section id="board" aria-live="polite">
+  <h2>Best times</h2>
+  <ol id="runs"></ol>
+</section>
+</html>
