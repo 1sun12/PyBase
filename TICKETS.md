@@ -88,10 +88,10 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#194](https://github.com/1sun12/PyBase/issues/194) | Passwords and line breaks from URLs end up in the logs | 0.2.9 | `fix/0110-log-urls` | CodeDemon | done |  | #74, #195 |
 | [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | done |  | #77, #194 |
 | [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | done |  | #103 |
-| [#276](https://github.com/1sun12/PyBase/issues/276) | Test password fields in realtime filters, and correct two lines of the docs | 0.2.9 | `test/0136-realtime-password-filter` | 1sun12 | in review |  |  |
+| [#276](https://github.com/1sun12/PyBase/issues/276) | Test password fields in realtime filters, and correct two lines of the docs | 0.2.9 | `test/0136-realtime-password-filter` | 1sun12 | done |  |  |
 | [#274](https://github.com/1sun12/PyBase/issues/274) | Remove two pieces of duplicate code | 0.2.9 | `refactor/0135-duplicates` | 1sun12 | done |  |  |
-| [#272](https://github.com/1sun12/PyBase/issues/272) | Dashboard: half-typed webhooks get lost, and clearing the logs can leave another page | 0.2.9 | `fix/0134-webhook-edits` | 1sun12 | in review |  |  |
-| [#270](https://github.com/1sun12/PyBase/issues/270) | Dashboard: large numbers in a json field are rounded | 0.2.9 | `fix/0133-large-json-numbers` | 1sun12 | in review |  |  |
+| [#272](https://github.com/1sun12/PyBase/issues/272) | Dashboard: half-typed webhooks get lost, and clearing the logs can leave another page | 0.2.9 | `fix/0134-webhook-edits` | 1sun12 | done |  |  |
+| [#270](https://github.com/1sun12/PyBase/issues/270) | Dashboard: large numbers in a json field are rounded | 0.2.9 | `fix/0133-large-json-numbers` | 1sun12 | done |  |  |
 | [#268](https://github.com/1sun12/PyBase/issues/268) | A filter can read the hash of a password field | 0.2.9 | `fix/0132-password-filter` | 1sun12 | done |  |  |
 | [#265](https://github.com/1sun12/PyBase/issues/265) | Dashboard: input can get lost in the settings and in a record | 0.2.9 | `fix/0131-lost-input` | 1sun12 | done |  |  |
 | [#264](https://github.com/1sun12/PyBase/issues/264) | Behind an https proxy, a redirect for a slash leads to http | 0.2.9 | `fix/0130-https-redirects` | 1sun12 | done |  |  |
