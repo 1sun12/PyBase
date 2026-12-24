@@ -461,7 +461,8 @@ class _Runner:
         f = _field(coll, name)
         if f is None:
             return self._null_or(f"unknown field {name!r}")
-        if f.get("hidden") and not self.r.allow_hidden:
+        # a password is never in an answer, but comparing it would show its hash, one character at a time
+        if (f.get("hidden") or f["type"] == "password") and not self.r.allow_hidden:
             raise ResolveError(f"non-filterable field {name!r}")
         col = f"{self.alias}.{columnify(name)}"
         mm_col = f"{self.mm_alias}.{columnify(name)}"
