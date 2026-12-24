@@ -52,7 +52,7 @@ GET /api/files/{collection}/{recordId}/{filename}
 | `download` | `1` sends the file as a download, whatever its type. |
 | `token` | A file token, for protected files. |
 
-Images (except SVG), audio, video and PDFs open in the browser. Every other type is sent as a download, so an uploaded page or script never runs on your server's address. Range requests are supported.
+Images (except SVG), audio, video and PDFs open in the browser. Every other type is sent as a download, so an uploaded page or script never runs on your server's address. Scripts are sent as `text/plain`, so a `<script>` tag can't run them either. This means that a website can't load its own scripts from the file storage. Range requests are supported.
 
 Returns 404 if the collection, record or file doesn't exist.
 

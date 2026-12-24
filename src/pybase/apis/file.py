@@ -107,7 +107,8 @@ def bind_file_api(router: Router) -> None:
             mime = storage.content_type(ev.served_path)
             inline = mime in _INLINE_TYPES and not to_bool(e.request.query_params.get("download", ""))
             ev.response = FileResponse(
-                storage.path(ev.served_path), headers=_HEADERS, media_type=mime,
+                # a script tag runs a download too, unless its type says that it's no script
+                storage.path(ev.served_path), headers=_HEADERS, media_type="text/plain" if mime == "text/javascript" else mime,
                 filename=ev.served_name, content_disposition_type="inline" if inline else "attachment",
             )  # fmt: skip
 
