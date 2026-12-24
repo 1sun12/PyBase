@@ -88,7 +88,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#194](https://github.com/1sun12/PyBase/issues/194) | Passwords and line breaks from URLs end up in the logs | 0.2.9 | `fix/0110-log-urls` | CodeDemon | done |  | #74, #195 |
 | [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | done |  | #77, #194 |
 | [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | done |  | #103 |
-| [#259](https://github.com/1sun12/PyBase/issues/259) | An encoded slash at the end of an address can lead to another place | 0.2.9 | `fix/0128-slash-redirects` | 1sun12 | claimed |  |  |
+| [#259](https://github.com/1sun12/PyBase/issues/259) | An encoded slash at the end of an address can lead to another place | 0.2.9 | `fix/0128-slash-redirects` | 1sun12 | in review |  |  |
 | [#250](https://github.com/1sun12/PyBase/issues/250) | test_realtime_options fails on slow machines | 0.2.9 | `test/0125-realtime-options` | 1sun12 | done |  |  |
 | [#248](https://github.com/1sun12/PyBase/issues/248) | Dashboard: wrong result of a restore, and a deleted webhook is "Saved." | 0.2.9 | `fix/0124-restore-and-webhook-messages` | 1sun12 | in review |  |  |
 | [#238](https://github.com/1sun12/PyBase/issues/238) | Lowest pytest version is too low, and SMTP defaults in the docs are wrong | 0.2.9 | `chore/0123-pytest-and-email-docs` | 1sun12 | done |  |  |
