@@ -1,0 +1,20 @@
+/* Webhooks. */
+.view > .webhooks { display: flex; flex-direction: column; gap: 14px; margin-block: 14px; padding: 0; list-style: none; }
+.webhook { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: var(--frame); }
+.webhook .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.webhook code { font: 13px var(--mono); overflow-wrap: anywhere; }
+.webhook summary { color: var(--link); cursor: pointer; }
+.webhook details > form { max-width: 640px; }
+.view > section[aria-label="Add a webhook"] { display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin-top: 26px; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.choices legend { padding: 0 0 6px; color: var(--muted); font-size: 13px; }
+.choices label { display: flex; align-items: center; gap: 6px; }
+.choices input { width: 16px; height: 16px; margin: 0; }
+.secret { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; border-radius: 10px; background: var(--selected); }
+.secret pre { align-self: stretch; }
+
+@media (max-width: 760px) {
+  .view > .webhooks { padding-inline: 16px; }
+  .choices input { width: 22px; height: 22px; }
+  .choices label { min-height: 32px; }
+}
