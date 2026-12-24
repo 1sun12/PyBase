@@ -29,7 +29,7 @@ from pybase.tools.search.filter import (
 )
 from pybase.tools.search.provider import columnify
 
-__all__ = ["RecordFieldResolver", "RequestInfo", "ResolveError", "can_access_record", "json_each", "json_extract"]
+__all__ = ["RecordFieldResolver", "RequestInfo", "ResolveError", "can_access_record", "is_one_of", "json_each", "json_extract"]
 
 MAX_NESTED_RELS = 6
 MULTI_VALUE_TYPES = ("select", "relation", "file")
@@ -102,12 +102,12 @@ def json_array_length(column: str) -> str:
     )
 
 
-def _in(column: str, values: list[str]) -> Expr:
-    names = ["p" + pseudorandom(10) for _ in values]
-    params = dict(zip(names, values, strict=True))
+def is_one_of(column: str, values: list[str]) -> Expr:
+    """``column`` is in ``values``, as one parameter: SQLite takes quadratic time for many named ones."""
+    name = "p" + pseudorandom(10)
     if len(values) == 1:
-        return Expr(f"[[{column}]]={{:{names[0]}}}", params)
-    return Expr(f"[[{column}]] IN ({', '.join('{:' + n + '}' for n in names)})", params)
+        return Expr(f"[[{column}]]={{:{name}}}", {name: values[0]})
+    return Expr(f"[[{column}]] IN (SELECT value FROM json_each({{:{name}}}))", {name: json.dumps(values)})
 
 
 def _split_modifier(prop: str) -> tuple[str, str]:
@@ -293,11 +293,11 @@ class _Runner:
         if not ids:
             return ResolverResult("NULL")
         self.alias = columnify(f"__data-{rel['name']}-{f['name']}") + self.r.suffix
-        self.r.register_join(rel["name"], self.alias, _in(f"{self.alias}.id", ids))
+        self.r.register_join(rel["name"], self.alias, is_one_of(f"{self.alias}.id", ids))
         if is_multiple(f):
             self.with_mm = True
         self.mm_alias = "__mm-" + self.alias
-        self.mm.joins.append(self.r.join_spec(rel["name"], self.mm_alias, _in(f"{self.mm_alias}.id", ids)))
+        self.mm.joins.append(self.r.join_spec(rel["name"], self.mm_alias, is_one_of(f"{self.mm_alias}.id", ids)))
         self.collection = rel
         self.props = self.props[3:]
         return self.active_props()

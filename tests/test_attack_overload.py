@@ -152,6 +152,24 @@ def test_all_lookups_of_expand_share_one_time_limit(app, client, su, ask, target
     assert status == 200 and seconds < 3  # 0.6 for each of the 6 steps and for the page
 
 
+def test_many_ids_are_looked_up_quickly(app, client, su, ask, targets):
+    """SQLite takes quadratic time for many named parameters, and no time limit ends that."""
+    for name in ("owned", "public"):
+        assert client.patch(f"/api/collections/{name}", headers=su, json={"listRule": "", "viewRule": ""}).status_code == 200
+    r = client.post("/api/collections", headers=su, json={"name": "tagged", "createRule": "@request.body.many.title != 'x'", "fields": [
+        {"type": "relation", "name": "many", "maxSelect": 100_000, "collectionId": app.find_collection("public")["id"]}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    with app.db.write() as tx:
+        tx.executemany("INSERT INTO `owned` (`id`, `title`) VALUES (?, '')", [(f"o{i:014}",) for i in range(100)])
+        tx.executemany("INSERT INTO `public` (`id`, `title`, `next`) VALUES (?, '', ?)", [(f"p{i:014}", f"o{i % 100:014}") for i in range(40_000)])
+    status, seconds = ask("10.0.0.1", "GET", f"{OWNED}?perPage=200&expand=public_via_next")
+    assert status == 200 and seconds < 5
+    r = client.get(f"{OWNED}/o{0:014}?expand=public_via_next").json()
+    assert len(r["expand"]["public_via_next"]) == 400
+    status, seconds = ask("10.0.0.1", "POST", "/api/collections/tagged/records", json={"many": [f"p{i:014}" for i in range(20_000)]})
+    assert status == 200 and seconds < 5
+
+
 def test_slow_requests_from_a_few_addresses_leave_room_for_others(ask, endless, monkeypatch):
     monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 3)
     with ThreadPoolExecutor(40) as pool:

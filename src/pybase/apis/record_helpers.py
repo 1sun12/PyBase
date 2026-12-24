@@ -15,7 +15,7 @@ from pybase.core.events import RecordEnrichEvent
 from pybase.core.expand import expand_records
 from pybase.core.fields import to_unique_strings
 from pybase.core.record import PasswordValue, Record
-from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, snakecase
+from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, is_one_of, snakecase
 from pybase.tools.dbx import Expr, SelectQuery, compile, time_limit
 from pybase.tools.filesystem import File
 from pybase.tools.search.provider import columnify
@@ -224,8 +224,7 @@ def _expand_fetch(app: Any, info: RequestInfo) -> Any:
             log.warning("only superusers can expand field %r to the records of %r", field["name"], col["name"])
             return []
         q = records.record_query(col)
-        names = {f"e{i}": rid for i, rid in enumerate(ids)}
-        q.and_where(Expr(f"[[{col['name']}.id]] IN ({', '.join('{:' + n + '}' for n in names)})", names))
+        q.and_where(is_one_of(f"{col['name']}.id", ids))
         if not info.is_superuser() and col["viewRule"]:
             resolver = RecordFieldResolver(app.db.conn(), col, info, True)
             q.and_where(build_filter(col["viewRule"], resolver))
@@ -257,8 +256,7 @@ def _resolve_flags(app: Any, records_list: list[Record], info: RequestInfo) -> N
         conn = app.db.conn()
         q = records.record_query(col)
         q.select = [f"[[{col['name']}.id]]"]
-        names = {f"m{i}": r.id for i, r in enumerate(records_list)}
-        q.and_where(Expr(f"[[{col['name']}.id]] IN ({', '.join('{:' + n + '}' for n in names)})", names))
+        q.and_where(is_one_of(f"{col['name']}.id", [r.id for r in records_list]))
         resolver = RecordFieldResolver(conn, col, info, True)
         try:
             q.and_where(build_filter(rule, resolver))
