@@ -113,26 +113,48 @@ A desktop app for the lists a shared flat needs. What Ben ticks off is ticked of
 
 ## Get started
 
-### 1. Install
+### Install from pip / PyPI
 
-```sh
-pip install pybase-io
-```
+PyBase is [`pybase-io`](https://pypi.org/project/pybase-io/) on PyPI, and needs Python 3.12 or newer. These steps use [uv](https://docs.astral.sh/uv/):
 
-It needs Python 3.12 or newer.
+1. Make a folder for your project:
 
-### 2. Start the server
+   ```sh
+   mkdir my-app && cd my-app
+   ```
 
-Create a superuser, then start the server:
+2. Make a virtual environment and activate it:
 
-```sh
-pybase superuser upsert EMAIL PASSWORD
-pybase serve
-```
+   ```sh
+   uv venv --python 3.12
+   source .venv/bin/activate
+   ```
+
+   Activate it again in every new terminal. On Windows, that's `.venv\Scripts\activate`.
+
+3. Install PyBase:
+
+   ```sh
+   uv pip install pybase-io
+   ```
+
+4. Create a superuser, with your own email address and password. This is your login for the dashboard:
+
+   ```sh
+   pybase superuser upsert EMAIL PASSWORD
+   ```
+
+5. Start the server:
+
+   ```sh
+   pybase serve
+   ```
 
 The dashboard is now at `http://127.0.0.1:8090/_/`, and the API at `http://127.0.0.1:8090/api/`. Data is kept in `./pb_data`. Change it with `--dir`, and the address with `--http`.
 
-### 3. Create a collection
+**Without uv**, use `python3 -m venv .venv` instead of `uv venv --python 3.12` in step 2, and `pip install pybase-io` in step 3.
+
+### Create a collection
 
 Use the dashboard, or `curl` and `jq`:
 
@@ -149,7 +171,7 @@ curl -X POST http://127.0.0.1:8090/api/collections -H "Authorization: $TOKEN" \
 
 Anyone can now read `posts`, because its list and view rules are empty (`""`). Only superusers can write to it, because the other rules are missing (`null`). A rule can also be a filter, such as `author = @request.auth.id`.
 
-### 4. Add your own Python
+### Add your own Python
 
 <img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/hook-side.png" width="420" align="right" alt="Your code runs in the middle of the save. A post goes in with only a title, and comes out with a slug.">
 
