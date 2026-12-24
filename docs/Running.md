@@ -10,7 +10,7 @@ PyBase is **pre-alpha**. It hasn't had a security review yet, so don't use it fo
 | `pybase superuser upsert EMAIL PASSWORD` | Creates a superuser, or changes its password |
 | `pybase superuser otp EMAIL` | Makes a one-time code for a superuser, for when [two-step login](Auth.md#superusers) is on and email doesn't work |
 | `pybase superuser ips [ADDRESS ...]` | Limits superusers to [these IP addresses and subnets](Settings.md#superuser-addresses), or allows every address again if you give none. Restart the server afterwards |
-| `pybase migrate create NAME`, `up`, `down [COUNT]` | Writes, runs or undoes [migration files](Migrations.md) |
+| `pybase migrate create NAME`, `collections`, `up`, `down [COUNT]` | Writes, runs or undoes [migration files](Migrations.md) |
 | `pybase --version` | Shows the version |
 
 | Option | Default | |
