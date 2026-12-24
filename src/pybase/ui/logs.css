@@ -1,0 +1,23 @@
+/* The logs, next to the styles of the list of records. */
+.error-text { color: var(--danger); }
+.warning-text { color: #f0c86a; }
+.risky { color: var(--danger); }
+.view > .check { flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 8px; }
+.view > .check label { color: inherit; font-size: inherit; }
+.view > .check input { width: 16px; height: 16px; margin: 0; }
+.table td.message { max-width: 720px; }
+
+.chart [role="group"] { display: flex; align-items: stretch; gap: 2px; height: 96px; margin-top: 10px; border-bottom: 1px solid var(--border); }
+.chart button { flex: 1; min-width: 0; height: auto; padding: 0; display: flex; align-items: flex-end; border-radius: 2px; background: none; }
+.chart button span { width: 100%; border-radius: 2px 2px 0 0; background: #4c5d70; }
+.chart button:enabled span { min-height: 3px; } /* one entry next to thousands */
+.chart button:enabled:hover { background: var(--button); }
+.chart button:disabled { cursor: default; }
+.chart [aria-pressed="true"] { background: var(--selected); }
+.chart [aria-pressed="true"] span { background: var(--primary); }
+.chart .ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; }
+
+@media (max-width: 760px) {
+  .view > .check input { width: 22px; height: 22px; }
+  .chart [role="group"] { gap: 1px; }
+}

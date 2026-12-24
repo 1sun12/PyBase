@@ -103,4 +103,4 @@ The API is compatible with the official JavaScript SDK of the project PyBase is 
 
 ## Not available yet
 
-S3 storage. The [dashboard](Running.md#dashboard) can't create or edit records, or show logs yet.
+S3 storage. The [dashboard](Running.md#dashboard) can't create or edit records yet.

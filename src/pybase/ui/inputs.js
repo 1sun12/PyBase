@@ -1,5 +1,5 @@
 // The inputs of the larger forms. Each hands its value to `change`, in the shape that the API wants.
-import { el, field } from "./dom.js";
+import { el, field, message } from "./dom.js";
 
 /** An input for one option, which is [kind, label, hint]. `change(value)` gets the value in the shape of the API. */
 export function optionInput([kind, label, hint], name, value, change, { locked = false, collections = [] } = {}) {
@@ -74,3 +74,13 @@ export function jsonView(value) {
   const parts = JSON.stringify(value, (key, inner) => (["secret", "clientSecret", "password"].includes(key) ? "(hidden)" : inner), 2).split(/("(?:[^"\\]|\\.)*"(?::)?)/);
   return el("pre", {}, ...parts.map((part, i) => (i % 2 ? el("span", { class: part.endsWith(":") ? "json-key" : "json-text" }, part) : part)));
 }
+
+/** Copies what `text()` returns. Browsers only allow that over https and on this computer, so say when it didn't work. */
+export const copyButton = (label, text) => button(label, async () => {
+  try {
+    await navigator.clipboard.writeText(text());
+    message("Copied.");
+  } catch {
+    message("The browser doesn't allow copying here. Select the text instead.");
+  }
+});

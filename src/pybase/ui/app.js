@@ -4,6 +4,7 @@ import { editCollectionPage, newCollectionPage, systemCollectionsPage } from "./
 import { el } from "./dom.js";
 import { emailPage } from "./email.js";
 import { loginPage } from "./login.js";
+import { logPage, logsPage } from "./logs.js";
 import { recordsPage } from "./records.js";
 import { settingsPage } from "./settings.js";
 
@@ -13,13 +14,15 @@ const PAGES = [
   [/^\/new-collection$/, newCollectionPage],
   [/^\/system-collections$/, systemCollectionsPage],
   [/^\/collections\/([^/]+)\/edit$/, editCollectionPage],
+  [/^\/logs$/, logsPage],
+  [/^\/logs\/([^/]+)$/, logPage],
   [/^\/settings$/, settingsPage],
   [/^\/$/, home],
   [/^\/collections\/([^/]+)$/, recordsPage],
 ];
 
 // The pages of the server, below the collections in the menu.
-const SERVER = [["Settings", "#/settings"]];
+const SERVER = [["Logs", "#/logs"], ["Settings", "#/settings"]];
 
 const root = document.getElementById("root");
 let frame = null; // a promise of {node, name, collections, links, menu, main}
