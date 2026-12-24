@@ -332,8 +332,15 @@ def test_a_repeated_header_counts_once(client, app, su, targets):
         assert batch(client, headers, "PATCH", url, {"title": "x"}).status_code == (200 if works else 400)
     assert seen == ["203.0.113.2"]
 
-    own = {"requests": [{"method": "PATCH", "url": url, "body": {}, "headers": {"X-Key": "right"}}]}  # an item's own header replaces the others
-    assert client.post("/api/batch", headers=[("X-Key", "wrong"), ("X-Key", "no")], json=own).status_code == 200
+
+def test_a_batch_item_cannot_replace_a_real_header(client, app, su, targets):
+    """A rule may check a header that a proxy sets, so the client can't change it for one item. It can add others."""
+    assert client.patch(f"{URL}/public", headers=su, json={"updateRule": "@request.headers.x_key = 'right'"}).status_code == 200
+    app.save_settings({"batch": {"enabled": True}})
+    for name in ("X-Key", "x-key", "X_Key"):
+        item = {"method": "PATCH", "url": f"{URL}/public/records/{targets['public'].id}", "body": {}, "headers": {name: "right"}}
+        assert client.post("/api/batch", headers={"X-Key": "wrong"}, json={"requests": [item]}).status_code == 400, name
+        assert client.post("/api/batch", json={"requests": [item]}).status_code == 200, name
 
 
 def test_a_repeated_file_token_counts_once(client, app, su, visitors, targets):

@@ -67,9 +67,10 @@ def run_record_request(
     """Run a record route from inside another request, with the same login, rules, hooks and rate limits."""
     route = _BASE + ("" if record_id is None else "/{id}")
     handler = next(h for verb, path, h in router.routes if (verb, path) == (method, route))
-    own = headers or {}
-    # a list, because a repeated header has to stay one: rules use the first value, and `ip` the last
-    merged = [*own.items(), *((k, v) for k, v in e.request.headers.items() if k not in ("content-type", "content-length", *own))]
+    # the real ones come first and win: rules may check a header that a proxy sets. A list, because a repeated
+    # header has to stay one: rules use its first value, and `ip` its last
+    merged = [(k, v) for k, v in e.request.headers.items() if k not in ("content-type", "content-length")]
+    merged += [(k, v) for k, v in (headers or {}).items() if k not in e.request.headers]
     scope = {
         **e.request.scope,
         "method": method,
