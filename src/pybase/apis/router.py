@@ -366,15 +366,17 @@ def _other_slash(request: Request, routes: list[Route]) -> str:
     """The address with a slash added to its end, or without the ones there, if a route has that one. Else "".
 
     It stays encoded, and an encoded slash doesn't count: ``records/..%2F`` would become ``records/..``, which clients
-    shorten, so a request for a record would reach its collection.
+    shorten, so a request for a record would reach its collection. It has no scheme and host, because behind a proxy
+    the server doesn't know that the client uses https, and the next request would send its login unencrypted.
     """
     raw = request.scope.get("raw_path") or quote(request.scope["path"]).encode()
     other = raw.rstrip(b"/") if raw.endswith(b"/") else raw + b"/"
     scope = {**request.scope, "path": unquote(other)}
-    if not other or all(route.matches(scope)[0] is Match.NONE for route in routes):
+    # a client would read what follows two slashes as a host
+    if not other or other.startswith(b"//") or all(route.matches(scope)[0] is Match.NONE for route in routes):
         return ""
     query = request.url.query
-    return f"{request.url.scheme}://{request.url.netloc}{quote(other, safe='/%')}" + (f"?{query}" if query else "")
+    return quote(other, safe="/%") + (f"?{query}" if query else "")
 
 
 def _text(raw: bytes, limit: int = 2000) -> str:
