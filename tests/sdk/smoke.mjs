@@ -32,6 +32,7 @@ pb.authStore.clear(); // the rest runs as a guest, then as the user
 // --- health
 const health = await pb.health.check();
 assert.equal(health.code, 200);
+assert.deepEqual(health.data, {});
 
 // --- create, view, update
 const created = await notes.create({ title: "first", rank: 1, tags: ["a"] });
@@ -200,6 +201,7 @@ const lockedEvents = [];
 await pb.collection("locked").subscribe("*", (e) => lockedEvents.push(e));
 const admin = new Client(process.argv[2]);
 await admin.collection("_superusers").authWithPassword(process.env.SU_EMAIL, process.env.SU_PASSWORD);
+assert.equal((await admin.health.check()).data.canBackup, true);
 const live = await notes.create({ title: "live" });
 await notes.update(live.id, { title: "live2" });
 await notes.delete(live.id);
@@ -217,5 +219,56 @@ assert.ok(jobs.every((j) => j.id && j.expression));
 if (jobs.length) await admin.crons.run(jobs[0].id);
 await assert.rejects(admin.crons.run("missing"), (e) => e.status === 404);
 await assert.rejects(pb.crons.getFullList(), (e) => e.status === 401);
+
+// --- backups
+await admin.backups.create("smoke.zip");
+await assert.rejects(admin.backups.create("smoke.zip"), (e) => e.status === 400 && e.response.data.name.code === "validation_backup_name_exists");
+const backupUrl = admin.backups.getDownloadURL(await admin.files.getToken(), "smoke.zip");
+const zip = await (await fetch(backupUrl)).blob();
+assert.equal((await admin.backups.getFullList())[0].size, zip.size);
+await admin.backups.upload({ file: new File([zip], "copy.zip") });
+assert.deepEqual((await admin.backups.getFullList()).map((b) => b.key), ["copy.zip", "smoke.zip"]);
+for (const key of ["copy.zip", "smoke.zip"]) await admin.backups.delete(key);
+assert.deepEqual(await admin.backups.getFullList(), []);
+await assert.rejects(pb.backups.create("x.zip"), (e) => e.status === 401);
+
+// --- logs
+await assert.rejects(admin.send("/api/logs-smoke-missing", {}), (e) => e.status === 404);
+let entries = { items: [] };
+for (let i = 0; i < 250 && !entries.items.length; i++) {
+  await sleep(40); // the logs are written in groups
+  entries = await admin.logs.getList(1, 5, { filter: 'data.url = "/api/logs-smoke-missing"' });
+}
+const entry = entries.items[0];
+assert.equal(entry.level, 8);
+assert.equal(entry.data.status, 404);
+assert.equal((await admin.logs.getOne(entry.id)).message, entry.message);
+assert.ok((await admin.logs.getStats({ filter: "level = 8" })).every((s) => s.total > 0 && s.date.endsWith(":00:00.000Z")));
+await assert.rejects(pb.logs.getList(), (e) => e.status === 401);
+
+// --- webhook deliveries: the SDK has no method for them
+assert.deepEqual((await admin.send("/api/webhooks/deliveries", {})).items, []);
+
+// --- restore: the server restarts with the data of the backup
+await admin.settings.update({ meta: { appName: "before" } });
+await admin.backups.create("restore.zip");
+await admin.settings.update({ meta: { appName: "after" } });
+await assert.rejects(admin.backups.restore("missing.zip"), (e) => e.status === 400);
+await admin.backups.restore("restore.zip");
+let appName = "";
+for (let i = 0; i < 250 && appName !== "before"; i++) {
+  await sleep(40);
+  appName = await admin.settings.getAll().then((s) => s.meta.appName, () => ""); // refused while it restarts
+}
+assert.equal(appName, "before");
+assert.equal((await admin.backups.getFullList()).length, 1);
+
+// --- SQL
+await admin.collection("notes").create({ title: "by sql", rank: 3 });
+const found = await admin.sql.run("select title, rank from notes where title = 'by sql'");
+assert.deepEqual([found.columns.map((c) => c.name), found.rows], [["title", "rank"], [["by sql", "3"]]]);
+assert.equal((await admin.sql.run("delete from notes where title = 'by sql'")).affectedRows, 1);
+await assert.rejects(admin.sql.run("drop table notes"), (e) => e.status === 400);
+await assert.rejects(pb.sql.run("select 1"), (e) => e.status === 401);
 
 console.log("sdk smoke: ok");

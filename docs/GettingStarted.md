@@ -11,25 +11,53 @@ pybase superuser upsert admin@example.com a-long-password
 pybase serve
 ```
 
-The server runs at `http://127.0.0.1:8090`. All data is in the new `pb_data` folder. Leave the server running and open a second terminal.
-
-A **superuser** may do everything and manages the app. **Users** are the people who use your app, and only get what your rules allow.
-
-## 2. Log in as the superuser
+The server runs at `http://127.0.0.1:8090`. All data is in the new `pb_data` folder. Leave the server running, and open a second terminal for the later steps:
 
 ```sh
 API=http://127.0.0.1:8090/api
 JSON="Content-Type: application/json"
+```
 
+A **superuser** may do everything and manages the app. **Users** are the people who use your app, and only get what your rules allow.
+
+## 2. Create a collection
+
+A collection is a table with rules. This one has a title, a text and an author.
+
+Open the [dashboard](Dashboard.md) at `http://127.0.0.1:8090/_/`, log in as the superuser and choose "New collection". Its name is `posts`. Then use "Add field" three times:
+
+| Name | Type | Options |
+|---|---|---|
+| `title` | text | Required, longest length 200 |
+| `body` | editor | |
+| `author` | relation | Required, links to records of `users` |
+
+`created` and `updated` are there already. Now set the API rules. Copy the filters as they are:
+
+| Rule | Set it to | What it means |
+|---|---|---|
+| Who can list records | Everyone | Also without a login |
+| Who can view a record | Everyone | Also without a login |
+| Who can create records | `@request.auth.id != "" && author = @request.auth.id` | Logged-in users, and only with themselves as the author |
+| Who can change records | `author = @request.auth.id && @request.body.author:changed = false` | The author, who can't hand the post to someone else |
+| Who can delete records | `author = @request.auth.id` | The author |
+
+Choose "Create collection".
+
+**A rule that you don't set allows only superusers.** So a new collection is closed until you open it. More about rules: [Overview](Overview.md#api-rules) and [Filters](Filters.md).
+
+## 3. Or do the same with `curl`
+
+Skip this if you have just used the dashboard.
+
+```sh
 ADMIN=$(curl -s -X POST $API/collections/_superusers/auth-with-password -H "$JSON" \
   -d '{"identity": "admin@example.com", "password": "a-long-password"}' | jq -r .token)
 ```
 
 `$ADMIN` now holds a token that is valid for a day. Send it in the `Authorization` header.
 
-## 3. Create a collection
-
-A collection is a table with rules. This one has a title, a text and an author:
+Now create the collection:
 
 ```sh
 curl -s -X POST $API/collections -H "Authorization: $ADMIN" -H "$JSON" -d '{
@@ -48,17 +76,6 @@ curl -s -X POST $API/collections -H "Authorization: $ADMIN" -H "$JSON" -d '{
   ]
 }' | jq '{id, name}'
 ```
-
-The rules read like this:
-
-| Rule | Who may do it |
-|---|---|
-| `""` on list and view | Everyone, even without a login |
-| `createRule` | Logged-in users, and only with themselves as the author |
-| `updateRule` | The author, who can't hand the post to someone else |
-| `deleteRule` | The author |
-
-**A rule that is missing or `null` allows only superusers.** So a new collection is closed until you open it. More about rules: [Overview](Overview.md#api-rules) and [Filters](Filters.md).
 
 ## 4. Sign up and write a post
 

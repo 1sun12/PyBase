@@ -90,7 +90,7 @@ def test_a_running_job_is_not_started_twice_and_stop_waits_for_it(caplog):
 def test_the_api(client, app, su, user_auth):
     ran = threading.Event()
     app.cron.add("cleanup", "@daily", ran.set)
-    assert client.get("/api/crons", headers=su).json() == [{"id": "cleanup", "expression": "0 0 * * *"}]
+    assert client.get("/api/crons", headers=su).json()[0] == {"id": "cleanup", "expression": "0 0 * * *"}
     for headers, status in (({}, 401), (user_auth, 403)):
         assert client.get("/api/crons", headers=headers).status_code == status
         assert client.post("/api/crons/cleanup", headers=headers).status_code == status
@@ -107,3 +107,19 @@ def test_serve_starts_and_stops_the_jobs(app, monkeypatch):
     monkeypatch.setattr(serve.uvicorn, "run", lambda *a, **k: seen.append(app.cron._ticker.is_alive()))
     serve.serve(app, None, "127.0.0.1:0")
     assert seen == [True] and app.cron._ticker is None and app.cron._halted.is_set()
+
+
+def test_jobs_go_on_after_the_clock_was_set_back(monkeypatch):
+    cron, ticks = Cron(), []
+    # one minute after the other, then a second back over the edge of a minute, then half an hour back
+    clock = [600.0, 660.0, 659.5, 720.0, 661.0 - 1800, 720.0 - 1800]
+    monkeypatch.setattr("pybase.tools.cron.time.time", lambda: clock[0])
+    monkeypatch.setattr(cron, "tick", lambda moment: ticks.append(moment.timestamp()))
+
+    def wait(_seconds):
+        clock.pop(0)
+        return not clock
+
+    monkeypatch.setattr(cron._halted, "wait", wait)
+    cron._loop()
+    assert ticks == [660.0, 720.0, 661.0 - 1800, 720.0 - 1800]

@@ -7,6 +7,7 @@ file next to it with its content type, in the layout other compatible servers re
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -152,8 +153,22 @@ def file_name(value: Any) -> str:
 class LocalStorage:
     """Files under one directory, addressed by ``a/b/c`` keys that can't leave it."""
 
-    def __init__(self, root: str | Path) -> None:
+    def __init__(self, root: str | Path, backups: Any = None) -> None:
         self.root = Path(root)
+        self._backups = backups  # its `held` is a folder while a backup is made, else None
+
+    def _remove(self, path: Path) -> None:
+        """Delete a file. While a backup is made, move it away instead: the backup's records may still name it."""
+        held = self._backups.held if self._backups else None
+        if held is not None:
+            target = held / path.relative_to(self.root)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(path, target)  # it copies if `storage` is on another disk
+                return
+            except OSError:  # there is no such file, or the backup has just ended
+                pass
+        path.unlink(missing_ok=True)
 
     def path(self, key: str) -> Path:
         parts = key.split("/")
@@ -164,16 +179,18 @@ class LocalStorage:
     def exists(self, key: str) -> bool:
         return self.path(key).is_file()
 
-    def write(self, key: str, stream: BinaryIO, content_type: str, original_name: str = "") -> None:
+    def write(self, key: str, stream: BinaryIO, content_type: str, original_name: str = "", *, overwrite: bool = False) -> None:
         path = self.path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))  # never overwrite: the name could be another record's file
+        if not overwrite:  # reserve the name, which could be another record's file
+            os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
         md5 = hashlib.md5(usedforsecurity=False)
         stream.seek(0)
         try:
             fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp")
         except BaseException:
-            path.unlink(missing_ok=True)
+            if not overwrite:
+                path.unlink(missing_ok=True)
             raise
         try:
             with os.fdopen(fd, "wb") as out:
@@ -190,7 +207,8 @@ class LocalStorage:
             os.replace(tmp, path)  # last, so the reserved name only gets content once it's complete
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
-            path.unlink(missing_ok=True)  # the empty reservation is ours
+            if not overwrite:
+                path.unlink(missing_ok=True)  # the empty reservation is ours
             raise
 
     def content_type(self, key: str) -> str:
@@ -214,7 +232,7 @@ class LocalStorage:
             return  # a name this server would never store
         for p in (path, path.with_name(path.name + ".attrs")):
             try:
-                p.unlink(missing_ok=True)
+                self._remove(p)
             except OSError:
                 log.warning("failed to delete %s", p, exc_info=True)
         shutil.rmtree(path.parent / f"thumbs_{path.name}", ignore_errors=True)
@@ -224,7 +242,13 @@ class LocalStorage:
             pass
 
     def delete_dir(self, key: str) -> None:
-        shutil.rmtree(self.path(key), ignore_errors=True)
+        path = self.path(key)
+        if self._backups and self._backups.held is not None:
+            for folder, _, files in path.walk():
+                for name in files:
+                    with contextlib.suppress(OSError):
+                        self._remove(folder / name)
+        shutil.rmtree(path, ignore_errors=True)
 
     def create_thumb(self, key: str, thumb_key: str, size: str) -> None:
         """Write a resized copy of an image. ``WxH`` crops from the center, ``t``/``b`` from the top or
@@ -243,6 +267,8 @@ class LocalStorage:
                     raise ValueError(f"the image is too large ({source.width}x{source.height})")
                 kind = source.format
                 img = ImageOps.exif_transpose(source)
+            if img.mode.startswith("I"):  # 16 bits of gray, which convert() would cut off at white
+                img = img.convert("I").point(lambda v: v / 256).convert("L")
             if img.mode not in ("RGB", "RGBA", "L"):
                 img = img.convert("RGBA")
             if w and h and m[3] == "f":
@@ -255,4 +281,5 @@ class LocalStorage:
             kind = kind if kind in ("JPEG", "GIF") else "PNG"  # webp becomes png, like the reference server
             out = io.BytesIO()
             (img.convert("RGB") if kind == "JPEG" else img).save(out, kind)
-            self.write(thumb_key, out, f"image/{kind.lower()}")
+            # without an empty file under this name first, which other visitors would get
+            self.write(thumb_key, out, f"image/{kind.lower()}", overwrite=True)

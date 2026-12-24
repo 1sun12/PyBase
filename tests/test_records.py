@@ -407,3 +407,95 @@ def test_an_address_saved_before_the_url_checks_does_not_block_other_changes(app
     assert app.records("links").update(rec.id, {"u": "x", "a": old}).get("a") == old
     with pytest.raises(ValidationErrors):
         app.records("links").update(rec.id, {"a": old + "/"})
+
+
+def test_setting_a_value_back_in_the_same_transaction_is_saved(app):
+    with app.db.write():
+        new = app.records("posts").create({"title": "draft", "views": 5})
+        new.set("views", 0)
+        app.save(new)
+    assert app.records("posts").get(new.id).get("views") == 0
+
+    loaded = app.records("posts").get(new.id)
+    with app.db.write():
+        for title in ("B", "draft"):
+            loaded.set("title", title)
+            app.save(loaded)
+    assert app.records("posts").get(new.id).get("title") == "draft"
+
+    with pytest.raises(RuntimeError), app.db.write():
+        for title in ("B", "draft", "B"):
+            loaded.set("title", title)
+            app.save(loaded)
+        raise RuntimeError
+    app.save(loaded)  # nothing of the rolled back transaction counts as saved
+    assert app.records("posts").get(new.id).get("title") == "B"
+
+
+def test_a_unique_error_names_only_its_own_field(app, client, su):
+    r = client.post("/api/collections", headers=su, json={
+        "name": "codes", "fields": [{"type": "text", "name": "code"}, {"type": "text", "name": "code2"}],
+        "indexes": ["CREATE UNIQUE INDEX `idx_code2` ON `codes` (`code2`)"]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    app.records("codes").create({"code": "a", "code2": "x"})
+    with pytest.raises(ValidationErrors) as e:
+        app.records("codes").create({"code": "b", "code2": "x"})
+    assert set(e.value.to_data()) == {"code2"}
+
+
+def test_modifiers_keep_what_a_hook_decided(app, client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "counters", "updateRule": "", "fields": [
+        {"type": "number", "name": "n"}, {"type": "select", "name": "tags", "values": ["a", "admin"], "maxSelect": 2}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    c = app.records("counters").create({"n": 0})
+    url = f"/api/collections/counters/records/{c.id}"
+    assert client.patch(url, json={"n": 5, "n+": 1}).json()["n"] == 6
+
+    @app.on_record_update_request("counters")
+    def limit(e):
+        e.record.set("n", min(e.record.get("n"), 10))
+        e.record.set("tags", [t for t in e.record.get("tags") if t != "admin"])
+        return e.next()
+
+    r = client.patch(url, json={"n+": 100, "tags+": ["a", "admin"]})
+    assert (r.json()["n"], r.json()["tags"]) == (10, ["a"])
+
+
+def test_numbers_and_dates_out_of_range(app, client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "limits", "updateRule": "", "viewRule": "", "fields": [
+        {"type": "number", "name": "n"}, {"type": "date", "name": "d"}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    url = f"/api/collections/limits/records/{app.records('limits').create({'n': 5}).id}"
+    huge = "1" + "0" * 400
+    for body in (f'{{"n": {huge}}}', f'{{"n+": {huge}}}'):
+        r = client.patch(url, content=body, headers={"Content-Type": "application/json"})
+        assert r.status_code == 400 and set(r.json()["data"]) == {"n"}, r.text
+    assert client.get(url).json()["n"] == 5
+    assert client.patch(url, json={"d": "0999-05-05 00:00:00Z"}).json()["d"] == "0999-05-05 00:00:00.000Z"
+    assert client.patch(url, json={"d": "0001-01-01T00:00:00+14:00"}).json()["d"] == ""  # before year 1 in UTC
+
+
+def test_a_step_back_to_the_old_value_is_saved(app, client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "counters", "updateRule": "", "fields": [{"type": "number", "name": "n"}]})
+    assert r.status_code == 200, r.text
+    c = app.records("counters").create({"n": 5})
+
+    @app.on_record_update_request("counters")
+    def another_request_is_faster(e):
+        app.records("counters").update(c.id, {"n-": 1})
+        return e.next()
+
+    assert client.patch(f"/api/collections/counters/records/{c.id}", json={"n+": 1}).json()["n"] == 5
+    assert app.records("counters").get(c.id).get("n") == 5  # 5 - 1 + 1, not 4
+
+
+def test_wrong_fields_are_refused_before_anything_is_saved(app, client, su):
+    r = client.post("/api/collections", headers=su, json={"name": "notes", "createRule": "", "updateRule": "", "fields": [{"type": "text", "name": "t"}]})
+    assert r.status_code == 200, r.text
+    url = "/api/collections/notes/records"
+    assert client.post(f"{url}?fields=t:bogus(1)", json={"t": "a"}).status_code == 400
+    assert app.records("notes").all() == []
+    rec = client.post(f"{url}?fields=id", json={"t": "a"}).json()
+    assert list(rec) == ["id"]
+    assert client.patch(f"{url}/{rec['id']}?fields=t:excerpt", json={"t": "b"}).status_code == 400
+    assert app.records("notes").get(rec["id"]).get("t") == "a"

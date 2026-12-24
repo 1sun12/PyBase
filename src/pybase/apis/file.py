@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 from dataclasses import replace
 from typing import Any
 
 from starlette.responses import FileResponse, Response
 
 from pybase.apis.errors import not_found
-from pybase.apis.middlewares import require_auth
+from pybase.apis.middlewares import file_token_auth, require_auth
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, request_info
 from pybase.apis.router import DEFAULT_MAX_BODY_SIZE, RequestEvent, Router
@@ -19,7 +20,7 @@ from pybase.core import records, view
 from pybase.core.events import FileDownloadRequestEvent, FileTokenRequestEvent
 from pybase.core.fields import DEFAULT_FILE_SIZE, to_bool, to_files
 from pybase.core.record_field_resolver import can_access_record
-from pybase.core.tokens import find_auth_record_by_token, new_token
+from pybase.core.tokens import new_token
 
 __all__ = ["bind_file_api", "body_limit"]
 
@@ -40,9 +41,11 @@ _HEADERS = {
 
 
 def body_limit(app: Any, method: str, path: str) -> int:
-    """The body size a route accepts: 32 MiB, plus what the file fields allow, or the batch setting."""
+    """The body size a route accepts: 32 MiB, plus what the file fields allow, or the batch setting. A backup has no limit."""
     if method == "POST" and path == "/api/batch":
         return app.settings["batch"]["maxBodySize"] or 128 << 20
+    if method == "POST" and path == "/api/backups/upload":
+        return sys.maxsize  # only superusers get this far: check_upload
     m = _RECORDS.fullmatch(path) if method in ("POST", "PATCH") else None
     col = C.find(app.db.reader(), m[1]) if m else None
     files = [f for f in col["fields"] if f["type"] == "file"] if col else []
@@ -50,9 +53,8 @@ def body_limit(app: Any, method: str, path: str) -> int:
 
 
 def _can_view_protected(e: RequestEvent, rec: Any) -> bool:
-    """The view rule, as the owner of the ``?token=`` file token. The Authorization header doesn't count."""
-    auth = find_auth_record_by_token(e.app, e.request.query_params.get("token", ""), "file")
-    info = replace(request_info(e), context="protectedFile", auth=auth_export(auth))
+    """The view rule, as the owner of the file token."""
+    info = replace(request_info(e), context="protectedFile", auth=auth_export(file_token_auth(e)))
     try:
         return can_access_record(e.app.db.conn(), rec.collection, rec.id, info, rec.collection["viewRule"])
     except Exception:  # noqa: BLE001 - a broken rule means no access
@@ -105,7 +107,8 @@ def bind_file_api(router: Router) -> None:
             mime = storage.content_type(ev.served_path)
             inline = mime in _INLINE_TYPES and not to_bool(e.request.query_params.get("download", ""))
             ev.response = FileResponse(
-                storage.path(ev.served_path), headers=_HEADERS, media_type=mime,
+                # a script tag runs a download too, unless its type says that it's no script
+                storage.path(ev.served_path), headers=_HEADERS, media_type="text/plain" if mime == "text/javascript" else mime,
                 filename=ev.served_name, content_disposition_type="inline" if inline else "attachment",
             )  # fmt: skip
 

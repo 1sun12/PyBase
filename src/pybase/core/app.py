@@ -5,24 +5,29 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from pybase.core import cleanup
 from pybase.core import collection as C
 from pybase.core import records
 from pybase.core import settings as S
 from pybase.core import view
+from pybase.core.backups import Backups
 from pybase.core.db import DB
 from pybase.core.events import APP_HOOKS, AppEvent, HookBinder, Hooks, MailerEvent
+from pybase.core.logs import Logs
 from pybase.core.record import Record
+from pybase.core.webhooks import Webhooks, prepare
 from pybase.migrations import run_system
 from pybase.tools.cron import Cron
 from pybase.tools.filesystem import LocalStorage
 from pybase.tools.limiter import RateLimiter
 from pybase.tools.mailer import MailError, Message, send_smtp
 from pybase.tools.subscriptions import Broker
+from pybase.tools.validation import ValidationError, ValidationErrors
 
 __all__ = ["App", "RecordService"]
 
@@ -30,7 +35,7 @@ log = logging.getLogger("pybase")
 
 
 class App:
-    """Owns ``pb_data/``, ``data.db`` and the hooks. ``bootstrap()`` must run before use.
+    """Owns ``pb_data/``, ``data.db``, ``auxiliary.db`` and the hooks. ``bootstrap()`` must run before use.
 
     Every record hook has a decorator method named after it, e.g.::
 
@@ -40,18 +45,24 @@ class App:
             e.next()
     """
 
-    def __init__(self, data_dir: str | Path = "pb_data") -> None:
+    def __init__(self, data_dir: str | Path = "pb_data", migrations_dir: str | Path = "migrations", *, webhook_hosts: Iterable[str] = ()) -> None:
         self.data_dir = Path(data_dir)
+        self.migrations_dir = Path(migrations_dir)  # serve() and `pybase migrate` run the files in it
         self.db: DB | None = None  # type: ignore[assignment]
+        self.logs: Logs | None = None  # auxiliary.db
         self.settings: dict[str, Any] = {}  # loaded by bootstrap; change it with save_settings
+        self._settings_lock = threading.Lock()
         self.hooks = Hooks()
         self.subscriptions = Broker()  # realtime clients, in memory (one process only)
         self.limiter = RateLimiter()  # in memory (one process only)
+        self.backups = Backups(self)
         self.cron = Cron()  # scheduled jobs; they run while the server runs
+        cleanup.register(self)
         self._sent: dict[tuple[str, str, str], float] = {}  # (kind, collection, record) -> when it may be sent again
         self._sent_lock = threading.Lock()
         self._mail_threads: ThreadPoolExecutor | None = None
         records.register_system_hooks(self)
+        self.webhooks = Webhooks(self, webhook_hosts)  # hosts on the own network, as "name:port", that webhooks may reach
 
     def bootstrap(self) -> None:
         """Create the data dir, open ``data.db`` and run the system migrations (``BaseApp.Bootstrap``).
@@ -64,11 +75,18 @@ class App:
             self.data_dir.mkdir(parents=True, exist_ok=True)
             if self.db is not None:
                 self.db.close()
+            if self.logs is not None:
+                self.logs.close()
+                self.logs = None
             self.db = DB(self.data_dir / "data.db")
             created = run_system(self.db)
             with self.db.write() as tx:
                 self.settings = S.load(tx, new_install=bool(created))
                 view.close_unsafe(tx)
+            logs = Logs(self.data_dir / "auxiliary.db", lambda: self.settings["logs"])
+            logs.open()
+            self.logs = logs
+            cleanup.load_backup_job(self)
 
         self.hooks.bootstrap.trigger(AppEvent(self), run)
 
@@ -76,9 +94,13 @@ class App:
         if self._mail_threads is not None:
             self._mail_threads.shutdown(wait=True)  # finish what was already accepted
             self._mail_threads = None
+        self.webhooks.close()
         if self.db is not None:
             self.db.close()
             self.db = None
+        if self.logs is not None:  # last, so that it gets the messages of the steps above
+            self.logs.close()
+            self.logs = None
         self.subscriptions = Broker()  # serve() closed the old one
 
     def __getattr__(self, name: str) -> Callable[..., HookBinder]:
@@ -91,17 +113,39 @@ class App:
     @property
     def storage(self) -> LocalStorage:
         """The uploaded files, under ``pb_data/storage``."""
-        return LocalStorage(self.data_dir / "storage")
+        return LocalStorage(self.data_dir / "storage", self.backups)
 
-    def save_settings(self, patch: dict[str, Any]) -> None:
-        """Merge ``patch`` into the settings and store them. Raises ``ValidationErrors``."""
+    def save_settings(self, patch: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Merge ``patch`` into the settings and store them. Returns the ones before and after. Raises ``ValidationErrors``."""
         with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
-            new = S.updated(self.settings, patch)
-            errors = S.validate(new, self.settings)
+            old = S.load(tx)  # self.settings is behind if this transaction has already saved some
+            new = S.updated(old, patch)
+            errors = S.validate(new, old)
+            try:
+                prepare(tx, new["webhooks"], old["webhooks"], self.webhooks.hosts)
+            except (ValidationError, ValidationErrors) as err:
+                errors.errors["webhooks"] = err
             if errors:
                 raise errors
             S.save(tx, new)
-            self.db.after_commit(lambda: setattr(self, "settings", new))  # pyright: ignore[reportOptionalMemberAccess]
+            self.db.after_commit(self._use_settings)  # pyright: ignore[reportOptionalMemberAccess]
+        return old, new
+
+    def _use_settings(self) -> None:
+        with self._settings_lock:  # loaded again: this runs after the commit, when another thread may have saved newer ones
+            old, self.settings = self.settings, S.load(self.db.reader())  # pyright: ignore[reportOptionalMemberAccess]
+            new = self.settings
+            cleanup.load_backup_job(self)
+        if self.logs is None:
+            return
+        self.logs.refresh()
+        if old.get("logs", {}).get("maxDays") != new["logs"]["maxDays"] or old.get("logs", {}).get("minLevel") != new["logs"]["minLevel"]:
+            # what the new settings wouldn't store goes at once, also what is still waiting to be written
+            self.logs.flush()
+            cleanup.delete_old_logs(self)
+            self.logs.delete_below(new["logs"]["minLevel"])
+            if new["logs"]["maxDays"] == 0:
+                self.logs.vacuum()
 
     # --- email ----------------------------------------------------------------------------
 
@@ -159,6 +203,51 @@ class App:
 
     def delete(self, record: Record) -> None:
         records.delete(self, record)
+
+    def import_collections(self, collections: list[dict[str, Any]], delete_missing: bool = False) -> None:
+        """Create and update many collections in one step, as ``PUT /api/collections/import`` does. Raises an error if it can't.
+
+        With ``delete_missing``, other collections and their records are deleted, and so are the fields that aren't listed.
+        """
+        db: DB = self.db  # pyright: ignore[reportAssignmentType]
+        tried = {c["options"].get("viewQuery") for c in C.find_all(db.conn())}  # those are saved already
+        for query in (c.get("viewQuery") for c in collections):
+            if isinstance(query, str) and query not in tried:
+                try:  # before taking the write lock, so a slow query doesn't hold up other saves
+                    view.dry_run(db.reader(), query)
+                    tried.add(query)
+                except view.ViewError:
+                    pass  # it may use a collection of this import, so the import tries it again
+
+        def secret(col: dict[str, Any]) -> str | None:
+            return col["options"].get("authToken", {}).get("secret")
+
+        with db.write() as tx:
+            before = C.find_all(tx)
+            for col in C.import_all(tx, collections, delete_missing, tried):
+                db.after_commit(lambda col=col: self.storage.delete_dir(col["id"]))
+            after = {c["id"]: c for c in C.find_all(tx)}
+            self.rename_in_rate_limits({old["name"]: after[old["id"]]["name"] for old in before if old["id"] in after})
+            for old in before:
+                new = after.get(old["id"])
+                if old["type"] == "auth" and (new is None or secret(new) != secret(old)):
+                    db.after_commit(lambda old=old: self.subscriptions.unset_auth(old["id"]))
+
+    def rename_in_rate_limits(self, names: dict[str, str]) -> None:
+        """Rate limit rules for a collection keep working when it's renamed. ``names`` maps the old names to the new ones.
+
+        All at once: one after the other, a name that is free again would take the rules of the collection that had it before.
+        """
+        if all(old == new for old, new in names.items()):
+            return
+        with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
+            rules = S.load(tx)["rateLimits"]["rules"]  # self.settings is behind if this transaction has already saved some
+            moved = []
+            for rule in rules:
+                name, colon, action = rule["label"].partition(":")
+                moved.append(rule | {"label": names.get(name, name) + colon + action} if colon else rule)
+            if moved != rules:
+                self.save_settings({"rateLimits": {"rules": moved}})
 
     def records(self, collection: str) -> RecordService:
         return RecordService(self, self.find_collection(collection))

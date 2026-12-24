@@ -7,10 +7,11 @@ calls on the same thread join the outer transaction.
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -167,15 +168,57 @@ class DB:
         if failed is not None:
             raise failed
 
+    def vacuum(self) -> None:
+        """Give free space back to the disk. It blocks other writes, and raises if the disk has too little room for the copies."""
+        with self._lock:
+            if self._depth:
+                raise RuntimeError("VACUUM can't run inside a transaction")
+            conn = connect(self.path)  # the writer's authorizer refuses writes outside a transaction
+            try:
+                pages, unused, size = (conn.execute(f"PRAGMA {name}").fetchone()[0] for name in ("page_count", "freelist_count", "page_size"))
+                # it writes two copies of what stays; the other half is left for data.db
+                if (pages - unused) * size * 4 > shutil.disk_usage(Path(self.path).parent).free:
+                    raise sqlite3.OperationalError("the disk has too little room for it")
+                conn.execute("PRAGMA temp_store = FILE")  # else one copy is in the memory
+                conn.execute("VACUUM")
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()  # VACUUM wrote a whole copy to the WAL file
+            finally:
+                conn.close()
+
+    def checkpoint(self) -> None:
+        """Move the WAL file into the database and make it small. With a reader or writer busy, it does what it can and doesn't wait."""
+        conn = connect(self.path)  # not the writer, and no waiting: a long read, such as a backup, must not hold up every save
+        try:
+            conn.execute("PRAGMA busy_timeout = 0")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        finally:
+            conn.close()
+
+    def optimize(self) -> None:
+        """Refresh SQLite's statistics for all tables (``0x10000``), where that's worth it."""
+        conn = connect(self.path)  # it writes, which the writer's authorizer refuses outside a transaction
+        try:
+            conn.execute("PRAGMA optimize=0x1fffe").fetchall()
+        finally:
+            conn.close()
+
     def check_open(self) -> None:
         """Inside ``write()``: raise if SQLite has already rolled the transaction back."""
         # an interrupted write rolls the whole transaction back; going on would write outside any transaction
         if not self._writer.in_transaction:
             raise sqlite3.OperationalError("the transaction was rolled back")
 
+    def interrupt(self) -> None:
+        """End all queries that run now, in any thread, with an ``OperationalError`` there."""
+        with self._readers_lock:
+            for conn in (self._writer, *(conn for _, conn in self._readers)):
+                conn.interrupt()
+
     def close(self) -> None:
         with self._readers_lock:
-            for _, conn in self._readers:
+            for conn in (*(conn for _, conn in self._readers), self._writer):
+                with suppress(sqlite3.Error):  # closed already, or a result that nobody has read to its end
+                    conn.interrupt()  # closing waits for the running query, which may never end
+                    conn.execute("SELECT 1")  # resets the interrupt, which would keep close() from emptying the -wal file
                 conn.close()
             self._readers.clear()
-        self._writer.close()

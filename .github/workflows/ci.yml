@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:  # release.yml runs all of this before it publishes
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -25,8 +29,14 @@ jobs:
           node --version | grep -q '^v24\.'
           node --experimental-eventsource -e "process.exit(typeof EventSource === 'function' ? 0 : 1)"
       - run: npm ci --ignore-scripts --prefix tests/sdk  # the JS SDK for tests/test_sdk.py
+      - run: uv run --frozen playwright install --with-deps --only-shell chromium  # for the dashboard tests, on one Python version only
+        if: matrix.python == '3.14'
+      - run: sudo apt-get install -y --no-install-recommends nginx caddy  # for tests/test_proxies.py
+        if: matrix.python == '3.14'
       - run: uv run --frozen pytest -q -rs
         env:
+          PYBASE_REQUIRE_PROXIES: ${{ matrix.python == '3.14' && '1' || '' }}
+          PYBASE_REQUIRE_BROWSER: ${{ matrix.python == '3.14' && '1' || '' }}  # there the browser tests must run, never skip
           PYBASE_REQUIRE_SDK: "1"  # the SDK tests must run in CI, never skip
 
   checks:
@@ -58,7 +68,35 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Leave the pictures in the text on the PyPI page, which can't end their float
+        run: sed -i 's/ align="\(left\|right\)"//' README.md
       - run: uv build
-      - name: sdist must not ship reference/, docs/ or tests/
-        run: "! tar tzf dist/*.tar.gz | grep -E '/(reference|docs|tests)/'"
-      - run: uv run --isolated --no-project --with dist/*.whl pybase --version
+      - name: The sdist and GitHub's "Source code" downloads must hold only the code and what it needs
+        run: |
+          git archive --prefix=pybase/ -o "$RUNNER_TEMP/source.tar.gz" HEAD
+          for file in dist/*.tar.gz "$RUNNER_TEMP/source.tar.gz"; do
+            tar tzf "$file" > "$RUNNER_TEMP/files"
+            grep -q '/src/pybase/cli.py$' "$RUNNER_TEMP/files"
+            if grep -vE '^[^/]+/($|src/?$|src/pybase(/|$)|(LICENSE|THIRD_PARTY_NOTICES|README\.md|PKG-INFO|pyproject\.toml(\.orig)?)$)' "$RUNNER_TEMP/files"; then
+              echo "::error::$file holds the files above, which don't belong in a download."
+              exit 1
+            fi
+          done
+      - name: The installed package must start and serve the API and every file of the dashboard
+        run: |
+          uv venv "$RUNNER_TEMP/env"
+          uv pip install --python "$RUNNER_TEMP/env" dist/*.whl
+          ui="$PWD/src/pybase/ui"
+          cd "$RUNNER_TEMP"
+          env/bin/pybase --version
+          env/bin/pybase serve &
+          curl -sSf --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8090/api/health
+          curl -sSf http://127.0.0.1:8090/_/ | cmp - "$ui/index.html"
+          for file in "$ui"/*; do
+            curl -sSf "http://127.0.0.1:8090/_/$(basename "$file")" | cmp - "$file"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist  # release.yml publishes these files
+          path: dist/
+          if-no-files-found: error

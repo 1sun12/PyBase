@@ -17,6 +17,7 @@ from typing import Any
 from starlette.responses import Response, StreamingResponse
 
 from pybase.apis.errors import bad_request, forbidden, not_found, unauthorized
+from pybase.apis.middlewares import SUPERUSERS, superuser_ip_allowed
 from pybase.apis.record_helpers import auth_export, enrich
 from pybase.apis.rate_limit import _client_key
 from pybase.apis.router import RequestEvent, Router, dumps, bind_body
@@ -32,7 +33,7 @@ from pybase.tools.search.filter import build_filter
 from pybase.tools.subscriptions import Client, frame
 from pybase.tools.validation import collect, length, required
 
-__all__ = ["bind_realtime_api", "bind_realtime_events", "unset_clients_auth"]
+__all__ = ["bind_realtime_api", "bind_realtime_events"]
 
 log = logging.getLogger("pybase.realtime")
 
@@ -165,6 +166,8 @@ def messages_for(app: Any, action: str, rec: Record) -> list[tuple[Client, str, 
     }
     out = []
     for client in app.subscriptions.clients():
+        if client.auth and client.auth.collection["name"] == SUPERUSERS and not superuser_ip_allowed(app, client.ip):
+            continue  # the list changed since it subscribed, or its stream comes from another address
         matching = [(rule, sub, options) for prefix, rule in rules.items() for sub, options in client.subscriptions_with_prefix(prefix).items()]
         spent = 0.0
         for i, (rule, sub, options) in enumerate(matching):
@@ -220,15 +223,6 @@ def _disconnect(app: Any, client: Client) -> None:
         log.warning("disconnected a realtime client of %s: checking its subscriptions takes too long", client.ip)
 
 
-def unset_clients_auth(app: Any, collection_id: str, record_id: str | None = None) -> None:
-    """Drop the auth of clients bound to a deleted or rotated auth record (or a whole collection)."""
-    with app.subscriptions.auth_lock:
-        for client in app.subscriptions.clients():
-            auth = client.auth
-            if auth is not None and auth.collection["id"] == collection_id and record_id in (None, auth.id):
-                client.auth = None
-
-
 def bind_realtime_events(app: Any) -> None:
     """Broadcast record changes and keep client auth in sync. Safe to call more than once."""
     hooks = app.hooks
@@ -269,7 +263,7 @@ def bind_realtime_events(app: Any) -> None:
 
     def on_auth_delete(e: RecordEvent) -> Any:
         if e.record.collection["type"] == "auth":
-            unset_clients_auth(e.app, e.record.collection["id"], e.record.id)
+            e.app.subscriptions.unset_auth(e.record.collection["id"], e.record.id)
         return e.next()
 
     bindings = [

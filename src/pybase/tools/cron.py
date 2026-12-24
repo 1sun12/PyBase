@@ -104,7 +104,11 @@ class Cron:
             else:
                 # daemon: a job that outlives the wait in stop() mustn't keep the process alive
                 thread = self._running[job_id] = threading.Thread(target=self._call, args=(job,), name=f"cron-{job_id}", daemon=True)
-                thread.start()
+                try:
+                    thread.start()
+                except RuntimeError:  # the system has no thread left; the next run may work
+                    del self._running[job_id]
+                    log.exception("can't start the job %s", job_id)
         return True
 
     def _call(self, job: Job) -> None:
@@ -132,7 +136,8 @@ class Cron:
         minute = int(time.time() // 60)
         while not self._halted.wait(60 - time.time() % 60):
             now = time.time()
-            if int(now // 60) > minute:  # a wait can end a moment early
+            # a wait can end a moment early, and a clock is often set back a little. After a larger step back, go on from there
+            if not minute - 1 <= int(now // 60) <= minute:
                 minute = int(now // 60)
                 self.tick(datetime.fromtimestamp(now, UTC))
 
@@ -140,8 +145,11 @@ class Cron:
         """Start no new jobs."""
         self._halted.set()
 
-    def stop(self, timeout: float = 10) -> None:
-        """Start no new jobs, and wait up to ``timeout`` seconds for the running ones."""
+    def stop(self, timeout: float = 10, interrupt: Callable[[], None] | None = None) -> None:
+        """Start no new jobs, and wait up to ``timeout`` seconds for the running ones.
+
+        After that, ``interrupt`` is called to make them fail, and they get one more second to end.
+        """
         self.halt()
         deadline = time.monotonic() + timeout
         with self._lock:
@@ -149,3 +157,8 @@ class Cron:
         for thread in [*threads, *([self._ticker] if self._ticker else [])]:
             thread.join(max(0, deadline - time.monotonic()))
         self._ticker = None
+        if interrupt is not None and any(t.is_alive() for t in threads):
+            interrupt()
+            deadline = time.monotonic() + 1
+            for thread in threads:
+                thread.join(max(0, deadline - time.monotonic()))

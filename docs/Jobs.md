@@ -21,8 +21,21 @@ app.cron.add("cleanup", "0 3 * * *", cleanup)  # every day at 03:00 UTC
 - Jobs run only while the server runs, each in its own thread. A time that passes while the server is down isn't made up.
 - An error in a job is logged, and the other jobs keep running.
 - A job that is still running isn't started a second time. The skipped start is logged.
-- Stopping the server starts no new jobs, and waits up to 10 seconds for the running ones.
+- Stopping the server starts no new jobs, and waits up to 10 seconds for the running ones. After that, their database queries are interrupted, and the server stops.
 - Ids that start with `__pb` are for PyBase's own jobs, and are listed last.
+
+## PyBase's own jobs
+
+| Id | Schedule | What it does |
+|---|---|---|
+| `__pbLogsCleanup__` | Every 6 hours | Deletes [log entries](Settings.md#logs) older than `logs.maxDays`. After 50,000 deleted entries, it also gives the space back to the disk. |
+| `__pbOTPCleanup__` | Every hour | Deletes expired [one-time codes](Auth.md#one-time-codes). |
+| `__pbMFACleanup__` | Every hour | Deletes expired [MFA](Auth.md#mfa) sessions. |
+| `__pbDBOptimize__` | Every 12 hours | Shortens SQLite's WAL files, and refreshes its statistics so that queries stay fast. |
+| `__pbWebhooks__` | Every minute | Sends failed [webhook](Webhooks.md#slow-and-failing-receivers) requests again when they're due, and deletes deliveries older than 7 days. |
+| `__pbAutoBackup__` | `backups.cron` | Makes a [scheduled backup](Backups.md#make-backups-on-a-schedule). Only there while `backups.cron` is set. |
+
+To change one, add a job with the same id in your app file. To switch one off, use `app.cron.remove("__pbLogsCleanup__")`. `__pbAutoBackup__` is different: it always follows `backups.cron`, so change that setting instead.
 
 ## Schedules
 
@@ -49,7 +62,7 @@ curl -s http://127.0.0.1:8090/api/crons -H "Authorization: $TOKEN"
 ```
 
 ```json
-[{"id":"cleanup","expression":"0 3 * * *"}]
+[{"id":"cleanup","expression":"0 3 * * *"},{"id":"__pbDBOptimize__","expression":"0 */12 * * *"}]
 ```
 
 ## Run a job now

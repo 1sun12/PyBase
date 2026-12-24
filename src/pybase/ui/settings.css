@@ -1,0 +1,13 @@
+/* The form of the settings, on top of the one of a collection. */
+.settings h1 { font-size: 20px; }
+.settings .parts > section { max-width: 720px; }
+.settings .test { flex-wrap: wrap; padding: 12px; border-radius: 10px; background: var(--frame); }
+.settings .test > p { flex-basis: 100%; }
+.limit-rules { display: flex; flex-direction: column; gap: 10px; }
+.settings .limit-rules fieldset { display: grid; grid-template-columns: 2fr 1.4fr 1fr 1fr; align-items: start; padding: 12px; gap: 8px 10px; border-radius: 10px; background: var(--frame); }
+.settings .limit-rules legend { float: left; grid-column: 1 / -1; padding: 0; }
+.limit-rules button { grid-column: 1 / -1; justify-self: start; }
+
+@media (max-width: 760px) {
+  .settings .limit-rules fieldset { grid-template-columns: minmax(0, 1fr); }
+}

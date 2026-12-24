@@ -21,7 +21,9 @@ Restart the server after a change.
 
 One thing to know:
 
-- `pybase superuser` loads the app file too, to use the same data folder. It takes `--app` and `--dir` like `pybase serve`.
+- `pybase superuser` and `pybase migrate` load the app file too, to use the same folders. They take `--app` and `--dir` like `pybase serve`.
+
+`PyBase(webhook_hosts=["tasks.lan:3000"])` lets [webhooks](Webhooks.md#where-requests-may-go) reach a server on your own network.
 
 ## Hooks
 
@@ -130,6 +132,8 @@ record.set("views+", 1)            # the same modifiers as in the API
 record.collection["name"]
 ```
 
+A `json` field comes back as text, so read it with `json.loads(record.get("options"))`. If nothing was saved in it, it's `None`. `set` takes the list or dict itself.
+
 `app.records("posts")` gives you a collection. It runs the same checks and hooks as the API, but **no API rules**: your code may do everything.
 
 ```python
@@ -208,6 +212,10 @@ Any other exception in your route is a bug: the client gets a 500, and the trace
 ## Scheduled jobs
 
 `app.cron.add(id, expression, function)` runs a function on a schedule while the server runs. See [Scheduled jobs](Jobs.md).
+
+## Migrations
+
+`app.import_collections(collections, delete_missing=False)` creates and changes collections, like the [import endpoint](Collections.md#import-collections). A migration file runs once on every server, for example to do that or to fill a new field. See [Migrations](Migrations.md).
 
 ## Scripts
 

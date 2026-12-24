@@ -11,7 +11,7 @@ import bcrypt
 from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request, forbidden, not_found
-from pybase.apis.middlewares import require_auth, token_from_request
+from pybase.apis.middlewares import check_superuser_ip, require_auth, token_from_request
 from pybase.apis.rate_limit import _client_key
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, enrich, request_info
@@ -44,6 +44,7 @@ def auth_collection(e: RequestEvent) -> dict[str, Any]:
         raise not_found("Missing or invalid collection context.")  # the rate limit middleware's lookup
     if col["type"] != "auth":
         raise not_found("Missing or invalid auth collection context.")
+    check_superuser_ip(e, col)  # before the password is checked, so the answer doesn't show whether it's right
     return col
 
 
@@ -123,9 +124,9 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
     """``RecordAuthResponse``: check the auth rule, fire ``record_auth_request``, return ``{token, record}``.
 
     ``auth_method`` names how the user logged in. Leave it empty to skip MFA and login alerts.
-    shortcut: no superuser IP list; add it with the operations milestone.
     """
     col = rec.collection
+    check_superuser_ip(e, col)  # again, for an app's own login routes
     info = request_info(e)
     if not can_access_record(e.app.db.conn(), col, rec.id, info, col["options"].get("authRule")):
         raise forbidden("The request doesn't satisfy the collection requirements to authenticate.")

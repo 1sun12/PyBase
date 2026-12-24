@@ -1,28 +1,33 @@
-# Publishes on a v* tag using Trusted Publishing (no API tokens): TestPyPI first, then PyPI.
+# Publishes a v* tag using Trusted Publishing (no API tokens): TestPyPI first, then PyPI.
+# Only starts by hand, so a tag alone uploads nothing: gh workflow run release.yml --ref v1.2.3
 # One-time setup: a pending publisher for project "pybase-io", repo 1sun12/PyBase, workflow "release.yml",
 # on test.pypi.org with environment "testpypi" and on pypi.org with environment "pypi".
 # Give the "pypi" environment a required reviewer in the repo settings, so the real upload waits for a click.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 jobs:
-  build:
+  version:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv run --frozen pytest -q
-      - run: uv build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist/
+      - name: The tag must match the version in pyproject.toml
+        run: |
+          version="v$(uv version --short)"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but pyproject.toml says $version."
+            exit 1
+          fi
+
+  ci:  # the same tests as for a pull request; its "package" job builds and tries the files that are published
+    needs: version
+    uses: ./.github/workflows/ci.yml
 
   testpypi:
-    needs: build
+    needs: ci
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:
@@ -32,9 +37,10 @@ jobs:
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
+          skip-existing: true  # so the workflow can run again after a failed upload to PyPI
 
   pypi:
     needs: testpypi
@@ -47,4 +53,4 @@ jobs:
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import copy
 import sqlite3
+from contextlib import nullcontext
 from typing import Any
 
 from starlette.responses import Response
 
 from pybase.apis.errors import bad_request, not_found
 from pybase.apis.middlewares import require_superuser
-from pybase.apis.realtime import unset_clients_auth
 from pybase.apis.router import RequestEvent, Router, bind_body
 from pybase.core import collection as C
 from pybase.core import records
@@ -26,7 +26,7 @@ _LIST_KEYS = ("id", "created", "updated", "name", "system", "type")
 
 
 def _find(e: RequestEvent, id_or_name: str) -> dict[str, Any]:
-    col = C.find(e.app.db.reader(), id_or_name)
+    col = C.find(e.app.db.conn(), id_or_name)
     if col is None:
         raise not_found()
     return col
@@ -43,14 +43,6 @@ def _save(e: RequestEvent, col: dict[str, Any], action: str, *, auto_id: bool = 
     except (ValueError, LookupError, sqlite3.Error) as err:
         raise bad_request(f"Failed to {action} collection. Raw error: \n{err}") from None
     return e.json(200, C.to_json(col))
-
-
-def _follow_rename(e: RequestEvent, old: str, new: str) -> None:
-    """Rate limit rules for a collection keep working when it's renamed."""
-    rules = e.app.settings["rateLimits"]["rules"]
-    moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
-    if old != new and moved != rules:
-        e.app.save_settings({"rateLimits": {"rules": moved}})
 
 
 def _secret(col: dict) -> str | None:
@@ -107,29 +99,11 @@ def bind_collection_api(router: Router) -> None:
         errs = collect({"collections": lambda: required(items)})
         if errs:
             raise bad_request("An error occurred while validating the submitted data.", errs)
-        before = C.find_all(e.app.db.reader())
-        tried = {c["options"].get("viewQuery") for c in before}  # those are saved already
-        for query in (i.get("viewQuery") for i in items):
-            if isinstance(query, str) and query not in tried:
-                try:  # before taking the write lock, so a slow query doesn't hold up other saves
-                    view_queries.dry_run(e.app.db.reader(), query)
-                    tried.add(query)
-                except view_queries.ViewError:
-                    pass  # it may use a collection of this import, so the import tries it again
         try:
-            with e.app.db.write() as tx:
-                for col in C.import_all(tx, items, delete_missing, tried):
-                    e.app.db.after_commit(lambda col=col: e.app.storage.delete_dir(col["id"]))
+            e.app.import_collections(items, delete_missing)
         except (ValidationErrors, ValueError, LookupError, sqlite3.Error) as err:
             failed = ValidationError("validation_collections_import_failure", f"Failed to import the collections configuration. Raw error:\n{err}")
             raise bad_request("Failed to import collections.", ValidationErrors({"collections": failed})) from None
-        after = {c["id"]: c for c in C.find_all(e.app.db.reader())}
-        for old in before:
-            new = after.get(old["id"])
-            if new is not None:
-                _follow_rename(e, old["name"], new["name"])
-            if old["type"] == "auth" and (new is None or _secret(new) != _secret(old)):
-                unset_clients_auth(e.app, old["id"])
         return e.no_content()
 
     @router.get("/api/collections/{collection}")
@@ -153,19 +127,22 @@ def bind_collection_api(router: Router) -> None:
     @router.patch("/api/collections/{collection}")
     def update(e: RequestEvent) -> Response:
         require_superuser(e)
-        col = _find(e, e.request.path_params["collection"])
-        old_name, old_secret = col["name"], _secret(col)
         body = bind_body(e, "Failed to load the submitted data due to invalid formatting.")
-        try:
-            C.bind(col, body)
-        except C.BindError:
-            raise bad_request("Failed to load the submitted data due to invalid formatting.") from None
-        except ValidationErrors as err:
-            raise bad_request("Failed to update collection.", err) from None
-        response = _save(e, col, "update")
-        _follow_rename(e, old_name, col["name"])
+        is_view = _find(e, e.request.path_params["collection"])["type"] == "view"
+        # read and saved under one lock, or it would undo a change saved in between. A view has no data to lose, and its query may be slow
+        with nullcontext() if is_view else e.app.db.write():
+            col = _find(e, e.request.path_params["collection"])
+            old_name, old_secret = col["name"], _secret(col)
+            try:
+                C.bind(col, body)
+            except C.BindError:
+                raise bad_request("Failed to load the submitted data due to invalid formatting.") from None
+            except ValidationErrors as err:
+                raise bad_request("Failed to update collection.", err) from None
+            response = _save(e, col, "update")
+        e.app.rename_in_rate_limits({old_name: col["name"]})
         if old_secret is not None and _secret(col) != old_secret:
-            unset_clients_auth(e.app, col["id"])  # rotated secret: realtime clients must re-authenticate
+            e.app.subscriptions.unset_auth(col["id"])  # rotated secret: realtime clients must re-authenticate
         return response
 
     @router.delete("/api/collections/{collection}")
@@ -177,7 +154,7 @@ def bind_collection_api(router: Router) -> None:
                 C.delete(tx, col)
                 e.app.db.after_commit(lambda: e.app.storage.delete_dir(col["id"]))
             if col["type"] == "auth":
-                unset_clients_auth(e.app, col["id"])
+                e.app.subscriptions.unset_auth(col["id"])
         except ValueError as err:
             refs = C.references(e.app.db.reader(), col)
             suffix = f" probably due to existing reference in {', '.join(refs)}" if refs else ""
