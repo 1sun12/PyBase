@@ -4,17 +4,36 @@ All notable changes to PyBase (`pybase-io` on PyPI) are recorded here. The proje
 
 ## 0.3.1
 
+Security fixes. Please update if other people can reach your PyBase.
+
 ### Before you upgrade
 
-- **A filter or rule with half a comparison before a bracket is refused**, such as `a = (b = 1)` or `a = 1 (b = 2)`. Before, the first one was read as `b = 1` and the second one as `a = 1 && b = 2`, so a mistyped rule could let in more people than it seemed to. A rule that was saved like that now lets nobody in but superusers. The server still starts, and its log names the rule until you correct it.
-- **If a query parameter is sent more than once, its first value counts**, as on the reference server. Before, it was the last one. This is the same for `@request.query.*` in rules and for everything PyBase reads itself. In your own routes, `e.query` has these values. A header that is sent more than once now counts with its first value in rules, too.
-- **The `headers` of a request in a batch can only add headers.** They no longer replace those of the batch request itself, which a proxy may have set.
-- **`expand` stops after 30 seconds in total.** Paths that aren't loaded by then are left out, and the log says so.
+**If PyBase runs behind a proxy such as nginx, Caddy or Cloudflare, set [`trustedProxy`](https://github.com/1sun12/PyBase/blob/main/docs/Settings.md#behind-a-proxy) in the settings.** Without it, all visitors seem to have the same address. They then share the new email limits below, and every OAuth2 login in a popup asks for a confirmation.
+
+These things behave differently:
+
+- **Filters and rules** with half a comparison before a bracket are refused, such as `a = (b = 1)` or `a = 1 (b = 2)`. Before, the first one was read as `b = 1` and the second one as `a = 1 && b = 2`. A rule that was saved like that now lets nobody in but superusers. The server still starts, and its log names the rule at every start until you correct it.
+- **Rules for creating, changing and deleting** are checked a second time right before the record is saved. This second check sees what your hooks have saved in the meantime. If it takes longer than 3 seconds, the request is refused as if the rule forbade it.
+- **Repeated query parameters and headers:** the first value counts, as on the reference server. Before, it was the last one. For query parameters this is so in rules and in everything PyBase reads itself, for headers in rules. In your own routes, `e.query` is new and has these values.
+- **Batch:** the `headers` of a request in a batch can only add headers. They no longer replace those of the batch request itself.
+- **`expand`** stops after 30 seconds in total. Paths that aren't loaded by then are left out, and the log says so. An `on_record_enrich` hook runs once for a related record, not once for each path that leads to it.
+- **Thumbnails** are only made of images with at most 25 million pixels, 12.5 million for WebP and 50 million for JPEG. For thumbnails larger than half of a JPEG, its limit is 25 million too. Before, it was 100 million for all of them. Of a larger image, you get the original. Thumbnails that exist already stay.
+- **One-time codes:** a code whose 5 attempts are used up gives 400 `Invalid or expired OTP.`, like a wrong one. Before, it was a 429.
+- **Emails** have new limits per hour. For all of them, `ann.lee+shop@example.com` and `annlee@example.com` count as the same address, and an IPv6 address counts as its /64 network.
+  - Email changes: 5 for one new address and 20 from one IP address, on top of the 5 for one user. Further requests get 429.
+  - Accounts that aren't verified: 5 verification emails, 5 password resets and 5 login alerts for one address, and 20 one-time codes. One IP address can cause 100 of each kind. Emails past these limits aren't sent, and the answer stays the same.
 
 ### Security
 
-- One request with many back relations in `expand` could keep a worker busy for minutes ([#143](https://github.com/1sun12/PyBase/issues/143)). Now one query finds the back relations of a whole page, and paths that start the same way are loaded once. An `on_record_enrich` hook therefore runs once for such a record, not once for each path.
-- The filter and rule problem above.
+- **OAuth2:** behind a proxy that `trustedProxy` doesn't cover, a login could be passed on to someone else without a warning. The popup now always asks there.
+- **API rules** such as "one vote for each user" or `stock > 0` could be passed by several requests at the same moment.
+- **A mistyped API rule** could let in more people than it seemed to, because half a comparison before a bracket was ignored.
+- **Rules that check a header** set by a proxy could be misled from inside a batch.
+- **Emails:** PyBase could be made to send many emails to someone who never asked for them.
+- **One-time codes:** the answer could show whether an account exists.
+- **Thumbnails** of small files with very many pixels could use up the server's memory.
+- **`expand`** with many back relations could keep a worker busy for minutes ([#143](https://github.com/1sun12/PyBase/issues/143)).
+- PyBase's own build uses fixed versions of every GitHub Action, and gives them fewer permissions.
 
 ## 0.3.0
 
