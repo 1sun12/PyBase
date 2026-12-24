@@ -9,7 +9,7 @@
 
 PyBase gives you a REST API over SQLite, user auth, realtime subscriptions and hooks written in Python, from a single command. It implements an existing, widely used backend API (see [Credits](https://github.com/1sun12/PyBase#credits)), so clients written for that API, including its official JavaScript SDK, work against PyBase unchanged.
 
-> PyBase is pre-alpha (0.2.7). Expect breaking changes before 1.0.
+> PyBase is pre-alpha (0.2.7). Expect breaking changes before 1.0. It hasn't had an independent security review, so early use is at your own risk. [What has been tested](https://github.com/1sun12/PyBase/blob/main/docs/Running.md)
 
 ## Features
 
