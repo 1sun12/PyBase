@@ -75,7 +75,7 @@ which decodes to:
 { "query": { "filter": "status='live'", "expand": "author", "fields": "id,title,expand" }, "headers": {} }
 ```
 
-- `query.filter` sends only the records that also match this [filter](Filters.md). `@request.*`, `@collection.*` and hidden fields in it are for superusers only.
+- `query.filter` sends only the records that also match this [filter](Filters.md). `@request.*`, `@collection.*`, hidden fields and password fields in it are for superusers only.
 - `query.expand` and `query.fields` work as on the [record endpoints](Records.md#expand).
 - `query` and `headers` are visible to API rules as `@request.query.*` and `@request.headers.*`.
 
