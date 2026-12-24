@@ -7,6 +7,7 @@ calls on the same thread join the outer transaction.
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
@@ -166,6 +167,23 @@ class DB:
                     failed = e
         if failed is not None:
             raise failed
+
+    def vacuum(self) -> None:
+        """Give free space back to the disk. It blocks other writes, and raises if the disk has too little room for the copies."""
+        with self._lock:
+            if self._depth:
+                raise RuntimeError("VACUUM can't run inside a transaction")
+            conn = connect(self.path)  # the writer's authorizer refuses writes outside a transaction
+            try:
+                pages, unused, size = (conn.execute(f"PRAGMA {name}").fetchone()[0] for name in ("page_count", "freelist_count", "page_size"))
+                # it writes two copies of what stays; the other half is left for data.db
+                if (pages - unused) * size * 4 > shutil.disk_usage(Path(self.path).parent).free:
+                    raise sqlite3.OperationalError("the disk has too little room for it")
+                conn.execute("PRAGMA temp_store = FILE")  # else one copy is in the memory
+                conn.execute("VACUUM")
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()  # VACUUM wrote a whole copy to the WAL file
+            finally:
+                conn.close()
 
     def check_open(self) -> None:
         """Inside ``write()``: raise if SQLite has already rolled the transaction back."""
