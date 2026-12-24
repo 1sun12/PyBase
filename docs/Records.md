@@ -128,6 +128,7 @@ GET /api/collections/comments/records?expand=post.author,user
 - Each related record must pass its own collection's `viewRule`. Records that don't are left out. If the related collection's `viewRule` is `null`, only superusers get them.
 - A `hidden` relation field, or a back relation through one, is only expanded for superusers. For anyone else it looks empty, because the result would show that two records are linked.
 - Unknown or failing paths are skipped silently. They never fail the request.
+- All lookups of one request share a limit of 30 seconds. Paths that aren't loaded by then are left out, and the log says so. If a collection is large, an index on its relation field makes back relations fast.
 - If a record has nothing that you may see behind a path, its `expand` is `{}`. The answer doesn't say whether something is hidden. If every path is unknown, there is no `expand` key.
 
 ## Fields
