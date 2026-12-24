@@ -23,7 +23,7 @@ A password on the command line can end up in your shell's history. Most shells s
 
 ## Dashboard
 
-`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can create, change, empty and delete collections with their fields, indexes, API rules and login options, and look through, filter, sort and delete their records, read the [logs](Logs.md), make and restore [backups](Backups.md), start [jobs](Jobs.md), set up [webhooks](Webhooks.md), and change the [settings](Settings.md). You can't create or edit records yet.
+`pybase serve` also serves a dashboard for superusers at `/_/`, by default `http://127.0.0.1:8090/_/`. It's at an early stage: you can create, change, empty and delete collections with their fields, indexes, API rules and login options, and look through, filter, sort and delete their records, read the [logs](Logs.md), run [SQL](SQL.md), make and restore [backups](Backups.md), start [jobs](Jobs.md), set up [webhooks](Webhooks.md), and change the [settings](Settings.md). You can't create or edit records yet.
 
 - You log in with the email and password of a superuser. If [two-step login](Auth.md#superusers) is on, a code from your email comes next. If the email doesn't arrive, run `pybase superuser otp EMAIL` on the server, and enter the code and its ID under "No email?".
 - A collection's form has its [API rules](Overview.md#api-rules). Opening a rule to everyone asks you first. For a [view](Views.md), "Try the query" shows the fields and some records without saving.

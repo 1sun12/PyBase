@@ -1,0 +1,9 @@
+/* The SQL console. */
+.sql { margin: 14px -20px 0; overflow-x: auto; }
+.sql td { white-space: pre-wrap; overflow-wrap: anywhere; padding-block: 8px; vertical-align: top; }
+.queries summary { color: var(--link); cursor: pointer; }
+.queries > button.link { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: 13px var(--mono); }
+
+@media (max-width: 760px) {
+  .sql { margin-inline: -16px; }
+}
