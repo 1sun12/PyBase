@@ -136,7 +136,7 @@ def bind_collection_api(router: Router) -> None:
         except ValidationErrors as err:
             raise bad_request("Failed to update collection.", err) from None
         response = _save(e, col, "update")
-        e.app.rename_in_rate_limits(old_name, col["name"])
+        e.app.rename_in_rate_limits({old_name: col["name"]})
         if old_secret is not None and _secret(col) != old_secret:
             e.app.subscriptions.unset_auth(col["id"])  # rotated secret: realtime clients must re-authenticate
         return response
