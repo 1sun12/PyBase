@@ -206,3 +206,12 @@ def test_another_spelling_does_not_get_more_code_mails(client, su, outbox, accou
     for i in range(12):
         post(client, "request-otp", {"email": address.upper() if i % 2 else address})
     assert len(outbox()) == 5
+
+
+def test_one_ipv6_connection_gets_no_more_codes_than_one_address(client, app, su, outbox, account):
+    setup(client, su, otp={"enabled": True})
+    app.save_settings({"trustedProxy": {"headers": ["X-Real-IP"]}})
+    address = account[0].get("email")
+    for i in range(1, 9):  # all in one /64 network, which a single customer gets
+        post(client, "request-otp", {"email": address}, headers={"X-Real-IP": f"2001:db8::{i}"})
+    assert app.db.reader().execute("SELECT count(*) FROM `_otps`").fetchone()[0] == 5
