@@ -118,7 +118,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#86](https://github.com/1sun12/PyBase/issues/86) | Dashboard: login and page frame | 0.3.0 | `feat/0062-dashboard-frame` | CodeDemon | done | sketch approved (#85) | #76, #79, #82 |
 | [#87](https://github.com/1sun12/PyBase/issues/87) | Test the dashboard in a real browser | 0.3.0 | `test/0063-dashboard-browser` | cvprochaska-web | done | #86, sketch approved (#85) | #97 |
 | [#88](https://github.com/1sun12/PyBase/issues/88) | Dashboard: browse records | 0.3.0 | `feat/0064-dashboard-records` | cvprochaska-web | done | #86, sketch approved (#85) |  |
-| [#89](https://github.com/1sun12/PyBase/issues/89) | Dashboard: create and edit records (the list can already delete them) | 0.3.0 | `feat/0065-dashboard-record-form` | CodeDemon | claimed | #88, sketch approved (#85) |  |
+| [#89](https://github.com/1sun12/PyBase/issues/89) | Dashboard: create and edit records (the list can already delete them) | 0.3.0 | `feat/0065-dashboard-record-form` | CodeDemon | in review | #88, sketch approved (#85) |  |
 | [#90](https://github.com/1sun12/PyBase/issues/90) | Dashboard: collections, fields and indexes | 0.3.0 | `feat/0066-dashboard-collections` | CodeDemon | done | #86, sketch approved (#85) | #91, #92 |
 | [#91](https://github.com/1sun12/PyBase/issues/91) | Dashboard: API rules and view queries | 0.3.0 | `feat/0067-dashboard-rules` | Mango | done | #90, sketch approved (#85) | #90, #92 |
 | [#92](https://github.com/1sun12/PyBase/issues/92) | Dashboard: login options of a collection | 0.3.0 | `feat/0068-dashboard-auth-options` | CodeDemon | done | #90, sketch approved (#85) | #90, #91 |
