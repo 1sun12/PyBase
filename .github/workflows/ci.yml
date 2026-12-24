@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_call:  # release.yml runs all of this before it publishes
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
