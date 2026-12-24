@@ -395,6 +395,22 @@ def test_the_policy_stops_an_uploaded_script(client, notes, tab):
 # --- the form of a record ------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("dots", ["..", "%2E%2E", "."])
+def test_a_link_cannot_make_the_record_form_delete_a_collection(app, notes, tab, dots):
+    """A browser shortens `records/..` in an address, so a request about a "record" could reach the collection."""
+    sent = []
+    tab.on("request", lambda r: sent.append(f"{r.method} {r.url}") if r.method in ("DELETE", "PATCH") else None)
+    visit(tab, f"#/collections/notes/records/{dots}")
+    delete = tab.get_by_role("button", name="Delete", exact=True)
+    if delete.count():
+        delete.click()
+        tab.get_by_role("button", name="Delete record").click()
+        tab.wait_for_timeout(300)
+    tab.errors.clear()  # a 404 is a fine answer
+    assert sent == []
+    assert app.find_collection("notes")
+
+
 def test_no_markup_in_the_record_form_is_read_as_html(app, client, su, notes, targets, tab):
     fields = [f | {"help": ALL[:200]} if f["name"] == "title" else f for f in app.find_collection("notes")["fields"]]
     fields.append({"type": "select", "name": "tags", "maxSelect": 2, "values": MARKUP})
