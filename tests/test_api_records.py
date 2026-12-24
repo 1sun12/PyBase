@@ -5,6 +5,9 @@ import json
 import secrets
 
 import pytest
+from starlette.testclient import TestClient
+
+from pybase.apis import new_asgi, new_router
 
 PASSWORD = secrets.token_hex(8)  # random per run: the repo holds no credentials
 
@@ -243,5 +246,14 @@ def test_the_redirect_without_the_last_slash_leads_to_the_same_name(server, targ
         connection = http.client.HTTPConnection("127.0.0.1", server[1], timeout=5)  # it sends the address as it is
         connection.request(method, base + path, headers=su)
         r = connection.getresponse()
-        assert (r.status, r.getheader("location")) == ((307, f"http://127.0.0.1:{server[1]}{base}{location}") if location else (404, None))
+        # without a host, or a client behind an https proxy would be led to http
+        assert (r.status, r.getheader("location")) == ((307, base + location) if location else (404, None))
         connection.close()
+
+
+def test_a_redirect_never_leads_to_another_host(app):
+    router = new_router()
+    router.get("/{path:path}/")(lambda e: e.no_content())
+    with TestClient(new_asgi(app, router)) as client:
+        assert client.get("/a/b", follow_redirects=False).headers["location"] == "/a/b/"
+        assert client.get("http://testserver//example.com", follow_redirects=False).status_code == 404
