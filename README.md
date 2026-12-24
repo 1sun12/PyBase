@@ -219,8 +219,8 @@ The top of each page shows the main API request behind it, and a form shows what
 
 1. A request passes the login check, CORS and the size limit.
 2. The access rules decide what the caller may read or change.
-3. A change runs through your Python hooks and is saved in SQLite, in one folder.
-4. Once it's committed, everyone who is subscribed gets it.
+3. Your Python hooks can change or refuse it.
+4. SQLite reads or saves the data, in one folder. Once a change is committed, everyone who is subscribed gets it.
 
 <img src="https://raw.githubusercontent.com/1sun12/PyBase/main/demos/marketing/how-it-works.png" width="100%" alt="The path of a request: your app, checks, access rules, your Python, SQLite. After the save, realtime sends the change back to everyone who subscribed, if the rules let them.">
 

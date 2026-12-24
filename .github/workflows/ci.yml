@@ -68,6 +68,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Leave the pictures in the text on the PyPI page, which can't end their float
+        run: sed -i 's/ align="\(left\|right\)"//' README.md
       - run: uv build
       - name: sdist must not ship reference/, docs/ or tests/
         run: "! tar tzf dist/*.tar.gz | grep -E '/(reference|docs|tests)/'"
