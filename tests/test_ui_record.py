@@ -380,7 +380,7 @@ def test_with_the_keyboard_on_a_phone(app, new_tab, visitors, make):
     assert app.records("posts").get(id).get("author") == ann
 
 
-@pytest.mark.parametrize("address", ["public/records/..", "public/records/.", "public/records/%2E%2E", "../new-record", "..", "../edit"])
+@pytest.mark.parametrize("address", ["public/records/..", "public/records/.", "public/records/%2E%2E", "public/records/..%2F", "..%2F", "../new-record", "..", "../edit"])
 def test_dots_in_a_link_never_reach_the_api(app, tab, address):
     """A browser shortens them: `DELETE .../records/..` would delete the whole collection."""
     tab.goto("#/collections/owned")
