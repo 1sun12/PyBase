@@ -35,7 +35,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#24](https://github.com/1sun12/PyBase/issues/24) | Two outdated comments | 0.2.8 | `docs/0012-stale-comments` | CodeDemon | done |  | #2, #8 |
 | [#25](https://github.com/1sun12/PyBase/issues/25) | Test logins with real OAuth2 providers | 0.3.0 | `test/0019-oauth-providers` |  | open | test accounts |  |
 | [#26](https://github.com/1sun12/PyBase/issues/26) | Test a real mail server and a full two-step login | 0.3.0 | `test/0019-smtp-and-mfa` |  | open | test accounts | #12 |
-| [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | 0.3.0 | `test/0019-proxies` |  | open |  | #23 |
+| [#27](https://github.com/1sun12/PyBase/issues/27) | Test the nginx and Caddy examples over HTTPS | 0.3.0 | `test/0019-proxies` | Mango | in review |  | #23 |
 | [#28](https://github.com/1sun12/PyBase/issues/28) | CI follow-ups: lint the workflows, drop an old Node flag | 0.2.8 | `test/0019-ci-followups` | Mango | done |  |  |
 | [#54](https://github.com/1sun12/PyBase/issues/54) | Saving a view with a slow query blocks all writes for 10 seconds | 0.2.8 | `fix/0031-view-save-lock` | CodeDemon | done |  | #10, #15 |
 | [#55](https://github.com/1sun12/PyBase/issues/55) | Searching json fields for letters like é finds nothing | 0.2.8 | `fix/0032-json-field-search` | CodeDemon | done |  |  |
@@ -89,19 +89,19 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#195](https://github.com/1sun12/PyBase/issues/195) | A guest can fill the disk through the request log | 0.2.9 | `fix/0111-log-disk` | CodeDemon | done |  | #77, #194 |
 | [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | done |  | #103 |
 | [#208](https://github.com/1sun12/PyBase/issues/208) | Changes of a record can get lost without an error | 0.2.9 | `fix/0113-record-saves` | CodeDemon | done |  |  |
-| [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | claimed | #73 |  |
+| [#74](https://github.com/1sun12/PyBase/issues/74) | Read, count and clear logs over the API | 0.2.9 | `feat/0051-logs-api` | Mango | in review | #73 |  |
 | [#76](https://github.com/1sun12/PyBase/issues/76) | Run Python functions on a schedule | 0.2.9 | `feat/0052-scheduled-jobs` | Mango | done | #56 | #73, #77, #79, #80, #82, #83, #86, #101 |
-| [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | claimed | #73, #76 | #73, #76, #80, #83, #101 |
+| [#77](https://github.com/1sun12/PyBase/issues/77) | Clean up logs, codes and databases on a schedule | 0.2.9 | `feat/0053-cleanup-jobs` | Mango | in review | #73, #76 | #73, #76, #80, #83, #101 |
 | [#78](https://github.com/1sun12/PyBase/issues/78) | Create, download, upload and delete backups | 0.2.9 | `feat/0054-backups` | CodeDemon | done | #73 | #79, #80, #81 |
 | [#79](https://github.com/1sun12/PyBase/issues/79) | Restore a backup | 0.2.9 | `feat/0055-restore` | CodeDemon | done | #78, #56 | #76, #78, #80, #82, #86 |
-| [#80](https://github.com/1sun12/PyBase/issues/80) | Make backups on a schedule | 0.2.9 | `feat/0056-scheduled-backups` | Mango | claimed | #76, #78 | #73, #76, #77, #78, #79, #81, #83, #101 |
+| [#80](https://github.com/1sun12/PyBase/issues/80) | Make backups on a schedule | 0.2.9 | `feat/0056-scheduled-backups` | Mango | in review | #76, #78 | #73, #76, #77, #78, #79, #81, #83, #101 |
 | [#81](https://github.com/1sun12/PyBase/issues/81) | Limit superusers to chosen IP addresses | 0.2.9 | `feat/0057-superuser-ips` | CodeDemon | done | #19 | #73, #78, #80, #82, #83, #101 |
 | [#82](https://github.com/1sun12/PyBase/issues/82) | Run migration files | 0.2.9 | `feat/0058-migrations` | CodeDemon | done | #18, #19, #20 | #76, #79, #81, #83, #86, #101 |
-| [#83](https://github.com/1sun12/PyBase/issues/83) | Write the collections into a migration file | 0.2.9 | `feat/0059-collections-snapshot` | Mango | claimed | #82, #10, #15, #54 | #73, #76, #77, #80, #81, #82, #101 |
-| [#84](https://github.com/1sun12/PyBase/issues/84) | Show proxy and backup details in the health check | 0.2.9 | `feat/0060-health-details` | Mango | claimed | #78 |  |
+| [#83](https://github.com/1sun12/PyBase/issues/83) | Write the collections into a migration file | 0.2.9 | `feat/0059-collections-snapshot` | Mango | in review | #82, #10, #15, #54 | #73, #76, #77, #80, #81, #82, #101 |
+| [#84](https://github.com/1sun12/PyBase/issues/84) | Show proxy and backup details in the health check | 0.2.9 | `feat/0060-health-details` | Mango | in review | #78 |  |
 | [#99](https://github.com/1sun12/PyBase/issues/99) | Run SQL queries over the API | 0.2.9 | `feat/0075-sql-api` | CodeDemon | done | #73, #81 |  |
 | [#101](https://github.com/1sun12/PyBase/issues/101) | Send webhooks when records change | 0.2.9 | `feat/0077-webhooks` | CodeDemon | done | #56, #81 | #73, #76, #77, #80, #81, #82, #83, #103 |
-| [#103](https://github.com/1sun12/PyBase/issues/103) | Webhooks: retries and history | 0.2.9 | `feat/0078-webhook-retries` | Mango | claimed | #73, #77, #101 | #101 |
+| [#103](https://github.com/1sun12/PyBase/issues/103) | Webhooks: retries and history | 0.2.9 | `feat/0078-webhook-retries` | Mango | in review | #73, #77, #101 | #101 |
 | [#85](https://github.com/1sun12/PyBase/issues/85) | Sketch the dashboard | 0.3.0 |  | CodeDemon | done |  |  |
 | [#86](https://github.com/1sun12/PyBase/issues/86) | Dashboard: login and page frame | 0.3.0 | `feat/0062-dashboard-frame` | CodeDemon | done | sketch approved (#85) | #76, #79, #82 |
 | [#87](https://github.com/1sun12/PyBase/issues/87) | Test the dashboard in a real browser | 0.3.0 | `test/0063-dashboard-browser` | cvprochaska-web | done | #86, sketch approved (#85) | #97 |
