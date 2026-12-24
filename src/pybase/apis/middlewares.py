@@ -17,7 +17,7 @@ SUPERUSERS = "_superusers"
 
 def load_auth_token(e: RequestEvent) -> None:
     """``loadAuthToken``: the ``Authorization`` token (optional ``Bearer ``) becomes ``e.auth``.
-    An invalid or expired token is a guest, not an error."""
+    An invalid or expired token leaves it empty."""
     if e.auth is None:
         e.auth = find_auth_record_by_token(e.app, token_from_request(e))
 

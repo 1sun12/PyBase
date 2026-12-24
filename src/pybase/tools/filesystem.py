@@ -164,7 +164,7 @@ class LocalStorage:
             target = held / path.relative_to(self.root)
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(path, target)
+                shutil.move(path, target)  # it copies if `storage` is on another disk
                 return
             except OSError:  # there is no such file, or the backup has just ended
                 pass
