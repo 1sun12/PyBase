@@ -2,7 +2,7 @@
 
 PyBase is **pre-alpha**, and early use is at your own risk. It hasn't had an independent security review, so don't use it for data that matters.
 
-It has its own [attack tests](https://github.com/1sun12/PyBase/blob/main/CONTRIBUTING.md#attack-tests), which try to break into it the way an attacker would. The holes they found are fixed. Passing these tests doesn't mean that there are no other holes.
+It has its own [attack tests](https://github.com/1sun12/PyBase/blob/main/CONTRIBUTING.md#attack-tests), which try to break into it the way an attacker would. The holes they found are fixed. Passing these tests doesn't mean that there are no other holes. Nobody outside the project has audited PyBase yet, and more work on its security is planned for 0.4.0.
 
 ## Commands
 

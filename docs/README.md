@@ -1,6 +1,6 @@
 # PyBase documentation
 
-Everything you need to use PyBase 0.3.0. New here? Start with [Getting started](GettingStarted.md).
+Everything you need to use PyBase 0.3.1. New here? Start with [Getting started](GettingStarted.md).
 
 ## Guides
 

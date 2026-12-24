@@ -23,7 +23,7 @@
 
 Run `pybase serve` and your app has a database, a REST API, user accounts, file uploads, live updates and a dashboard. When you need logic of your own, you write it in a `main.py` next to your data.
 
-> PyBase is pre-alpha (0.3.0). Expect breaking changes before 1.0. It hasn't had an independent security review, so early use is at your own risk. [What has been tested](https://github.com/1sun12/PyBase/blob/main/docs/Running.md)
+> PyBase is pre-alpha (0.3.1). Expect breaking changes before 1.0. It hasn't had an independent security review, so early use is at your own risk. [What has been tested](https://github.com/1sun12/PyBase/blob/main/docs/Running.md)
 
 ## Demos
 
