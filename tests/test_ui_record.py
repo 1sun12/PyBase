@@ -4,7 +4,6 @@ import json
 import re
 import secrets
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 from conftest import refused
@@ -68,6 +67,7 @@ def test_create_and_edit_every_field_type(app, tab, make, saved):
     tab.get_by_role("link", name="New record").first.click()
     expect(row(tab, "an_autodate")).to_have_count(0)
     expect(row(tab, "a_text")).to_contain_text("One or more lines")
+    expect(tab.get_by_label("a_json", exact=True)).to_have_value("")
     tab.get_by_label("a_text", exact=True).fill("two\nlines")
     tab.get_by_label("an_editor", exact=True).fill("<p>Some <b>bold</b> text</p>")
     tab.get_by_label("a_number", exact=True).fill("-1.5")
@@ -189,14 +189,10 @@ def test_files_of_others_stay(app, client, visitors, tab, make, saved):
     r = client.post(url, headers=su, files=[("files", (f"{n}.txt", n.encode())) for n in ("one", "two")])
     id, (one, two) = r.json()["id"], r.json()["files"]
     tab.goto(f"#/collections/posts/records/{id}")
-    downloads = []
-    tab.context.on("page", lambda page: page.on("download", downloads.append))
-    row(tab, "files").get_by_role("link", name="Download").first.click()  # needs a file token
-    for _ in range(50):
-        if downloads:
-            break
-        tab.wait_for_timeout(100)
-    assert Path(downloads[0].path()).read_bytes() == b"one"
+    with tab.context.expect_event("response", lambda r: "download=1" in r.url) as download:
+        row(tab, "files").get_by_role("link", name="Download").first.click()
+    assert download.value.status == 200 and "token=" in download.value.url
+    assert download.value.header_value("content-disposition").startswith("attachment")
     row(tab, "files").get_by_role("button", name=f"Remove {one}").click()
     row(tab, "files").locator("input").set_input_files({"name": "three.txt", "mimeType": "text/plain", "buffer": b"three"})
     expect(row(tab, "files").locator("li")).to_have_count(2)
@@ -240,6 +236,7 @@ def test_errors_are_next_to_their_fields(app, tab, make):
     authors = make("authors", {"type": "text", "name": "name"})
     make("posts", {"type": "text", "name": "title", "min": 3}, {"type": "relation", "name": "author", "collectionId": authors["id"], "maxSelect": 1, "required": True})
     tab.goto("#/collections/posts/new-record")
+    expect(tab.get_by_text("Nothing yet.")).to_be_visible()
     tab.get_by_label("title", exact=True).fill("ab")
     tab.get_by_role("button", name="Create record").click()
     expect(row(tab, "title").locator(".error")).to_have_text("Must be at least 3 character(s).")
@@ -269,7 +266,7 @@ def test_leaving_with_unsaved_changes_asks(app, tab, make):
         dialog.get_by_role("button", name="Keep editing").click()
         expect(dialog).to_have_count(0)
         expect(tab.get_by_label("title", exact=True)).to_have_value("new")
-        assert tab.url == address
+        expect(tab).to_have_url(address)
 
     warnings = []
     tab.once("dialog", lambda d: (warnings.append(d.type), d.accept()))

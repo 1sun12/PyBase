@@ -9,7 +9,7 @@ const FOUND = 20; // records in the list of a relation
 const BLANK = { number: 0, bool: false, json: null, geoPoint: { lon: 0, lat: 0 } }; // the types whose empty value isn't ""
 const FIRST = ["id", "email", "emailVisibility", "verified", "password"]; // of an account
 
-const blank = (f) => (isMultiple(f) ? [] : BLANK[f.type] ?? "");
+const blank = (f) => (isMultiple(f) ? [] : f.type in BLANK ? BLANK[f.type] : "");
 const fileSize = (bytes) => (bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
 
 // The changes that aren't saved: {address, changes, labels}, or null. They outlive a login that has ended.
@@ -39,7 +39,8 @@ function describe(f, related) {
   const words = [f.type === "relation" ? `relation to ${related.get(f.collectionId).name}` : f.type];
   if (f.type === "date") words.push("your local time");
   if (isMultiple(f)) words.push(`up to ${f.maxSelect}`);
-  for (const key of ["required", "hidden"]) if (f[key]) words.push(key);
+  if (f.required && !f.autogeneratePattern) words.push("required");
+  if (f.hidden && f.type !== "password") words.push("hidden");
   return words.join(", ");
 }
 
