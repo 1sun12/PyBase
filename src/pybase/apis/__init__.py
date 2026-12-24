@@ -25,6 +25,7 @@ from pybase.apis.record_oauth2 import bind_record_oauth2_api
 from pybase.apis.record_otp import bind_record_otp_api
 from pybase.apis.router import RequestEvent, Router, build_asgi
 from pybase.apis.settings import bind_settings_api
+from pybase.apis.sql import bind_sql_api
 from pybase.apis.ui import bind_ui
 
 __all__ = ["new_router", "new_asgi"]
@@ -47,6 +48,7 @@ def new_router() -> Router:
     bind_cron_api(router)
     bind_backup_api(router)
     bind_logs_api(router)
+    bind_sql_api(router)
     bind_ui(router)
     router.builtin = len(router.routes)
     return router
