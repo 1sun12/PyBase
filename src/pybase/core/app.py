@@ -227,20 +227,25 @@ class App:
             for col in C.import_all(tx, collections, delete_missing, tried):
                 db.after_commit(lambda col=col: self.storage.delete_dir(col["id"]))
             after = {c["id"]: c for c in C.find_all(tx)}
+            self.rename_in_rate_limits({old["name"]: after[old["id"]]["name"] for old in before if old["id"] in after})
             for old in before:
                 new = after.get(old["id"])
-                if new is not None:
-                    self.rename_in_rate_limits(old["name"], new["name"])
                 if old["type"] == "auth" and (new is None or secret(new) != secret(old)):
                     db.after_commit(lambda old=old: self.subscriptions.unset_auth(old["id"]))
 
-    def rename_in_rate_limits(self, old: str, new: str) -> None:
-        """Rate limit rules for a collection keep working when it's renamed."""
-        if old == new:
+    def rename_in_rate_limits(self, names: dict[str, str]) -> None:
+        """Rate limit rules for a collection keep working when it's renamed. ``names`` maps the old names to the new ones.
+
+        All at once: one after the other, a name that is free again would take the rules of the collection that had it before.
+        """
+        if all(old == new for old, new in names.items()):
             return
         with self.db.write() as tx:  # pyright: ignore[reportOptionalMemberAccess]
             rules = S.load(tx)["rateLimits"]["rules"]  # self.settings is behind if this transaction has already saved some
-            moved = [r | {"label": new + r["label"][len(old) :]} if r["label"].startswith(old + ":") else r for r in rules]
+            moved = []
+            for rule in rules:
+                name, colon, action = rule["label"].partition(":")
+                moved.append(rule | {"label": names.get(name, name) + colon + action} if colon else rule)
             if moved != rules:
                 self.save_settings({"rateLimits": {"rules": moved}})
 
