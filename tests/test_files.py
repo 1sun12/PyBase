@@ -163,6 +163,10 @@ def test_dangerous_types_are_downloads(client, docs):
     for name, data in (("a.html", b"<html><script>alert(1)</script>"), ("a.svg", b"<svg onload='alert(1)'/>"), ("a.png", b"<script>alert(1)</script>")):
         rec = up(client, ("one", (name, data, "image/png"))).json()
         assert get(client, rec, rec["one"]).headers["content-disposition"].startswith("attachment")
+    for name in ("a.js", "a.mjs"):  # a script tag runs a download too, unless its type is no script
+        rec = up(client, ("one", (name, b"alert(1)", "text/javascript"))).json()
+        r = get(client, rec, rec["one"])
+        assert r.content == b"alert(1)" and r.headers["content-type"].startswith("text/plain") and r.headers["x-content-type-options"] == "nosniff"
     rec = up(client, ("one", ("a.png", png()))).json()
     assert get(client, rec, rec["one"]).headers["content-disposition"].startswith("inline")
     assert get(client, rec, rec["one"], download="1").headers["content-disposition"].startswith("attachment")
