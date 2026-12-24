@@ -54,7 +54,6 @@ def savepoint(conn: sqlite3.Connection, *, keep: bool = True) -> Iterator[None]:
 
 # --- reading the query -----------------------------------------------------------------------
 
-_COMMENTS = re.compile(r"/\*[\s\S]*?\*/|--[^\n]+")
 _JOINS = re.compile(r"\s+(?:full\s+outer|left\s+outer|right\s+outer|full|cross|inner|outer|left|right)?\s*\bjoin\s", re.I)
 _DISCARD = re.compile(r"\s+(?:where|group\s+by|having|order|limit|with)\s", re.I)
 _CAST = re.compile(r"cast\s*\(.*\s+as\s+(\w+)\s*\)", re.I | re.S)
@@ -113,7 +112,7 @@ def _names(text: str) -> list[_Name]:
 
 def _parse(query: str) -> tuple[list[_Name], list[_Name]]:
     """The query's columns and tables."""
-    text = _COMMENTS.sub(" ", query.strip().strip(";"))
+    text = _without_comments(query.strip().strip(";"))
     text = _DISCARD.sub(" __discard__ ", _JOINS.sub(" __join__ ", text))
     parts: dict[str, list[str]] = {"select": [], "from": [], "join": []}
     part, skip = "", False
@@ -133,9 +132,14 @@ def _parse(query: str) -> tuple[list[_Name], list[_Name]]:
     return columns, froms + joins
 
 
+def _without_comments(query: str) -> str:
+    """Text in quotes stays as it is, also with ``--`` in it."""
+    return _COMMENT_OR_TOKEN.sub(lambda m: " " if m[0].startswith(("--", "/*")) else m[0], query)
+
+
 def normalize(query: str) -> str:
     query = query.strip().strip(";").strip()
-    if len(split(_COMMENTS.sub(" ", query), ";") or []) > 1:
+    if len(split(_without_comments(query), ";") or []) > 1:
         raise ViewError("multiple statements are not supported")
     return query
 

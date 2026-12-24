@@ -2,8 +2,10 @@
 
 # ruff: noqa: F811 - the fixtures are imported from test_files
 
+import errno
 import json
 import logging
+import os
 import re
 import shutil
 import socket
@@ -11,6 +13,7 @@ import sqlite3
 import threading
 import time
 import zipfile
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -77,7 +80,22 @@ def test_a_backup_has_the_databases_and_the_files(client, app, su, docs, tmp_pat
     assert nothing_left(app)
 
 
-def test_files_deleted_meanwhile_are_still_in_the_backup(client, app, su, docs, tmp_path, monkeypatch):
+def on_two_disks(monkeypatch, folder):
+    """Files can't be renamed out of ``folder``, as if it were a link to another disk."""
+
+    def refuse(real, source, target):
+        if str(folder) in str(source) and str(folder) not in str(target):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        real(source, target)
+
+    for name in ("rename", "replace"):
+        monkeypatch.setattr(os, name, partial(refuse, getattr(os, name)))
+
+
+@pytest.mark.parametrize("two_disks", [False, True])
+def test_files_deleted_meanwhile_are_still_in_the_backup(client, app, su, docs, tmp_path, monkeypatch, two_disks):
+    if two_disks:
+        on_two_disks(monkeypatch, app.storage.root)
     a, b, c = (up(client, ("title", t), ("one", (f"{t}.txt", t.encode()))).json() for t in ("aaa", "bbb", "ccc"))
     other = client.post("/api/collections", headers=su, json={"name": "other", "createRule": "", "fields": [{"type": "file", "name": "one"}]}).json()
     up(client, ("one", ("ddd.txt", b"ddd")), url="/api/collections/other/records")

@@ -26,6 +26,8 @@ def serve(app: Any, router: Router | None = None, http: str = "127.0.0.1:8090") 
     One process only: realtime clients live in this process's memory.
     Restoring a backup stops the server, and starts it again in the same process.
     """
+    if not http.rpartition(":")[2].isdecimal():
+        raise ValueError(f"the address to listen on must be host:port, not {http!r}")
     app.backups.resume()
     try:
         again = _serve(app, router, http)
@@ -54,6 +56,7 @@ def _restart() -> None:
 def _serve(app: Any, router: Router | None, http: str) -> bool:
     """Returns whether to start again, with other data."""
     host, _, port = http.rpartition(":")
+    host = host.strip("[]") or "127.0.0.1"
     main_thread = threading.current_thread() is threading.main_thread()
     # uvicorn stops cleanly, then raises the signal again. By default SIGTERM would end the process there, before app.close()
     if main_thread and signal.getsignal(signal.SIGTERM) is signal.SIG_DFL:
@@ -81,7 +84,7 @@ def _serve(app: Any, router: Router | None, http: str) -> bool:
 
     def run(e: AppEvent) -> None:
         asgi = new_asgi(app, e.router)  # built last, so on_serve handlers can still add routes
-        base = f"http://{host}:{port}"
+        base = f"http://{f'[{host}]' if ':' in host else host}:{port}"
         print(f"Server started at {base}\n├─ REST API:  {base}/api/\n└─ Dashboard: {base}/_/", flush=True)
         if not app.db.reader().execute("SELECT 1 FROM `_superusers` LIMIT 1").fetchone():
             print("You can create your first superuser by running: pybase superuser upsert EMAIL PASS", flush=True)
@@ -90,7 +93,7 @@ def _serve(app: Any, router: Router | None, http: str) -> bool:
         app.cron.start()
         uvicorn.run(
             asgi,
-            host=host or "127.0.0.1",
+            host=host,
             port=int(port),
             log_level="warning",
             proxy_headers=False,  # see RequestEvent.ip

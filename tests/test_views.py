@@ -422,3 +422,7 @@ def test_an_import_keeps_a_skipped_view_that_still_runs(client, app, su):
     assert client.get("/api/collections/v/records", headers=su).status_code == 200
     do_import(client, su, [{"name": "fine", "fields": [{"name": "a", "type": "text"}]}])
     assert client.get("/api/collections/v/records", headers=su).status_code == 200
+
+
+def test_comment_signs_in_a_text_stay(app, demo):
+    assert types(app, "select id, ('a -- b') as sep from demo1 where text != '--' and text != '/*' -- the end") == {"id": "text", "sep": "json"}
