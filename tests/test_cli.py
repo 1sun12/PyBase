@@ -4,6 +4,7 @@ import secrets
 
 import pytest
 
+from pybase.apis.serve import serve
 from pybase.cli import main
 from pybase.core.app import App
 
@@ -194,3 +195,21 @@ def test_sigterm_sends_the_waiting_emails(tmp_path):
         server.kill()
         server.wait()
     assert (tmp_path / "log.txt").read_text().split() == ["sent"] * 12 + ["closed"]
+
+
+@pytest.mark.parametrize("http, host, url", [
+    ("[::1]:8090", "::1", "http://[::1]:8090"), (":8090", "127.0.0.1", "http://127.0.0.1:8090"), ("8090", "127.0.0.1", "http://127.0.0.1:8090"),
+    ("0.0.0.0:80", "0.0.0.0", "http://0.0.0.0:80"),
+])  # fmt: skip
+def test_the_address_to_listen_on(tmp_path, monkeypatch, capsys, http, host, url):
+    used = {}
+    monkeypatch.setattr("uvicorn.run", lambda asgi, **options: used.update(options))
+    serve(App(tmp_path / "pb_data", tmp_path / "migrations"), http=http)
+    assert used["host"] == host and used["port"] == int(url.rpartition(":")[2])
+    assert f"Server started at {url}\n" in capsys.readouterr().out
+
+
+def test_an_address_without_a_port_is_refused_before_the_start(tmp_path):
+    with pytest.raises(ValueError, match="host:port, not 'localhost'"):
+        serve(App(tmp_path / "pb_data"), http="localhost")
+    assert not (tmp_path / "pb_data").exists()

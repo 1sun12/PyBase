@@ -50,7 +50,7 @@ def _for_rules(value: Any) -> Any:
 
 
 def request_info(e: RequestEvent, body: dict[str, Any] | None = None) -> RequestInfo:
-    """``RequestInfo``: query and headers keep their first value; header names are snake_cased."""
+    """``RequestInfo``: of a repeated query parameter or header, the last value counts; header names are snake_cased."""
     query = {k: e.request.query_params.get(k, "") for k in e.request.query_params}
     headers = {snakecase(k): v for k, v in e.request.headers.items()}
     body = {k: _for_rules(v) for k, v in (body or e.body_data or {}).items()}

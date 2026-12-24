@@ -517,7 +517,7 @@ def infer_value(raw: str) -> Any:
         except ValueError:
             return raw
         if _format_float(v) == raw:
-            return int(v) if v.is_integer() and "." not in raw else v
+            return int(raw) if v.is_integer() and "." not in raw else v
     return raw
 
 
