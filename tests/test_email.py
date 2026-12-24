@@ -226,6 +226,62 @@ def test_email_changes_cannot_flood_an_address(client, app, outbox):
     assert len(outbox.wait()) == 5 + 1 + 20 + 1
 
 
+KINDS = ["verification", "password-reset", "otp", "alert"]
+
+
+@pytest.fixture
+def ask(client, app, su, outbox):
+    """`ask(kind, email, ip)` makes PyBase send that email to a new account with this address, and deletes the account again."""
+    app.save_settings({"trustedProxy": {"headers": ["X-Real-IP"]}, "smtp": {"enabled": True, "host": "127.0.0.1"}})
+    assert client.patch(URL, headers=su, json={"otp": {"enabled": True}, "authAlert": {"enabled": True}}).status_code == 200
+
+    def run(kind, address, ip="10.0.0.1", **data):
+        password = secrets.token_hex(8)
+        rec = app.records("users").create({"email": address, "password": password, **data})
+        headers = {"X-Real-IP": ip}
+        if kind == "alert":
+            for agent in ("one", "two"):  # the first login gives no alert
+                r = client.post(f"{URL}/auth-with-password", json={"identity": address, "password": password}, headers=headers | {"User-Agent": agent})
+                assert r.status_code == 200
+        else:
+            assert client.post(f"{URL}/request-{kind}", json={"email": address}, headers=headers).status_code < 300
+        sent = len(outbox.wait())
+        app.delete(rec)
+        return sent
+
+    return run
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_new_accounts_cannot_flood_an_address(ask, kind):
+    spellings = ["ann.lee@example.com", "annlee+1@example.com", "Ann.Lee@example.com", "annlee@example.com"]
+    limit = 20 if kind == "otp" else 5
+    assert [ask(kind, address, f"10.0.0.{i}") for i, address in enumerate(spellings * 6)] == [1] * limit + [0] * (24 - limit)
+    assert [ask(k, "ann.lee@example.com") for k in KINDS if k != kind] == [1] * 3  # each kind has its own limit
+    if kind != "verification":  # an account whose owner has proved the address still gets its emails
+        assert ask(kind, "ann.lee@example.com", verified=True) == 1
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_one_client_cannot_email_any_number_of_strangers(ask, monkeypatch, caplog, kind):
+    monkeypatch.setattr("pybase.apis.rate_limit.MAILS_PER_CLIENT", 3)
+    assert [ask(kind, f"someone{i}@example.com") for i in range(5)] == [1] * 3 + [0] * 2
+    assert len([r for r in caplog.records if "too many emails" in r.message]) == 1
+    assert ask(kind, "someone4@example.com", "10.0.0.2") == 1
+
+
+def test_one_client_cannot_flood_an_address_with_codes(ask):
+    assert [ask("otp", f"ann+{i}@example.com") for i in range(7)] == [1] * 5 + [0] * 2
+
+
+def test_a_browsers_name_cannot_flood_an_address_with_alerts(client, app, ask, outbox):
+    """One account is enough for this: each new user agent counts as a new device."""
+    password = secrets.token_hex(8)
+    app.records("users").create({"email": "ann@example.com", "password": password})
+    assert all(login(client, "ann@example.com", password, f"agent {i}").status_code == 200 for i in range(10))
+    assert len(outbox.wait()) == 5
+
+
 def test_unknown_accounts_look_the_same(client, outbox):
     for action in ("request-verification", "request-password-reset"):
         post(client, action, {"email": "nobody@example.com"})

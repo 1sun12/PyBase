@@ -68,6 +68,8 @@ POST /api/collections/{collection}/confirm-verification
 
 Sets `verified` to `true`. Both return 204. To let only verified users log in, set the collection's `authRule` to `verified = true`.
 
+While an account isn't verified, anyone may have signed up with that address. So verification, password reset and login alert emails go to an unverified address at most 5 times an hour each, and [one-time codes](Auth.md#one-time-codes) 20 times, also if the account is deleted and made again. For this, `ann.lee+shop@example.com` and `annlee@example.com` are the same address. One IP address (for IPv6, one /64 network) can cause 100 of each kind an hour. Emails past these limits aren't sent, and the answer stays the same. Behind a proxy, set [`trustedProxy`](Settings.md#behind-a-proxy), or all visitors together count as one IP address.
+
 ## Reset a password
 
 ```http
