@@ -307,6 +307,8 @@ def build_asgi(
             try:
                 if before is not None:
                     await run_in_threadpool(before, e, route)
+                if not custom and request.method in ("POST", "PATCH"):
+                    e.json(200, {})  # refuses a wrong `fields` now, not once something is saved
                 visitor = _visitor(e.ip)
                 memory = _BodyMemory(bodies, visitor)
                 await _read_body(e, memory)

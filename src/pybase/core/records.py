@@ -242,6 +242,11 @@ def _with_files(app: Any, rec: Record, write: Any) -> Any:
     def discard(_: BaseException | None = None) -> None:
         for f in new:
             storage.delete(f"{base}/{f.name}")
+        uploads = {f.name: f for f in new}  # the record gets them back instead of their names, so it can be saved again
+        for f in fields:
+            values = to_files(rec.get_raw(f["name"]))
+            if any(file_name(v) in uploads for v in values):
+                rec.set_raw(f["name"], prepare_value(f, [uploads.get(file_name(v), v) for v in values]))
 
     try:
         for f in new:
