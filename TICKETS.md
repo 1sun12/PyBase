@@ -118,10 +118,10 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#88](https://github.com/1sun12/PyBase/issues/88) | Dashboard: browse records | 0.3.0 | `feat/0064-dashboard-records` | cvprochaska-web | done | #86, sketch approved (#85) |  |
 | [#89](https://github.com/1sun12/PyBase/issues/89) | Dashboard: create and edit records (the list can already delete them) | 0.3.0 | `feat/0065-dashboard-record-form` | CodeDemon | claimed | #88, sketch approved (#85) |  |
 | [#90](https://github.com/1sun12/PyBase/issues/90) | Dashboard: collections, fields and indexes | 0.3.0 | `feat/0066-dashboard-collections` | CodeDemon | done | #86, sketch approved (#85) | #91, #92 |
-| [#91](https://github.com/1sun12/PyBase/issues/91) | Dashboard: API rules and view queries | 0.3.0 | `feat/0067-dashboard-rules` | Mango | in review | #90, sketch approved (#85) | #90, #92 |
+| [#91](https://github.com/1sun12/PyBase/issues/91) | Dashboard: API rules and view queries | 0.3.0 | `feat/0067-dashboard-rules` | Mango | done | #90, sketch approved (#85) | #90, #92 |
 | [#92](https://github.com/1sun12/PyBase/issues/92) | Dashboard: login options of a collection | 0.3.0 | `feat/0068-dashboard-auth-options` | CodeDemon | done | #90, sketch approved (#85) | #90, #91 |
-| [#93](https://github.com/1sun12/PyBase/issues/93) | Dashboard: settings | 0.3.0 | `feat/0069-dashboard-settings` | Mango | in review | #86, #81, sketch approved (#85) |  |
-| [#94](https://github.com/1sun12/PyBase/issues/94) | Dashboard: logs | 0.3.0 | `feat/0070-dashboard-logs` | Mango | in review | #86, #74, sketch approved (#85) |  |
+| [#93](https://github.com/1sun12/PyBase/issues/93) | Dashboard: settings | 0.3.0 | `feat/0069-dashboard-settings` | Mango | done | #86, #81, sketch approved (#85) |  |
+| [#94](https://github.com/1sun12/PyBase/issues/94) | Dashboard: logs | 0.3.0 | `feat/0070-dashboard-logs` | Mango | done | #86, #74, sketch approved (#85) |  |
 | [#95](https://github.com/1sun12/PyBase/issues/95) | Dashboard: backups and jobs | 0.3.0 | `feat/0071-dashboard-backups` | Mango | in review | #86, #79, #80, sketch approved (#85) |  |
 | [#100](https://github.com/1sun12/PyBase/issues/100) | Dashboard: SQL console | 0.3.0 | `feat/0076-dashboard-sql` | Mango | in review | #86, #87, #99, sketch approved (#85) |  |
 | [#104](https://github.com/1sun12/PyBase/issues/104) | Dashboard: webhooks | 0.3.0 | `feat/0079-dashboard-webhooks` | Mango | in review | #86, #87, #103, sketch approved (#85) |  |
