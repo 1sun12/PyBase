@@ -108,10 +108,9 @@ class Proxied:
 def proxied(request, app, visitors, tmp_path):
     """The settings of the docs, the proxy with the example, and the server behind it."""
     kind = request.param
-    if not shutil.which(kind):
-        pytest.skip(f"needs {kind}")
-    if not shutil.which("openssl"):
-        pytest.skip("needs openssl")
+    for tool in (kind, "openssl"):
+        if not shutil.which(tool):
+            pytest.fail(f"needs {tool}") if os.environ.get("PYBASE_REQUIRE_PROXIES") else pytest.skip(f"needs {tool}")
     settings = json.loads(example('"trustedProxy"'))
     port = free_port()
     settings["meta"]["appURL"] = f"https://localhost:{port}"
