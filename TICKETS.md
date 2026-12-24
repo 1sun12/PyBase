@@ -90,7 +90,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#204](https://github.com/1sun12/PyBase/issues/204) | A webhook goes silent for good when one thread can't be started | 0.2.9 | `fix/0112-webhook-threads` | CodeDemon | done |  | #103 |
 | [#236](https://github.com/1sun12/PyBase/issues/236) | Dashboard: unsaved edits of a collection can get lost | 0.2.9 | `fix/0122-dashboard-edits` |  | open | #91 | #91 |
 | [#235](https://github.com/1sun12/PyBase/issues/235) | Rare cases lose a new file or save a record twice | 0.2.9 | `fix/0121-record-files` | 1sun12 | claimed |  |  |
-| [#233](https://github.com/1sun12/PyBase/issues/233) | Small mistakes in the listen address, jobs, backups, views and the release workflow | 0.2.9 | `fix/0120-small-mistakes` | 1sun12 | in review |  |  |
+| [#233](https://github.com/1sun12/PyBase/issues/233) | Small mistakes in the listen address, jobs, backups, views and the release workflow | 0.2.9 | `fix/0120-small-mistakes` | 1sun12 | done |  |  |
 | [#231](https://github.com/1sun12/PyBase/issues/231) | Excerpts lose text, and new thumbnails can be served empty | 0.2.9 | `fix/0119-excerpts-and-thumbs` | 1sun12 | done |  |  |
 | [#229](https://github.com/1sun12/PyBase/issues/229) | A batch and IPv6 addresses get around rate limits | 0.2.9 | `fix/0118-rate-limits` | 1sun12 | done |  |  |
 | [#220](https://github.com/1sun12/PyBase/issues/220) | Changes of collections and settings at the same time can get lost | 0.2.9 | `fix/0114-lost-settings` | 1sun12 | done |  |  |
