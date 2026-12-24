@@ -78,7 +78,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#66](https://github.com/1sun12/PyBase/issues/66) | Attack suite: realtime | 0.3.0 | `test/0040-attack-realtime` | CodeDemon | done | #60 |  |
 | [#67](https://github.com/1sun12/PyBase/issues/67) | Attack suite: uploads and downloads | 0.3.0 | `test/0041-attack-files` | Mango | done | #60 |  |
 | [#68](https://github.com/1sun12/PyBase/issues/68) | Attack suite: injection through filters, sorting and names | 0.3.0 | `test/0042-attack-injection` | CodeDemon | done | #60 |  |
-| [#69](https://github.com/1sun12/PyBase/issues/69) | Attack suite: malformed requests and values | 0.3.0 | `test/0043-attack-bad-input` | Mango | in review | #60 |  |
+| [#69](https://github.com/1sun12/PyBase/issues/69) | Attack suite: malformed requests and values | 0.3.0 | `test/0043-attack-bad-input` | Mango | done | #60 |  |
 | [#70](https://github.com/1sun12/PyBase/issues/70) | Attack suite: overloading the server | 0.3.0 | `test/0044-attack-overload` | CodeDemon | done | #60 |  |
 | [#71](https://github.com/1sun12/PyBase/issues/71) | Attack suite: settings, proxies and crashes | 0.3.0 | `test/0045-attack-settings` | Mango | done | #60 |  |
 | [#73](https://github.com/1sun12/PyBase/issues/73) | Store requests and errors in a log database | 0.2.9 | `feat/0050-log-storage` | CodeDemon | done | #16, #17 | #76, #77, #80, #81, #83, #101 |
@@ -97,7 +97,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#80](https://github.com/1sun12/PyBase/issues/80) | Make backups on a schedule | 0.2.9 | `feat/0056-scheduled-backups` | Mango | in review | #76, #78 | #73, #76, #77, #78, #79, #81, #83, #101 |
 | [#81](https://github.com/1sun12/PyBase/issues/81) | Limit superusers to chosen IP addresses | 0.2.9 | `feat/0057-superuser-ips` | CodeDemon | done | #19 | #73, #78, #80, #82, #83, #101 |
 | [#82](https://github.com/1sun12/PyBase/issues/82) | Run migration files | 0.2.9 | `feat/0058-migrations` | CodeDemon | done | #18, #19, #20 | #76, #79, #81, #83, #86, #101 |
-| [#83](https://github.com/1sun12/PyBase/issues/83) | Write the collections into a migration file | 0.2.9 | `feat/0059-collections-snapshot` | Mango | in review | #82, #10, #15, #54 | #73, #76, #77, #80, #81, #82, #101 |
+| [#83](https://github.com/1sun12/PyBase/issues/83) | Write the collections into a migration file | 0.2.9 | `feat/0059-collections-snapshot` | Mango | done | #82, #10, #15, #54 | #73, #76, #77, #80, #81, #82, #101 |
 | [#84](https://github.com/1sun12/PyBase/issues/84) | Show proxy and backup details in the health check | 0.2.9 | `feat/0060-health-details` | Mango | in review | #78 |  |
 | [#99](https://github.com/1sun12/PyBase/issues/99) | Run SQL queries over the API | 0.2.9 | `feat/0075-sql-api` | CodeDemon | done | #73, #81 |  |
 | [#101](https://github.com/1sun12/PyBase/issues/101) | Send webhooks when records change | 0.2.9 | `feat/0077-webhooks` | CodeDemon | done | #56, #81 | #73, #76, #77, #80, #81, #82, #83, #103 |
