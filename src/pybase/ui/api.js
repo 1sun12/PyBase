@@ -42,7 +42,7 @@ export class ApiError extends Error {
   }
 }
 
-async function send(method, path, body, token) {
+async function send(method, path, body, token, parse = JSON.parse) {
   const headers = token ? { Authorization: token } : {};
   if (body !== undefined && !(body instanceof FormData)) {
     headers["Content-Type"] = "application/json";
@@ -57,7 +57,7 @@ async function send(method, path, body, token) {
   }
   let result = null;
   try {
-    result = text ? JSON.parse(text) : null;
+    result = text ? parse(text) : null;
   } catch { // not from PyBase, e.g. the error page of a proxy
     throw new ApiError(response.status, { message: `The server sent an unexpected answer (status ${response.status}).` });
   }
@@ -66,9 +66,9 @@ async function send(method, path, body, token) {
 }
 
 /** Run a request with the login, and go back to the login page if the server no longer accepts it. */
-async function sendAs(user, method, path, body) {
+async function sendAs(user, method, path, body, parse) {
   try {
-    return await send(method, path, body, user.token);
+    return await send(method, path, body, user.token, parse);
   } catch (error) {
     if (error.status === 401 && login?.token === user.token) endLogin("Your login has ended. Log in again.");
     throw error;
@@ -85,16 +85,16 @@ async function refresh(user) {
 /**
  * Send a request to the API and return the parsed answer, or null if it's empty. Throws an ApiError.
  * `path` comes after /api/: use encodeURIComponent on every name and value in it. `body` is an object or FormData.
- * `anonymous` leaves out the login.
+ * `anonymous` leaves out the login, and `parse` reads the answer instead of JSON.parse.
  */
-export async function api(method, path, body, { anonymous = false } = {}) {
+export async function api(method, path, body, { anonymous = false, parse } = {}) {
   // the browser would shorten the address, and "records/.." would become the whole collection
   // an encoded slash counts too: the server redirects "..%2F" to ".."
   if (path.split("?")[0].split("/").some((part) => /^(\.|%2e){1,2}$|%2f|%5c/i.test(part))) throw new ApiError(404, { message: "The requested resource wasn't found." });
-  if (anonymous || !login) return send(method, path, body);
+  if (anonymous || !login) return send(method, path, body, undefined, parse);
   if (Date.now() - login.time > REFRESH_AFTER) {
     await (refreshing ??= refresh(login).finally(() => { refreshing = null; }));
     if (!login) throw new ApiError(401, { message: "You are logged out." });
   }
-  return sendAs(login, method, path, body);
+  return sendAs(login, method, path, body, parse);
 }
