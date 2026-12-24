@@ -1,7 +1,7 @@
 // The pages for the collections themselves: create, change, rename, empty and delete them, with their fields and indexes.
 import { api } from "./api.js";
 import { authChanges, authOptions } from "./auth-options.js";
-import { confirmDialog, el, field, form, message } from "./dom.js";
+import { confirmDialog, confirmName, el, field, form, message } from "./dom.js";
 import { button, difference, jsonView, optionInput, same, select, textarea } from "./inputs.js";
 import { apiRules, ruleChanges } from "./rules.js";
 
@@ -252,10 +252,6 @@ function flatErrors(data, ids, names) {
   visit(data, []);
   return out;
 }
-
-/** Ask for the name of the collection before its records are deleted. */
-const confirmName = (title, action, name, text) => confirmDialog(title, action, "Cancel", el("p", {}, text),
-  field(`Type ${name} to confirm`, { required: true, pattern: name, title: `Type ${name}`, autocomplete: "off", autocapitalize: "off", spellcheck: "false" }));
 
 // --- the pages ---
 
