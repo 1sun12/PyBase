@@ -224,3 +224,13 @@ def test_recreating_an_account_keeps_the_new_files(client, posts, su, app):
     assert r.status_code == 200, r.text
     new = r.json()[1]["body"]
     assert client.get(f"/api/files/users/{new['id']}/{new['avatar']}").status_code == 200
+
+
+def test_a_batch_cannot_fake_the_clients_address(client, app, posts, su):
+    limit = {"label": "*:create", "audience": "", "duration": 60, "maxRequests": 3}
+    app.save_settings({"trustedProxy": {"headers": ["X-Forwarded-For"]}, "rateLimits": {"enabled": True, "rules": [limit]}})
+    client.patch("/api/collections/posts", headers=su, json={"createRule": ""})
+    items = [{"method": "POST", "url": posts, "body": {"title": "x"}, "headers": {"x-forwarded-For": f"198.51.100.{i}"}} for i in range(4)]
+    r = client.post(URL, headers={"X-Forwarded-For": "203.0.113.9"}, json={"requests": items})
+    assert r.status_code == 400, r.text
+    assert r.json()["data"]["requests"]["3"]["response"]["status"] == 429

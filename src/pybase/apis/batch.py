@@ -98,8 +98,9 @@ def _run_one(e: RequestEvent, router: Router, item: dict[str, Any], files: dict[
                 pass
     if (method, record_id is None) not in (("POST", True), ("PATCH", False), ("DELETE", False)):
         raise bad_request()
-    # the login always comes from the batch request itself
-    own = {str(k).lower(): str(v) for k, v in item["headers"].items() if str(k).lower() != "authorization"}
+    # the login and the client's address always come from the batch request itself
+    fixed = {"authorization", *(name.lower() for name in e.app.settings["trustedProxy"]["headers"])}
+    own = {str(k).lower(): str(v) for k, v in item["headers"].items() if str(k).lower() not in fixed}
     response = run_record_request(e, router, method, collection, record_id, item["body"], "batch", m["query"] or "", own, files)
     return {"body": json.loads(response.body) if response.body else None, "status": response.status_code}  # pyright: ignore[reportArgumentType]
 
