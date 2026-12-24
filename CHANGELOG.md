@@ -2,6 +2,19 @@
 
 All notable changes to PyBase (`pybase-io` on PyPI) are recorded here. The project follows [Semantic Versioning](https://semver.org/). While it's on 0.x, changes that break API compatibility may happen, and each one is listed here.
 
+## 0.3.1
+
+### Before you upgrade
+
+- **A filter or rule with half a comparison before a bracket is refused**, such as `a = (b = 1)` or `a = 1 (b = 2)`. Before, the first one was read as `b = 1` and the second one as `a = 1 && b = 2`, so a mistyped rule could let in more people than it seemed to. A rule that was saved like that now lets nobody in but superusers. The server still starts, and its log names the rule until you correct it.
+- **If a query parameter is sent more than once, its first value counts**, as on the reference server. Before, it was the last one. This is the same for `@request.query.*` in rules and for everything PyBase reads itself. In your own routes, `e.query` has these values.
+- **`expand` stops after 30 seconds in total.** Paths that aren't loaded by then are left out, and the log says so.
+
+### Security
+
+- One request with many back relations in `expand` could keep a worker busy for minutes ([#143](https://github.com/1sun12/PyBase/issues/143)). Now one query finds the back relations of a whole page, and paths that start the same way are loaded once. An `on_record_enrich` hook therefore runs once for such a record, not once for each path.
+- The filter and rule problem above.
+
 ## 0.3.0
 
 The first version on PyPI: `pip install pybase-io`. It adds a dashboard, logs, backups, scheduled jobs, webhooks, migrations and an SQL console. It also fixes what PyBase's own attack tests and two reviews of the whole code found. It includes the work planned as 0.2.8 and 0.2.9, which were never released on their own.
