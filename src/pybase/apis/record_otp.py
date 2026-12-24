@@ -37,6 +37,17 @@ def _fake_id(app: Any) -> str:
     return random_from_pattern(id_field["autogeneratePattern"])
 
 
+def _spend_time() -> None:
+    """Take as long as hashing or checking a code."""
+    bcrypt.hashpw(b"x", bcrypt.gensalt(8))
+
+
+def _refused() -> ApiError:
+    """The answer for a code that isn't checked at all."""
+    _spend_time()
+    return bad_request(_INVALID)
+
+
 def bind_record_otp_api(router: Router) -> None:
     base = "/api/collections/{collection}"
 
@@ -53,7 +64,7 @@ def bind_record_otp_api(router: Router) -> None:
         def respond(ev: RecordOTPRequestEvent) -> None:
             if ev.record is None or not may_send(ev.record):
                 # an unknown email and a real one past a limit answer alike, and take as long as storing a code
-                bcrypt.hashpw(b"x", bcrypt.gensalt(8))
+                _spend_time()
                 ev.response = e.json(200, {"otpId": _fake_id(e.app)})
                 return
             otp, code = create_otp(e.app, ev.record, ev.password), ev.password
@@ -84,18 +95,19 @@ def bind_record_otp_api(router: Router) -> None:
             "password": lambda: (required(password), length(password, 1, 71)),
         })  # fmt: skip
         e.info_context, e.body_data = "otp", bind_body(e, "")
+        # every failure has the same answer and takes as long as checking a code: request-otp makes up an id
+        # for an unknown email, and nobody may find out here that no code belongs to it
         try:
             otp = records.find_by_id(e.app, "_otps", otp_id)
             rec = records.find_by_id(e.app, col, otp.get("recordRef"))
         except LookupError:
-            raise bad_request(_INVALID) from None
+            raise _refused() from None
         if otp.get("collectionRef") != col["id"] or otp.id not in recent_otps(e.app, rec):
-            raise bad_request(_INVALID)
+            raise _refused()
         # counted per code and not per address, so guessing from many places doesn't help
         if not e.app.limiter.allow(("otp", otp.id), ATTEMPTS, 86400):
-            raise ApiError(429, "Too many attempts, please try again later with a new OTP.")
-        hashed = otp.get("password:hash")
-        if not hashed or not otp.validate_password(password):
+            raise _refused()
+        if not otp.validate_password(password):
             raise bad_request(_INVALID)
 
         def respond(ev: RecordOTPRequestEvent) -> None:
