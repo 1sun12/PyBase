@@ -23,7 +23,9 @@
 
 Run `pybase serve` and your app has a database, a REST API, user accounts, file uploads, live updates and a dashboard. When you need logic of your own, you write it in a `main.py` next to your data.
 
-> PyBase is pre-alpha (0.3.1). Expect breaking changes before 1.0. It hasn't had an independent security review, so early use is at your own risk. [What has been tested](https://github.com/1sun12/PyBase/blob/main/docs/Running.md)
+> **Security warning (Posted: 12/25/2026):** v0.3.0, the current release, has known serious security flaws. Don't put it on the open internet. The fixes are already on `main` and are planned for release in v0.4.0. Before that release, we plan a security audit and several layers of testing.
+
+> PyBase is pre-alpha. Expect breaking changes before 1.0. It hasn't had an independent security review, so early use is at your own risk. [What has been tested](https://github.com/1sun12/PyBase/blob/main/docs/Running.md)
 
 ## Demos
 
