@@ -61,7 +61,7 @@ Who works on what, until every contributor has their own GitHub account here. Th
 | [#129](https://github.com/1sun12/PyBase/issues/129) | A realtime client that never reads fills the memory | 0.2.8 | `fix/0097-realtime-queue-limit` | CodeDemon | done |  | #128, #130 |
 | [#130](https://github.com/1sun12/PyBase/issues/130) | A guest's realtime subscriptions can make every save slow | 0.2.8 | `fix/0098-realtime-filter-cost` | CodeDemon | done |  | #128, #129 |
 | [#142](https://github.com/1sun12/PyBase/issues/142) | The queries that check create and manage rules have no time limit | 0.2.8 | `fix/0099-rule-time-limit` | CodeDemon | done |  | #143 |
-| [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | claimed |  | #142 |
+| [#143](https://github.com/1sun12/PyBase/issues/143) | Back relations in expand can hold a worker for minutes | 0.2.8 | `fix/0100-expand-cost` | CodeDemon | done |  | #142 |
 | [#144](https://github.com/1sun12/PyBase/issues/144) | Four addresses with slow requests keep everyone else waiting | 0.2.8 | `fix/0101-worker-share` | CodeDemon | done |  | #145 |
 | [#145](https://github.com/1sun12/PyBase/issues/145) | Unfinished large requests can fill the memory | 0.2.8 | `fix/0102-body-memory` | CodeDemon | done |  | #144 |
 | [#132](https://github.com/1sun12/PyBase/issues/132) | One-time code requests show whether an email has an account | 0.2.8 | `fix/0103-otp-account-leak` | Mango | done | #64 |  |
