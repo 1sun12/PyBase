@@ -45,7 +45,7 @@ def bind_logs_api(router: Router) -> None:
         db = _database(e)
         provider = Provider(SimpleFieldResolver(*_FIELDS), SelectQuery("_logs"))
         try:
-            rows, meta = provider.parse(e.request.query_params).exec(db.reader())
+            rows, meta = provider.parse(e.query).exec(db.reader())
         except Exception:
             raise bad_request() from None
         return e.json(200, {"items": [_export(r) for r in rows], **meta})
@@ -54,7 +54,7 @@ def bind_logs_api(router: Router) -> None:
     def stats(e: RequestEvent) -> Response:
         db = _database(e)
         query = SelectQuery("_logs", select=["count(id) AS total", "strftime('%Y-%m-%d %H:00:00', created) AS date"])
-        text = e.request.query_params.get("filter", "")
+        text = e.query.get("filter", "")
         try:
             if len(text) > MAX_FILTER_LENGTH:
                 raise ValueError("max filter length limit reached")

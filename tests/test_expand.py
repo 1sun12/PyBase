@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 import pytest
 
-from pybase.core.expand import normalize_expands
+from pybase.core import expand
 from pybase.tools.subscriptions import Client
 
 
@@ -44,8 +44,48 @@ def get(client, path, expand, headers=None, **params):
     return r.json()
 
 
-def test_normalize():
-    assert normalize_expands([" a.b ", "a", "a.b.", "c", "", "c"]) == ["a.b", "c"]
+def test_paths_that_start_the_same_way_are_merged():
+    assert expand._tree([" a.b ", "a", "a.b.", "c", "", "c", ".", "a.d"]) == {"a": {"b": {}, "d": {}}, "c": {}}
+    assert expand._tree(["a.b.c.d.e.f.g.h"]) == {"a": {"b": {"c": {"d": {"e": {"f": {}}}}}}}  # at most 6 levels
+
+
+def test_a_path_that_fails_leaves_the_others(client, data):
+    path = f"/api/collections/posts/records/{data['post']}"
+    post = get(client, path, "comments_via_post.nope,comments_via_post.post.author,comments_via_post.post.nope,author.nope,nope")
+    assert list(post["expand"]) == ["comments_via_post"]  # author has nothing that works
+    assert [c["expand"]["post"]["expand"]["author"]["name"] for c in post["expand"]["comments_via_post"]] == ["ann", "ann"]
+
+
+@pytest.mark.parametrize("kind", ["plain", "index", "partial index", "multiple"])
+def test_back_relations_of_a_whole_page(client, su, app, data, monkeypatch, kind):
+    monkeypatch.setattr(expand, "MAX_BACK", 3)
+    index = {"index": ["CREATE INDEX `idx_n` ON `notes` (`post`)"], "partial index": ["CREATE INDEX `idx_n` ON `notes` (`post`) WHERE `post` = 'x'"]}
+    r = client.post("/api/collections", headers=su, json={"name": "notes", "viewRule": "", "indexes": index.get(kind, []), "fields": [
+        {"type": "relation", "name": "post", "collectionId": app.find_collection("posts")["id"], "maxSelect": 2 if kind == "multiple" else 1}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    third = app.records("posts").create({"title": "p3"}).id
+    want = {data["post"]: [], data["bare"]: [], third: []}
+    for i in range(12):
+        target = data["post"] if i < 10 else data["bare"]
+        targets = [target, third] if kind == "multiple" and i == 11 else target
+        note = app.records("notes").create({"post": targets}).id
+        for t in targets if isinstance(targets, list) else [targets]:
+            want[t].append(note)
+    items = get(client, "/api/collections/posts/records", "notes_via_post")["items"]
+    got = {i["id"]: [n["id"] for n in i["expand"].get("notes_via_post", [])] for i in items}
+    assert got == {k: v[:3] for k, v in want.items()}
+
+
+def test_shared_paths_are_loaded_once(client, app, data):
+    seen = []
+
+    @app.on_record_enrich("comments")
+    def count(e):
+        seen.append(e.record.id)
+        e.next()
+
+    get(client, "/api/collections/posts/records", "comments_via_post.post.author,comments_via_post.post.coauthors,comments_via_post")
+    assert sorted(seen) == sorted([data["c1"], data["c2"]])
 
 
 def test_single_and_multiple(client, data):

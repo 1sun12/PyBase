@@ -7,7 +7,7 @@ Records of `auth` collections can log in. The built-in `users` collection is one
 A login returns a token (a JWT). Send it in the `Authorization` header on later requests ([Overview](Overview.md#authentication)).
 
 - By default a token is valid for 5 days, or 1 day for superusers. Set this per collection with `authToken.duration`.
-- A token stops working when the record's password or email changes, or when the collection's `authToken.secret` changes. Get a new one with [auth-refresh](#refresh-a-token) before it expires.
+- A token stops working when the record's password or email changes, after [logging out everywhere](#log-out-everywhere), or when the collection's `authToken.secret` changes. Get a new one with [auth-refresh](#refresh-a-token) before it expires.
 - The token payload holds `id`, `collectionId`, `type` (`"auth"`), `refreshable` and `exp`.
 
 ## Auth methods
@@ -82,7 +82,9 @@ The response always includes the record's own email. `expand` and `fields` query
 
 If the collection requires [MFA](#mfa), the answer is 401 with an `mfaId` instead.
 
-**Failed logins** are counted per identity, whether or not the account exists: at most 100 an hour from all addresses together, and 20 an hour from one IP address. After that, logins with that identity from that address, or from everywhere, get 429, even with the right password. Only the last 5 devices (IP address and browser) that the account logged in from aren't blocked, so a stranger can't lock the owner out of them. Changing the password forgets these devices. This limit always applies, also when [rate limits](Settings.md#rate-limits) are off.
+**Failed logins** are counted per identity, whether or not the account exists: at most 100 an hour from all addresses together, and 20 an hour from one IP address. After that, logins with that identity from that address, or from everywhere, get 429, even with the right password. The last 5 devices (IP address and browser) that the account logged in from aren't blocked by this, so a stranger can't lock the owner out of them. Each has a limit of its own instead: 50 an hour. Changing the password forgets these devices.
+
+A wrong `oldPassword` when [changing the password](Records.md), and a wrong password when [confirming a new email address](Email.md), count as failed logins too. This limit always applies, also when [rate limits](Settings.md#rate-limits) are off.
 
 ## One-time codes
 
@@ -108,13 +110,13 @@ POST /api/collections/{collection}/auth-with-otp
 
 Returns the same shape as a password login.
 
-- A code is valid for `otp.duration` seconds (180 by default) and works once. It has `otp.length` digits (8 by default).
-- After 5 attempts, a code is refused with 429, and a new one is needed.
+- A code is valid for `otp.duration` seconds (180 by default) and works once. It has `otp.length` digits (8 by default, and at least 6).
+- After 5 attempts, a code no longer works, not even with the right digits, and a new one is needed.
 - A record can have 10 valid codes. After that, no more mail is sent, unless the newest one's attempts are used up: then a new code is sent.
-- At most 5 codes an hour are emailed for requests from one IP address (for IPv6, one /64 network), and at most 20 per account. Requests from the last 5 devices that the account logged in from don't count towards those 20, so a stranger can't use them up for the owner.
+- At most 5 codes an hour are emailed for requests from one IP address (for IPv6, one /64 network), and at most 20 per account. Requests from the last 5 devices that the account logged in from don't count towards those 20, so a stranger can't use them up for the owner. While an account isn't verified, both limits count per [email address](Email.md#verify-an-email) instead.
 - A request past one of these limits still returns a new `otpId`, so the answer doesn't show whether the account exists. No code belongs to that ID: log in with the ID from the last email.
 - Logging in with a code proves who owns the address, so the record becomes verified. If it wasn't before, and MFA is off, its old password stops working, because someone else may have set it.
-- A wrong, used or expired code returns 400 `Invalid or expired OTP.`
+- A wrong, used or expired code returns 400 `Invalid or expired OTP.` So do a code whose attempts are used up and an `otpId` that no code belongs to.
 
 ## MFA
 
@@ -143,6 +145,24 @@ Requires a valid token from a record of the same collection. Returns the same sh
 | 401 | No valid token. |
 | 403 `The request requires auth record from {name} collection.` | The token belongs to a different collection (the message names the token's collection). |
 
+## Log out everywhere
+
+```http
+POST /api/collections/{collection}/logout-everywhere
+```
+
+Requires a valid token from a record of the same collection. Ends all logins of this record on every device, the one that sent the request included, and returns 204. File tokens and links in emails stop working too. To log out on one device only, delete the token there.
+
+A superuser can end the logins of any account by giving it a new token key:
+
+```sh
+curl -X PATCH http://127.0.0.1:8090/api/collections/users/records/RECORD_ID \
+  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"tokenKey:autogenerate": ""}'
+```
+
+Whoever knows the password can log in again, so change it too if it may be known.
+
 ## Impersonate
 
 ```http
@@ -162,6 +182,8 @@ Superusers log in like any other record, through `/api/collections/_superusers/a
 ```sh
 pybase superuser upsert EMAIL PASSWORD
 ```
+
+The most common passwords, such as `password123`, are refused for superusers.
 
 If no superuser exists, `pybase serve` prints this hint when it starts.
 

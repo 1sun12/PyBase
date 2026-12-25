@@ -85,7 +85,7 @@ def test_otp_guesses_are_limited_per_code(client, app, su, outbox, account):
     wrong = login | {"password": "00000000" if login["password"] != "00000000" else "11111111"}
     clients = [TestClient(new_asgi(app), client=(f"10.0.0.{i}", 1)) for i in range(5)]  # from five addresses
     assert [post(c, "auth-with-otp", wrong).status_code for c in clients] == [400] * 5
-    assert post(client, "auth-with-otp", login).status_code == 429  # even the right code is dead now
+    assert post(client, "auth-with-otp", login).status_code == 400  # even the right code is dead now
 
 
 def test_a_stranger_cannot_block_someones_codes(client, app, su, outbox, account, monkeypatch):
@@ -204,6 +204,14 @@ def test_mfa_rule(client, su, mfa, account, app):
     assert post(client, "auth-with-password", body).status_code == 401
 
 
+def test_short_codes_from_before_do_not_stop_other_changes(client, app, su):
+    setup(client, su, otp={"enabled": True})
+    with app.db.write() as tx:
+        tx.execute("UPDATE `_collections` SET `options` = json_set(`options`, '$.otp.length', 4) WHERE `name` = 'users'")
+    setup(client, su, authRule="verified = true")
+    assert client.patch(URL, headers=su, json={"otp": {"length": 5}}).status_code == 400
+
+
 def test_options_are_validated(client, su):
     def code(options, *path):
         r = client.patch(URL, headers=su, json=options)
@@ -215,6 +223,7 @@ def test_options_are_validated(client, su):
 
     assert code({"mfa": {"enabled": True}}, "mfa", "enabled") == "validation_mfa_not_enough_auths"
     assert code({"otp": {"enabled": True, "length": 3}}, "otp", "length").startswith("validation_min")
+    assert code({"otp": {"enabled": True, "length": 5}}, "otp", "length").startswith("validation_min")
     assert code({"otp": {"enabled": True, "duration": 5}}, "otp", "duration").startswith("validation_min")
     provider = {"name": "google", "clientId": "a", "clientSecret": "b"}
     on = lambda *p: {"oauth2": {"enabled": True, "providers": list(p)}}  # noqa: E731

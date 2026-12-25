@@ -15,22 +15,27 @@ import logging
 import os
 import re
 import shutil
+import stat
 import tempfile
-import threading
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, BinaryIO
 
 from pybase.tools.security import random_string
 
-__all__ = ["File", "LocalStorage", "detect_type", "file_name", "normalize_name"]
+__all__ = ["DiskFull", "File", "LocalStorage", "close_to_others", "detect_type", "file_name", "normalize_name"]
 
 log = logging.getLogger("pybase.files")
 
 _ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 THUMB_SIZE = re.compile(r"(\d+)x(\d+)([tbf]?)")
-MAX_THUMB_PIXELS = 100_000_000  # source and result; decoding needs about 4 bytes each
-_thumb_slots = threading.Semaphore(2)
+MIN_FREE = 200 << 20  # bytes on the disk that are left for data.db: anyone can cause logs, and often uploads
+MAX_THUMB_PIXELS = 25_000_000  # decoded source and result; they need up to 10 bytes each
+MAX_WEBP_PIXELS = 12_500_000  # a WebP needs up to 20 bytes each. A photo of 4032x3024 still fits
+MAX_JPEG_PIXELS = 50_000_000  # a JPEG can be decoded at a half, a quarter or an eighth of its size
+# one thread for all thumbs: they need much memory, and C libraries keep some of it for every thread that has used them
+_thumb_thread = ThreadPoolExecutor(1, "pybase-thumb")
 
 # --- content types ---------------------------------------------------------------------------
 
@@ -150,6 +155,18 @@ def file_name(value: Any) -> str:
 # --- storage ---------------------------------------------------------------------------------
 
 
+class DiskFull(OSError):
+    """The disk has too little room left for more files."""
+
+
+def close_to_others(path: str | Path) -> None:
+    """Take away what other accounts of this machine may do with a file or folder. Its group keeps what it may do."""
+    with contextlib.suppress(OSError):  # it doesn't exist, or another account owns it
+        mode = os.stat(path).st_mode
+        if mode & stat.S_IRWXO:
+            os.chmod(path, stat.S_IMODE(mode) & ~stat.S_IRWXO)
+
+
 class LocalStorage:
     """Files under one directory, addressed by ``a/b/c`` keys that can't leave it."""
 
@@ -181,7 +198,10 @@ class LocalStorage:
 
     def write(self, key: str, stream: BinaryIO, content_type: str, original_name: str = "", *, overwrite: bool = False) -> None:
         path = self.path(key)
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         path.parent.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(path.parent).free - stream.seek(0, io.SEEK_END) < MIN_FREE:
+            raise DiskFull("the disk is almost full")
         if not overwrite:  # reserve the name, which could be another record's file
             os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
         md5 = hashlib.md5(usedforsecurity=False)
@@ -253,33 +273,39 @@ class LocalStorage:
     def create_thumb(self, key: str, thumb_key: str, size: str) -> None:
         """Write a resized copy of an image. ``WxH`` crops from the center, ``t``/``b`` from the top or
         bottom, ``f`` fits inside, and a zero side keeps the aspect ratio."""
-        from PIL import Image, ImageOps
-
         m = THUMB_SIZE.fullmatch(size)
         w, h = (int(m[1]), int(m[2])) if m else (0, 0)
         if m is None or not (w or h):
             raise ValueError(f"invalid thumb size {size!r}")
-        with _thumb_slots:  # decoding is memory hungry
-            if self.exists(thumb_key):
-                return  # another request made it while this one waited
-            with Image.open(self.path(key), formats=("PNG", "JPEG", "GIF", "WEBP")) as source:
-                if source.width * source.height > MAX_THUMB_PIXELS:
-                    raise ValueError(f"the image is too large ({source.width}x{source.height})")
-                kind = source.format
-                img = ImageOps.exif_transpose(source)
-            if img.mode.startswith("I"):  # 16 bits of gray, which convert() would cut off at white
-                img = img.convert("I").point(lambda v: v / 256).convert("L")
-            if img.mode not in ("RGB", "RGBA", "L"):
-                img = img.convert("RGBA")
-            if w and h and m[3] == "f":
-                img.thumbnail((w, h))
-            else:
-                target = (w or max(1, round(img.width * h / img.height)), h or max(1, round(img.height * w / img.width)))
-                if target[0] * target[1] > MAX_THUMB_PIXELS:
-                    raise ValueError(f"the thumb size {size!r} is too large")
-                img = ImageOps.fit(img, target, centering=(0.5, {"t": 0.0, "b": 1.0}.get(m[3], 0.5))) if w and h else img.resize(target)
-            kind = kind if kind in ("JPEG", "GIF") else "PNG"  # webp becomes png, like the reference server
-            out = io.BytesIO()
-            (img.convert("RGB") if kind == "JPEG" else img).save(out, kind)
-            # without an empty file under this name first, which other visitors would get
-            self.write(thumb_key, out, f"image/{kind.lower()}", overwrite=True)
+        _thumb_thread.submit(self._create_thumb, key, thumb_key, w, h, m[3]).result()
+
+    def _create_thumb(self, key: str, thumb_key: str, w: int, h: int, mode: str) -> None:
+        from PIL import Image, ImageOps
+
+        if self.exists(thumb_key):
+            return  # another request made it while this one waited
+        with Image.open(self.path(key), formats=("PNG", "JPEG", "GIF", "WEBP")) as source:
+            kind, full = source.format, source.size
+            if kind in ("JPEG", "MPO") and full[0] * full[1] <= MAX_JPEG_PIXELS:
+                source.draft(None, (max(w, h), max(w, h)))  # both sides, because the picture may be stored on its side
+            if source.width * source.height > (MAX_WEBP_PIXELS if kind == "WEBP" else MAX_THUMB_PIXELS):
+                raise ValueError(f"the image is too large ({full[0]}x{full[1]})")
+            ImageOps.exif_transpose(source, in_place=True)  # it would copy the whole image otherwise
+            source.load()
+            img: Image.Image = source
+        if img.mode.startswith("I"):  # 16 bits of gray, which convert() would cut off at white
+            img = img.convert("I").point(lambda v: v / 256).convert("L")
+        if img.mode not in ("RGB", "RGBA", "L"):
+            img = img.convert("RGBA")
+        if w and h and mode == "f":
+            img.thumbnail((w, h))
+        else:
+            target = (w or max(1, round(img.width * h / img.height)), h or max(1, round(img.height * w / img.width)))
+            if target[0] * target[1] > MAX_THUMB_PIXELS:
+                raise ValueError(f"the thumb size {w}x{h} is too large")
+            img = ImageOps.fit(img, target, centering=(0.5, {"t": 0.0, "b": 1.0}.get(mode, 0.5))) if w and h else img.resize(target)
+        kind = kind if kind in ("JPEG", "GIF") else "PNG"  # webp becomes png, like the reference server
+        out = io.BytesIO()
+        (img.convert("RGB") if kind == "JPEG" else img).save(out, kind)
+        # without an empty file under this name first, which other visitors would get
+        self.write(thumb_key, out, f"image/{kind.lower()}", overwrite=True)

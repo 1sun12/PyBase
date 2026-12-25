@@ -20,6 +20,7 @@ from typing import Any
 from urllib.parse import quote, unquote, unquote_plus
 
 from pybase.core.db import DB
+from pybase.tools.filesystem import MIN_FREE
 from pybase.tools.security import random_string
 from pybase.tools.types import datetime_now
 
@@ -30,7 +31,6 @@ DEBUG, INFO, WARNING, ERROR = -4, 0, 4, 8  # the levels in the database
 BATCH = 200  # this many entries are written at once, without waiting for more
 WAIT = 3.0  # seconds that an entry waits for others at most
 MAX_WAITING = 5000  # further entries are dropped, so that a stuck disk can't fill the memory
-MIN_FREE = 200 << 20  # bytes on the disk that are left for data.db: anyone can cause log entries
 MAX_MESSAGE = 8000  # characters
 DEFAULT_DATA_SIZE = 16 << 10  # bytes, for maxDataSize 0
 

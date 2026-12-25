@@ -17,6 +17,7 @@ from typing import Any
 from pybase.core.fields import column_type, crc32, is_multiple, new_field, normalize, validate_settings
 from pybase.tools.dbutils import find_single_column_unique_index, parse_index
 from pybase.tools.oauth2 import PROVIDERS
+from pybase.tools.search.fexpr import FexprError, parse
 from pybase.tools.security import random_string
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import REQUIRED, ValidationError, ValidationErrors, collect, length, max_value, min_value, required
@@ -36,6 +37,7 @@ __all__ = [
     "merge",
     "new_collection",
     "references",
+    "report_broken_rules",
     "save",
     "to_json",
 ]
@@ -435,6 +437,23 @@ def _check_rule(conn: sqlite3.Connection, col: dict[str, Any], rule: Any) -> Non
         raise ValidationError("validation_invalid_rule", f"Invalid rule. Raw error: {err}") from None
 
 
+def report_broken_rules(conn: sqlite3.Connection) -> None:
+    """Log the stored rules that can't be read, e.g. because an older version accepted them. They let nobody in."""
+    for col in find_all(conn):
+        options = col["options"]
+        mfa = options.get("mfa") or {}
+        rules = {key: col[key] for key in _RULES} | {key: options.get(key) for key in ("authRule", "manageRule")}
+        for key, rule in (rules | {"mfa.rule": mfa.get("rule") if mfa.get("enabled") else None}).items():
+            try:
+                if rule:
+                    parse(rule)
+            except (FexprError, RecursionError) as err:  # nothing here may stop the start
+                log.warning(
+                    "the %s of the collection %r can't be read, so it lets nobody in but superusers. Correct it in the dashboard: %s. The rule is: %s",
+                    key, col["name"], err, rule,
+                )  # fmt: skip
+
+
 def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, Any] | None, *, saved: bool = False, tried: bool = False) -> ValidationErrors:
     """``collectionValidator``: every rule, keyed like its JSON (first failure per key).
 
@@ -682,7 +701,7 @@ def validate(conn: sqlite3.Connection, col: dict[str, Any], original: dict[str, 
             template_errs = collect({"subject": lambda: required(t.get("subject")), "body": lambda: required(t.get("body"))})
             errs = collect({} if not o.get("enabled") else {
                 "duration": lambda: duration(o.get("duration")),
-                "length": lambda: (required(o.get("length")), min_value(o.get("length"), 4), max_value(o.get("length"), 71)),
+                "length": lambda: (required(o.get("length")), o != old["options"].get("otp") and min_value(o.get("length"), 6), max_value(o.get("length"), 71)),
             })  # fmt: skip
             if template_errs:
                 errs.errors["emailTemplate"] = template_errs

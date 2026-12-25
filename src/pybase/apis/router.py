@@ -7,6 +7,7 @@ thread pool, because the database is synchronous. A handler returns a ``Response
 
 from __future__ import annotations
 
+import functools
 import ipaddress
 import json
 import logging
@@ -48,6 +49,9 @@ BODY_WAIT = 30  # seconds a large body waits for the memory
 MAX_PARALLEL = 10  # handlers one address may run at once, or fewer when others are busy too (Shares)
 LOG_KEY = "pybase.log"  # in the ASGI scope: what the request log needs to know from the route
 MAX_LOGGED_URL = 3000
+PROXY_HEADERS = (  # what proxies add to a request
+    "X-Forwarded-For", "X-Real-IP", "Forwarded", "CF-Connecting-IP", "Fly-Client-IP", "True-Client-IP", "X-Forwarded-Host", "X-Forwarded-Proto", "Via",
+)  # fmt: skip
 CORS_METHODS = "GET,HEAD,PUT,PATCH,POST,DELETE"
 SECURITY_HEADERS = [
     (b"x-xss-protection", b"1; mode=block"),
@@ -55,6 +59,8 @@ SECURITY_HEADERS = [
     (b"x-frame-options", b"SAMEORIGIN"),
     (b"cross-origin-opener-policy", b"same-origin"),
 ]
+
+_JSON_HEADERS = {"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"}  # data is never a page
 
 Handler = Callable[["RequestEvent"], Response | None]
 
@@ -65,7 +71,7 @@ def dumps(data: Any) -> bytes:
 
 
 def json_response(status: int, data: Any) -> Response:
-    return Response(dumps(data), status_code=status, media_type="application/json")
+    return Response(dumps(data), status_code=status, media_type="application/json", headers=_JSON_HEADERS)
 
 
 JSON_PAYLOAD_KEY = "@jsonPayload"
@@ -100,6 +106,26 @@ class RequestEvent:
 
     def ip_with(self, config: dict[str, Any]) -> str:
         """``ip``, if ``config`` were the ``trustedProxy`` setting."""
+        if ip := self._forwarded_ip(config):
+            return ip
+        host = self.request.client.host if self.request.client else ""
+        try:
+            return str(_plain_ip(host))
+        except ValueError:
+            return host
+
+    @property
+    def unknown_proxy(self) -> str:
+        """The header that shows that this request came through a proxy that ``trustedProxy`` doesn't cover, or "".
+
+        Then ``ip`` is probably the proxy's address, and the same for all its visitors.
+        """
+        if self._forwarded_ip(self.app.settings["trustedProxy"]):
+            return ""
+        return next((name for name in PROXY_HEADERS if name in self.request.headers), "")
+
+    def _forwarded_ip(self, config: dict[str, Any]) -> str:
+        """The client's IP from the headers in ``config``, or "" if none of them holds one."""
         for name in config["headers"]:
             values = self.request.headers.getlist(name)
             parts = values[-1].split(",") if values else []  # the last header is the one the proxy wrote
@@ -108,11 +134,12 @@ class RequestEvent:
                     return str(_plain_ip(part.strip()))
                 except ValueError:
                     continue
-        host = self.request.client.host if self.request.client else ""
-        try:
-            return str(_plain_ip(host))
-        except ValueError:
-            return host
+        return ""
+
+    @functools.cached_property
+    def query(self) -> dict[str, str]:
+        """The query parameters. Of a repeated one, the first value counts, so that the rules check the value that is used."""
+        return dict(reversed(self.request.query_params.multi_items()))
 
     @property
     def files(self) -> dict[str, list[File]]:
@@ -135,7 +162,7 @@ class RequestEvent:
 
     def json(self, status: int, data: Any) -> Response:
         """A JSON response. On success, the ``fields`` query param picks which keys are sent."""
-        raw = self.request.query_params.get("fields", "")
+        raw = self.query.get("fields", "")
         if raw and 200 <= status < 300:
             from pybase.tools.picker import pick  # local import keeps the router free of search deps
 
@@ -388,6 +415,11 @@ def skip_success_log(e: RequestEvent) -> None:
     e.request.scope[LOG_KEY]["quiet"] = True
 
 
+def log_account(e: RequestEvent, rec: Any) -> None:
+    """Remember for the log which account this request tries to log in to."""
+    e.request.scope.setdefault(LOG_KEY, {})["account"] = rec  # an app may call `auth_response` with a request of its own
+
+
 def log_request(app: Any, scope: Scope, headers: dict[bytes, bytes], status: int, seconds: float) -> None:
     """Queue the log entry of an answered request. Its keys are the reference server's (``logRequest``)."""
     if app.logs is None or (status < 400 and scope[LOG_KEY].get("quiet")):
@@ -402,8 +434,12 @@ def log_request(app: Any, scope: Scope, headers: dict[bytes, bytes], status: int
         "execTime": round(seconds * 1000, 3),  # milliseconds
         "auth": e.auth.collection["name"] if e and e.auth else "",
     }
-    if config["logAuthId"] and e and e.auth:
+    # for ordinary visitors only if `logAuthId` is on, but what superusers do and who is under attack must be known
+    if e and e.auth and (config["logAuthId"] or e.auth.collection["name"] == "_superusers"):
         data["authId"] = e.auth.id
+    account = scope[LOG_KEY].get("account")
+    if account and (config["logAuthId"] or status >= 400 or account.collection["name"] == "_superusers"):
+        data["loginId"] = account.id
     if config["logIP"]:
         data["userIP"] = (e or RequestEvent(app, Request(scope), b"")).ip
         data["remoteIP"] = scope["client"][0] if scope.get("client") else ""
@@ -459,7 +495,10 @@ class Middleware:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
-                message["headers"] = list(message.get("headers", [])) + extra + security
+                sent = list(message.get("headers", []))
+                if scope["path"].startswith("/api/") and all(k.lower() != b"cache-control" for k, _ in sent):
+                    sent.append((b"cache-control", b"no-store"))  # answers can hold personal data and logins
+                message["headers"] = sent + extra + security
             await send(message)
 
         limit: int | None = None

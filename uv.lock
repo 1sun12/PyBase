@@ -341,7 +341,7 @@ wheels = [
 
 [[package]]
 name = "pybase-io"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "." }
 dependencies = [
     { name = "bcrypt" },
@@ -364,9 +364,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "bcrypt", specifier = ">=5.1.0" },
-    { name = "pillow", specifier = ">=11" },
-    { name = "pyjwt", specifier = ">=2.10" },
-    { name = "python-multipart", specifier = ">=0.0.20" },
+    { name = "pillow", specifier = ">=13.0" },
+    { name = "pyjwt", specifier = ">=2.15" },
+    { name = "python-multipart", specifier = ">=0.0.31" },
     { name = "starlette", specifier = ">=1.10.0" },
     { name = "uvicorn", specifier = ">=0.56.0" },
 ]

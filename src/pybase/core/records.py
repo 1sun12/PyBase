@@ -12,6 +12,7 @@ interceptors. The hook order:
 from __future__ import annotations
 
 import copy
+import logging
 import sqlite3
 from collections.abc import Iterator
 from typing import Any
@@ -22,15 +23,33 @@ from pybase.core.fields import DEFAULT_ID_PATTERN, is_multiple, prepare_value, t
 from pybase.core.record import PasswordValue, Record, random_from_pattern
 from pybase.tools.dbutils import find_single_column_unique_index
 from pybase.tools.dbx import Expr, SelectQuery
-from pybase.tools.filesystem import File, file_name
+from pybase.tools.filesystem import MIN_FREE, DiskFull, File, file_name
 from pybase.tools.hook import Handler
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, ValidationErrors, required
 
 __all__ = ["delete", "find_by_id", "find_many", "register_system_hooks", "save", "validate"]
 
+log = logging.getLogger("pybase.records")
+
 SYSTEM_HOOK_ID = "__pbRecordSystemHook__"
 _AUTH_REF_TABLES = ("_mfas", "_otps", "_authOrigins", "_externalAuths")
+# the most common ones of at least 8 characters, which guessing starts with
+_COMMON_PASSWORDS = set("""
+    password password1 password12 password123 password1234 password! password1! passw0rd p@ssw0rd p@ssword pa$$word pa$$w0rd mypassword
+    12345678 123456789 1234567890 12345678910 123123123 123456123 1234512345 11111111 111111111 1111111111 00000000 0000000000
+    22222222 55555555 66666666 77777777 88888888 99999999 87654321 987654321 9876543210 0123456789 01234567 12341234 11223344 1122334455
+    11112222 12121212 10203040 147258369 159357159 789456123 741852963 123654789 123321123
+    abcd1234 abc12345 abc123456 abcdefgh abcdefg1 a1b2c3d4 a1234567 a12345678 a123456789 aa123456 aa12345678 1234abcd 12345abc 123456ab 12345678a
+    qwerty12 qwerty123 qwerty1234 qwerty12345 qwerty123456 qwertyui qwertyuiop qwer1234 qwe12345 qweasdzxc qazwsxedc qazwsx123 1qaz2wsx 1q2w3e4r
+    1q2w3e4r5t 1q2w3e4r5t6y q1w2e3r4 q1w2e3r4t5 zaq12wsx zaq1zaq1 asdfghjk asdfghjkl asdf1234 zxcvbnm1 zxcvbnm123 !qaz2wsx 1qazxsw2
+    admin123 admin1234 admin12345 admin123456 adminadmin administrator superuser superadmin rootroot root1234 toor1234 changeme changeme1
+    changeme123 changeit letmein1 letmein123 welcome1 welcome12 welcome123 default1 secret123 test1234 testtest test12345 testing123 temp1234
+    guest1234 user1234 login123 iloveyou iloveyou1 iloveyou2 sunshine sunshine1 princess princess1 football football1 baseball baseball1
+    superman superman1 batman123 pokemon1 starwars starwars1 trustno1 whatever whatever1 computer internet michelle jennifer jessica1
+    michael1 charlie1 jordan23 liverpool liverpool1 chelsea1 samantha victoria danielle elizabeth corvette mustang1 mercedes ferrari1
+    dragon123 monkey123 shadow123 master123 freedom1 cheese123 summer123 google123 facebook linkedin minecraft fuckyou1 asdfasdf qweqweqwe
+""".split())
 _LAST_AUTODATE = "@pbInternal_last_autodate_"
 
 
@@ -114,6 +133,8 @@ def _validate_fields(app: Any, rec: Record) -> ValidationErrors:
                     required(pv.hash)
                 if pv.plain:
                     validate_value(f | {"required": False}, pv.plain)
+                    if rec.collection["name"] == "_superusers" and pv.plain.lower() in _COMMON_PASSWORDS:
+                        raise ValidationError("validation_common_password", "This is one of the most common passwords. Choose another one.")
                 continue
             if f["type"] == "text" and f.get("primaryKey"):
                 if not rec.is_new:
@@ -252,6 +273,13 @@ def _with_files(app: Any, rec: Record, write: Any) -> Any:
         for f in new:
             storage.write(f"{base}/{f.name}", f.stream, f.content_type, f.original_name)
         result = write()
+    except DiskFull:
+        discard()
+        from pybase.apis.errors import ApiError
+
+        if app.limiter.allow("disk full", 1, 3600):
+            log.error("uploads are refused, because the disk has less than %d MB left", MIN_FREE >> 20)
+        raise ApiError(507, "The server has no room left for files.") from None
     except BaseException:
         discard()
         raise

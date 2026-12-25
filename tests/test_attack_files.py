@@ -13,7 +13,7 @@ import time
 import zlib
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 
 from pybase.core.tokens import new_auth_token, new_token
 from pybase.tools import filesystem
@@ -91,7 +91,9 @@ def test_protected_files_need_a_current_file_token(client, app, su, docs, user_a
     path = f"/api/files/docs/{rec['id']}/{rec['secret']}"
     user = app.records("users").get("user00000000001")
     good = new_token(user, "file")
-    assert client.get(path, params={"token": good}).status_code == 200
+    for thumb in ("", "100x100"):  # a copy in a cache would be there for others, and after the token has expired
+        r = client.get(path, params={"token": good, "thumb": thumb})
+        assert (r.status_code, r.headers["cache-control"]) == (200, "private, no-store")
     bad = {"none": "", "login": new_auth_token(user), "expired": new_token(user, "file", -10), "forged": good[:-4] + "AAAA"}
     for why, token in bad.items():
         for thumb in ("", "100x100"):
@@ -163,8 +165,8 @@ def test_a_hostile_image_does_not_break_thumbs(client, docs, data):
 def test_waiting_thumbs_do_not_stop_other_requests(client, app, docs):
     app.save_settings({"trustedProxy": {"headers": ["X-Forwarded-For"]}})
     rec = up(client, ("one", ("a.png", png()))).json()
-    for _ in range(2):  # both thumb slots are busy
-        assert filesystem._thumb_slots.acquire(timeout=5)
+    busy = threading.Event()
+    filesystem._thumb_thread.submit(busy.wait, 30)  # thumbs are made one after the other
     asking = [threading.Thread(target=get, args=(client, rec, rec["one"]), kwargs={"thumb": "10x10"}) for _ in range(60)]  # more than the 40 threads
     health = []
     other = {"X-Forwarded-For": "198.51.100.1"}
@@ -177,7 +179,7 @@ def test_waiting_thumbs_do_not_stop_other_requests(client, app, docs):
         check.join(10)
         assert health == [200]
     finally:
-        filesystem._thumb_slots.release(2)
+        busy.set()
         for t in asking:
             t.join(10)
         check.join(10)
@@ -189,6 +191,39 @@ def test_an_image_over_the_pixel_limit_is_served_as_it_is(client, docs, monkeypa
     rec = up(client, ("one", ("a.png", data))).json()
     r = get(client, rec, rec["one"], thumb="10x10")
     assert (r.status_code, r.content) == (200, data)
+
+
+def thumb(app, image, kind, **options):
+    """A 100x100 thumb of ``image``, stored without the size limits of an upload."""
+    out = io.BytesIO()
+    image.save(out, kind, **options)
+    app.storage.write("a/b/image", out, f"image/{kind.lower()}")
+    app.storage.create_thumb("a/b/image", "a/b/thumb", "100x100")
+    return Image.open(app.storage.path("a/b/thumb"))
+
+
+@pytest.mark.parametrize("kind, size", [("PNG", (5200, 5000)), ("JPEG", (8000, 6500)), ("WEBP", (4200, 3000))])
+def test_an_image_that_needs_too_much_memory_gets_no_thumb(app, kind, size):
+    with pytest.raises(ValueError, match=f"too large \\({size[0]}x{size[1]}\\)"):
+        thumb(app, Image.new("L", size), kind)
+
+
+def test_a_webp_photo_of_a_phone_gets_a_thumb(app):
+    assert thumb(app, Image.new("L", (4032, 3024)), "WEBP").size == (100, 100)
+
+
+def test_a_large_photo_is_not_decoded_at_its_full_size(app, monkeypatch):
+    decoded = []
+    real = ImageOps.exif_transpose
+    monkeypatch.setattr(ImageOps, "exif_transpose", lambda img, **kw: (decoded.append(img.size), real(img, **kw))[1])
+    photo = Image.new("RGB", (8000, 6000), "red")
+    photo.paste("blue", (0, 3000, 8000, 6000))
+    exif = Image.Exif()
+    exif[274] = 6  # stored on its side: the bottom of the file is the left of the picture
+    small = thumb(app, photo, "JPEG", exif=exif)
+    assert decoded == [(1000, 750)] and small.size == (100, 100)
+    left, right = small.getpixel((5, 50)), small.getpixel((95, 50))
+    assert left[2] > 200 > 50 > left[0] and right[0] > 200 > 50 > right[2]
 
 
 @pytest.mark.parametrize("parts", [

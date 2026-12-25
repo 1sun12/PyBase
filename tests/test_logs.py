@@ -2,6 +2,7 @@
 
 import json
 import logging
+import secrets
 import signal
 import sqlite3
 import threading
@@ -316,3 +317,23 @@ def test_stopping_the_server_writes_the_rest(server, app):
     process.send_signal(signal.SIGTERM)
     assert process.wait(20) == 0
     assert rows(app.data_dir / "auxiliary.db")[-1]["message"] == "GET /api/last-one"
+
+
+def test_the_log_says_which_account_a_login_was_for(client, app, su):
+    url = "/api/collections/{}/auth-with-password"
+
+    def login(name, identity, password):
+        client.post(url.format(name), json={"identity": identity, "password": password})
+        return last(app)["data"].get("loginId")
+
+    for name in ("users", "_superusers"):
+        email, password = f"{secrets.token_hex(6)}@example.com", secrets.token_hex(8)
+        rec = app.records(name).create({"email": email, "password": password})
+        assert login(name, email, "wrong-guess") == rec.id
+        assert login(name, email, password) == (rec.id if name == "_superusers" else None)  # logAuthId is off
+    assert login("users", "nobody@example.com", "wrong-guess") is None
+
+
+def test_the_log_says_which_superuser_made_a_change(client, app, su):
+    assert client.patch("/api/settings", headers=su, json={"meta": {"appName": "New"}}).status_code == 200
+    assert last(app)["data"]["authId"] == app.records("_superusers").all()[0].id

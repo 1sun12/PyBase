@@ -295,7 +295,7 @@ def test_two_visitors_can_make_the_same_thumb(tmp_path, monkeypatch):
     def as_the_first_one_ends(source, target):
         ready.append(s.exists("c/r/thumb.png"))
         if len(ready) == 1:
-            s.create_thumb("c/r/a.png", "c/r/thumb.png", "10x10")
+            s._create_thumb("c/r/a.png", "c/r/thumb.png", 10, 10, "")
         replace(source, target)
 
     monkeypatch.setattr(os, "replace", as_the_first_one_ends)

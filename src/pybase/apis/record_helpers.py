@@ -6,6 +6,7 @@ Ports ``apis/record_helpers.go`` and ``forms/record_upsert.go``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -15,7 +16,7 @@ from pybase.core.events import RecordEnrichEvent
 from pybase.core.expand import expand_records
 from pybase.core.fields import to_unique_strings
 from pybase.core.record import PasswordValue, Record
-from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, snakecase
+from pybase.core.record_field_resolver import RecordFieldResolver, RequestInfo, is_one_of, snakecase
 from pybase.tools.dbx import Expr, SelectQuery, compile, time_limit
 from pybase.tools.filesystem import File
 from pybase.tools.search.provider import columnify
@@ -50,9 +51,9 @@ def _for_rules(value: Any) -> Any:
 
 
 def request_info(e: RequestEvent, body: dict[str, Any] | None = None) -> RequestInfo:
-    """``RequestInfo``: of a repeated query parameter or header, the last value counts; header names are snake_cased."""
-    query = {k: e.request.query_params.get(k, "") for k in e.request.query_params}
-    headers = {snakecase(k): v for k, v in e.request.headers.items()}
+    """``RequestInfo``: of a repeated query parameter or header, the first value counts; header names are snake_cased."""
+    query = dict(e.query)
+    headers = {snakecase(k): v for k, v in reversed(e.request.headers.items())}
     body = {k: _for_rules(v) for k, v in (body or e.body_data or {}).items()}
     return RequestInfo(e.info_context, e.request.method, query, headers, body, auth_export(e.auth))
 
@@ -86,8 +87,9 @@ def record_data(e: RequestEvent, rec: Record, superuser: bool) -> dict[str, Any]
 class Form:
     """``forms.RecordUpsert``: loads request data into a record and checks the auth-only fields."""
 
-    def __init__(self, app: Any, rec: Record, superuser: bool, manage: bool = False) -> None:
+    def __init__(self, app: Any, rec: Record, superuser: bool, manage: bool = False, check_old: Callable[[Record, str], bool] = Record.validate_password) -> None:
         self.app, self.rec, self.superuser, self.manage = app, rec, superuser, manage
+        self.check_old = check_old
         self.password = self.confirm = self.old = ""
 
     def load(self, data: dict[str, Any]) -> None:
@@ -133,7 +135,7 @@ class Form:
             if not rec.is_new and not self.manage and (self.password or self.confirm):
                 if not self.old:
                     errors["oldPassword"] = blank
-                elif not original.validate_password(self.old):
+                elif not self.check_old(original, self.old):
                     errors["oldPassword"] = ValidationError("validation_invalid_old_password", "Missing or invalid old password.")
         if errors:
             raise ValidationErrors(errors)  # pyright: ignore[reportArgumentType]
@@ -224,11 +226,14 @@ def _expand_fetch(app: Any, info: RequestInfo) -> Any:
             log.warning("only superusers can expand field %r to the records of %r", field["name"], col["name"])
             return []
         q = records.record_query(col)
-        names = {f"e{i}": rid for i, rid in enumerate(ids)}
-        q.and_where(Expr(f"[[{col['name']}.id]] IN ({', '.join('{:' + n + '}' for n in names)})", names))
+        q.and_where(is_one_of(f"{col['name']}.id", ids))
         if not info.is_superuser() and col["viewRule"]:
             resolver = RecordFieldResolver(app.db.conn(), col, info, True)
-            q.and_where(build_filter(col["viewRule"], resolver))
+            try:
+                q.and_where(build_filter(col["viewRule"], resolver))
+            except ValueError as err:
+                log.warning("nothing of %r can be expanded, because its viewRule doesn't work: %s", col["name"], err)
+                return []
             resolver.update_query(q)
         found = records.find_many(app, col, q)
         enrich(app, found, info, expand=False)
@@ -257,8 +262,7 @@ def _resolve_flags(app: Any, records_list: list[Record], info: RequestInfo) -> N
         conn = app.db.conn()
         q = records.record_query(col)
         q.select = [f"[[{col['name']}.id]]"]
-        names = {f"m{i}": r.id for i, r in enumerate(records_list)}
-        q.and_where(Expr(f"[[{col['name']}.id]] IN ({', '.join('{:' + n + '}' for n in names)})", names))
+        q.and_where(is_one_of(f"{col['name']}.id", [r.id for r in records_list]))
         resolver = RecordFieldResolver(conn, col, info, True)
         try:
             q.and_where(build_filter(rule, resolver))

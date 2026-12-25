@@ -34,7 +34,7 @@ DEFAULTS: dict[str, Any] = {
     "superuserIPs": [],
     "smtp": {
         "enabled": False, "port": 587, "host": "smtp.example.com", "username": "", "password": "",
-        "authMethod": "", "tls": False, "localName": "",
+        "authMethod": "", "tls": False, "requireTLS": False, "localName": "",
     },
     "backups": {"cron": "", "cronMaxKeep": 3, "s3": _S3},
     "s3": _S3,

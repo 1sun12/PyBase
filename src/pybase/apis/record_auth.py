@@ -12,10 +12,10 @@ from starlette.responses import Response
 
 from pybase.apis.errors import ApiError, bad_request, forbidden, not_found
 from pybase.apis.middlewares import check_superuser_ip, require_auth, token_from_request
-from pybase.apis.rate_limit import _client_key
+from pybase.apis.rate_limit import _client_key, may_mail
 from pybase.apis.record_crud import run_request_hook
 from pybase.apis.record_helpers import auth_export, enrich, request_info
-from pybase.apis.router import RequestEvent, Router, bind_body, json_response
+from pybase.apis.router import RequestEvent, Router, bind_body, json_response, log_account
 from pybase.core import collection as C
 from pybase.core import mails, records
 from pybase.core.events import RecordAuthRequestEvent, RecordAuthWithPasswordRequestEvent, RecordRequestEvent
@@ -29,13 +29,14 @@ from pybase.tools.security import parse_unverified_jwt, random_string
 from pybase.tools.types import datetime_now
 from pybase.tools.validation import ValidationError, collect, length, required
 
-__all__ = ["auth_collection", "auth_response", "bind_record_auth_api", "known_device", "require_same_collection"]
+__all__ = ["auth_collection", "auth_response", "bind_record_auth_api", "check_own_password", "known_device", "require_same_collection"]
 
 log = logging.getLogger("pybase.auth")
 
 MAX_AUTH_ORIGINS = 5
 FAILED_LOGINS = 100  # per identity an hour, from all addresses; a device the owner used before isn't blocked
 FAILED_LOGINS_PER_ADDRESS = 20  # per identity and client IP an hour, so one stranger can't block the owner's new devices
+FAILED_LOGINS_PER_DEVICE = 50  # per account an hour from a device that the owner used before
 
 
 def auth_collection(e: RequestEvent) -> dict[str, Any]:
@@ -88,7 +89,7 @@ def _remember_device(e: RequestEvent, rec: Record) -> None:
     for row in known[MAX_AUTH_ORIGINS - 1 :]:
         app.delete(records.find_by_id(app, origins, row["id"]))
     alert = (rec.collection["options"].get("authAlert") or {}).get("enabled")
-    if alert and known and rec.get("email") and app.settings["smtp"]["enabled"]:  # not for the first login
+    if alert and known and rec.get("email") and app.settings["smtp"]["enabled"] and may_mail(e, rec, "alert"):  # not for the first login
         info = f"{datetime_now()} - {e.ip} {agent}"
         app.send_in_background("auth alert", rec, lambda a, r: mails.send_auth_alert(a, r, info))
 
@@ -103,7 +104,7 @@ def _check_mfa(e: RequestEvent, rec: Record, info: RequestInfo, method: str) -> 
             return ""  # this record doesn't need it
     except Exception as err:
         raise bad_request("Failed to authenticate.") from err  # a broken rule must not switch MFA off
-    mfa_id = e.request.query_params.get("mfaId") or (e.body_data or {}).get("mfaId") or ""
+    mfa_id = e.query.get("mfaId") or (e.body_data or {}).get("mfaId") or ""
     if not mfa_id:
         return create_mfa(e.app, rec, method).id
     if not isinstance(mfa_id, str):
@@ -126,6 +127,7 @@ def auth_response(e: RequestEvent, rec: Record, token: str | None = None, auth_m
     ``auth_method`` names how the user logged in. Leave it empty to skip MFA and login alerts.
     """
     col = rec.collection
+    log_account(e, rec)
     check_superuser_ip(e, col)  # again, for an app's own login routes
     info = request_info(e)
     if not can_access_record(e.app.db.conn(), col, rec.id, info, col["options"].get("authRule")):
@@ -176,6 +178,36 @@ def _dummy_password_check(app: Any, col: dict[str, Any]) -> None:
             bcrypt.checkpw(b"", row[0].encode())
         except ValueError:
             pass
+
+
+def check_password(e: RequestEvent, col: dict[str, Any], rec: Record | None, identity: str, password: str) -> bool:
+    """Whether ``password`` is right. Raises 429 after too many wrong ones, also for the right one.
+
+    They are counted by the identity as sent and not by record, so the answer doesn't show which accounts exist.
+    """
+    log_account(e, rec)
+    limiter, key, device = e.app.limiter, (col["id"], identity.lower()), _device(e)[1]
+    counts = [(("failed-login-ip", _client_key(e.ip), *key), FAILED_LOGINS_PER_ADDRESS, 3600), (("failed-login", *key), FAILED_LOGINS, 3600)]
+    if rec is not None and known_device(e, rec):  # strangers can't use up its limit, unless they share the address
+        own = (("failed-login-device", device, col["id"], rec.id), FAILED_LOGINS_PER_DEVICE, 3600)
+        blocked = limiter.spent(*own)
+        counts.append(own)
+    else:
+        blocked = any(limiter.spent(*c) for c in counts)
+    if blocked:
+        raise ApiError(429)
+    if rec is not None and rec.validate_password(password):
+        return True
+    for count in counts:
+        limiter.allow(*count)
+    if rec is None:
+        _dummy_password_check(e.app, col)
+    return False
+
+
+def check_own_password(e: RequestEvent, rec: Record, password: str) -> bool:
+    """``check_password`` for the current password that a change of the account asks for. A stolen login must not find it out."""
+    return check_password(e, rec.collection, rec, rec.get("email") or rec.id, password)
 
 
 def bind_record_auth_api(router: Router) -> None:
@@ -240,21 +272,20 @@ def bind_record_auth_api(router: Router) -> None:
         event = RecordAuthWithPasswordRequestEvent(e, col, found, identity, identity_field, password)
 
         def respond(ev: RecordAuthWithPasswordRequestEvent) -> Response:
-            # by the identity as sent and not by record, so the answer doesn't show which accounts exist
-            key, limiter = (col["id"], identity.lower()), e.app.limiter
-            counts = ((("failed-login-ip", _client_key(e.ip), *key), FAILED_LOGINS_PER_ADDRESS, 3600), (("failed-login", *key), FAILED_LOGINS, 3600))
-            if any(limiter.spent(*c) for c in counts) and not (ev.record and known_device(e, ev.record)):
-                raise ApiError(429)
-            if ev.record is None or not ev.record.validate_password(ev.password):
-                for count in counts:
-                    limiter.allow(*count)
-                if ev.record is None:
-                    _dummy_password_check(e.app, col)
+            if not check_password(e, col, ev.record, identity, ev.password):
                 raise bad_request("Failed to authenticate.")
             ev.response = auth_response(e, ev.record, auth_method="password")
             return ev.response
 
         return run_request_hook(e.app.hooks.record_auth_with_password_request, event, respond)
+
+    @router.post(base + "/logout-everywhere")
+    def logout_everywhere(e: RequestEvent) -> Response:
+        require_same_collection(e, auth_collection(e))
+        rec = records.find_by_id(e.app, e.auth.collection, e.auth.id)
+        rec.refresh_token_key()
+        records.save(e.app, rec, validate_fields=False)  # nothing else changes, and a value that is no longer allowed must not stop it
+        return e.no_content()
 
     @router.post(base + "/auth-refresh")
     def auth_refresh(e: RequestEvent) -> Response:

@@ -1,5 +1,7 @@
 """Attacks that try to keep PyBase from answering others."""
 
+# ruff: noqa: F811 - a fixture is imported from test_files
+
 import http.client
 import json
 import os
@@ -11,6 +13,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+from pybase.apis import serve
+from pybase.tools.limiter import Shares
+from pybase.tools.subscriptions import Broker
+
+from test_files import docs  # noqa: F401 - fixture
 
 RECORDS = "/api/collections/public/records"
 OWNED = "/api/collections/owned/records"
@@ -123,7 +131,6 @@ def test_a_slow_create_rule_ends(app, ask, endless, monkeypatch):
     assert ends_within(app, 5, lambda: ask("10.0.0.1", "POST", "/api/collections/slow/records", json={"title": "no"}))
 
 
-@pytest.mark.xfail(strict=True, reason="#143")
 def test_back_relations_in_expand_end(app, client, su, ask, targets, monkeypatch):
     """Each of 500 records looks through 20,000 others, again for each path."""
     monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
@@ -133,6 +140,42 @@ def test_back_relations_in_expand_end(app, client, su, ask, targets, monkeypatch
         tx.executemany("INSERT INTO `owned` (`id`, `title`) VALUES (?, '')", [(f"o{i:014}",) for i in range(500)])
     paths = ",".join(f"public_via_next.x{i}" for i in range(80))
     assert ends_within(app, 5, lambda: ask("10.0.0.1", "GET", f"{OWNED}?perPage=500&expand={paths}"))
+
+
+def test_all_lookups_of_expand_share_one_time_limit(app, client, su, ask, targets, monkeypatch):
+    """Each lookup is short, and slow Python (here a hook) counts too."""
+    monkeypatch.setattr("pybase.tools.dbx.QUERY_SECONDS", 0.5)
+    for name in ("owned", "public"):
+        assert client.patch(f"/api/collections/{name}", headers=su, json={"listRule": "", "viewRule": ""}).status_code == 200
+
+    @app.on_record_enrich("owned", "public")
+    def slow(e):
+        time.sleep(0.03)
+        e.next()
+
+    with app.db.write() as tx:
+        tx.executemany("INSERT INTO `owned` (`id`, `title`) VALUES (?, '')", [(f"o{i:014}",) for i in range(20)])
+        tx.executemany("INSERT INTO `public` (`id`, `title`, `next`) VALUES (?, '', ?)", [(f"p{i:014}", f"o{i:014}") for i in range(20)])
+    status, seconds = ask("10.0.0.1", "GET", f"{OWNED}?expand={'public_via_next.next.' * 3}")
+    assert status == 200 and seconds < 3  # 0.6 for each of the 6 steps and for the page
+
+
+def test_many_ids_are_looked_up_quickly(app, client, su, ask, targets):
+    """SQLite takes quadratic time for many named parameters, and no time limit ends that."""
+    for name in ("owned", "public"):
+        assert client.patch(f"/api/collections/{name}", headers=su, json={"listRule": "", "viewRule": ""}).status_code == 200
+    r = client.post("/api/collections", headers=su, json={"name": "tagged", "createRule": "@request.body.many.title != 'x'", "fields": [
+        {"type": "relation", "name": "many", "maxSelect": 100_000, "collectionId": app.find_collection("public")["id"]}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    with app.db.write() as tx:
+        tx.executemany("INSERT INTO `owned` (`id`, `title`) VALUES (?, '')", [(f"o{i:014}",) for i in range(100)])
+        tx.executemany("INSERT INTO `public` (`id`, `title`, `next`) VALUES (?, '', ?)", [(f"p{i:014}", f"o{i % 100:014}") for i in range(40_000)])
+    status, seconds = ask("10.0.0.1", "GET", f"{OWNED}?perPage=200&expand=public_via_next")
+    assert status == 200 and seconds < 5
+    r = client.get(f"{OWNED}/o{0:014}?expand=public_via_next").json()
+    assert len(r["expand"]["public_via_next"]) == 400
+    status, seconds = ask("10.0.0.1", "POST", "/api/collections/tagged/records", json={"many": [f"p{i:014}" for i in range(20_000)]})
+    assert status == 200 and seconds < 5
 
 
 def test_slow_requests_from_a_few_addresses_leave_room_for_others(ask, endless, monkeypatch):
@@ -304,3 +347,40 @@ def test_the_limits_forget_old_visitors(app, ask, monkeypatch):
     now[0] += 3700
     ask("10.0.1.1", "GET", "/api/health")
     assert size() < 1000
+
+
+def test_one_address_cannot_take_all_realtime_connections(client, app):
+    app.save_settings({"trustedProxy": {"headers": ["X-Real-IP"]}})
+    places = app.subscriptions.places = Shares(10, 3)
+    for _ in range(3):
+        assert places.try_take(("10.0.0.1", "site 10.0.0.1"))
+    r = client.get("/api/realtime", headers={"X-Real-IP": "10.0.0.1"})
+    assert (r.status_code, r.json()["message"]) == (429, "Too many open realtime connections.")
+    for _ in range(12):  # a closed one gives its place back
+        with client.stream("GET", "/api/realtime", headers={"X-Real-IP": "10.0.0.2"}) as r:
+            assert r.status_code == 200
+    assert places._used == 3 and not app.subscriptions.clients()
+
+
+def test_the_server_raises_its_limit_of_open_files(app, tmp_path, monkeypatch):
+    resource = pytest.importorskip("resource")
+    hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+    limits = {"now": (1024, hard)}
+    monkeypatch.setattr(resource, "getrlimit", lambda _: limits["now"])
+    monkeypatch.setattr(resource, "setrlimit", lambda _, new: limits.update(now=new))
+    assert Broker().places.total == 512
+    serve._allow_more_files()
+    assert limits["now"] == (serve.MAX_FILES if hard == resource.RLIM_INFINITY else min(hard, serve.MAX_FILES), hard)
+
+
+def test_uploads_stop_before_the_disk_is_full(client, app, docs, monkeypatch):
+    free = {"free": (200 << 20) + 100}
+    monkeypatch.setattr("shutil.disk_usage", lambda path: SimpleNamespace(**free))
+    url = "/api/collections/docs/records"
+    assert client.post(url, files={"one": ("a.txt", b"x" * 50)}).status_code == 200
+    before = sorted(app.storage.root.rglob("*"))
+    r = client.post(url, files={"one": ("a.txt", b"x" * 200)})
+    assert (r.status_code, r.json()["message"]) == (507, "The server has no room left for files.")
+    assert sorted(app.storage.root.rglob("*")) == before
+    free["free"] = 1000
+    assert client.post(url, json={}).status_code == 200  # everything else still works

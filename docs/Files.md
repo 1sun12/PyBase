@@ -36,6 +36,8 @@ The stored names can also be sent in JSON, but only names the record already has
 | `validation_invalid_mime_type` | The type isn't in the field's `mimeTypes`. |
 | `validation_invalid_file` | A plain name was sent that the record doesn't have. |
 
+While the server's disk has less than 200 MB left, requests with new files get 507 `The server has no room left for files.`, so that uploads can't stop other records from being saved. New thumbnails aren't stored then either, and the original image is sent instead.
+
 `mimeTypes` is checked against the file's content, not its name or what the client claims. Common image, audio, video, document, archive and text formats are recognized. Any other file is `application/octet-stream`.
 
 ## Download
@@ -71,6 +73,8 @@ Returns 404 if the collection, record or file doesn't exist.
 
 A thumbnail is made on the first request and then kept. WebP thumbnails are returned as PNG. If the size isn't listed, or the file isn't a supported image, the original file is returned.
 
+So that thumbnails can't use up the memory, they are made one at a time, and only of images with at most 25 million pixels. For WebP the limit is 12.5 million, and for JPEG photos 50 million. For thumbnails larger than half of a JPEG, its limit is 25 million too. Larger images are returned as they are.
+
 ## Protected files
 
 Set `protected` to `true` on the field to check who downloads its files. The request then needs a file token, and the token's owner must pass the collection's `viewRule`. Otherwise the answer is 404. The `Authorization` header isn't used here, because browsers can't send it for an `<img>`.
@@ -85,4 +89,6 @@ Requires a logged-in record. Returns a token that is valid for 3 minutes by defa
 { "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
 ```
 
-Add it to the file's URL as `?token=...`. A file token can't be used to log in, and a login token can't be used as a file token.
+Add it to the file's URL as `?token=...`. Browsers and proxies are told not to keep a copy of a protected file. Other files may be kept for 30 days.
+
+A file token can't be used to log in, and a login token can't be used as a file token.
