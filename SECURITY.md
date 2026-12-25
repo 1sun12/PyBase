@@ -2,7 +2,7 @@
 
 ## Which versions get fixes
 
-Only the newest version on [PyPI](https://pypi.org/project/pybase-io/) gets security fixes. PyBase is pre-alpha, so please update before you report a hole, and check that it's still there.
+For now, security fixes are only on `main`. The newest version on [PyPI](https://pypi.org/project/pybase-io/), 0.3.0, has known serious security flaws, and the fixes are planned for release in v0.4.0. Before you report a hole, please check that it's still there on `main`.
 
 ## Report a hole
 
